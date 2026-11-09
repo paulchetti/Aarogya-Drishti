@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import { ITDA_PADERU_MANDALS } from '../services/referralRoutingService';
 
 export default function RegisterForm({ onSwitchMode, onSubmit }) {
   const { language } = useLanguage();
@@ -8,6 +9,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
     name: '',
     email: '',
     phone: '',
+    mandal: 'Paderu',
     identifier: '',
     verificationMethod: 'email',
   });
@@ -124,6 +126,31 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
                 onChange={handleChange}
                 required
               />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="regMandal">{language === 'te' ? 'మండలం (అల్లూరి సీతారామరాజు జిల్లా)' : 'Mandal (Alluri Sitharama Raju District)'}</label>
+            <div className="input-wrap">
+              <span className="field-icon">📍</span>
+              <select
+                id="regMandal"
+                name="mandal"
+                value={formData.mandal}
+                onChange={handleChange}
+                required
+              >
+                {ITDA_PADERU_MANDALS.map((m) => (
+                  <option key={m.mandal} value={m.mandal}>
+                    {m.mandal} ({m.mandalTe})
+                  </option>
+                ))}
+              </select>
+              <span className="select-chevron">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
             </div>
           </div>
         </>

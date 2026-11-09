@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { registerPatient } from '../../services/referralRoutingService';
+import { registerPatient, ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
 import {
   UserPlus,
   CheckCircle,
@@ -26,6 +26,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
     dob: '',
     phone: '',
     aadhaar: '',
+    mandal: 'Paderu',
     hamlet: 'Paderu Ward 3 (Gondiguda)',
     vulnerability: 'General BPL',
     chronicConditions: 'None',
@@ -119,8 +120,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
       age: parseInt(formData.age, 10),
       contact: formData.phone,
       habitation: formData.hamlet,
-      village: 'Paderu',
-      mandal: 'Paderu',
+      village: formData.mandal || 'Paderu',
+      mandal: formData.mandal || 'Paderu',
       abhaId: generatedAbha,
       exposureHistory: [
         {
@@ -373,6 +374,24 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
 
           <div>
             <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Mandal (Alluri Sitharama Raju District) *
+            </label>
+            <select
+              name="mandal"
+              value={formData.mandal}
+              onChange={handleInputChange}
+              style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #0d9488', background: '#f0fdfa', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
+            >
+              {ITDA_PADERU_MANDALS.map((m) => (
+                <option key={m.mandal} value={m.mandal}>
+                  {m.mandal} ({m.mandalTe})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               Hamlet / Habitation Area
             </label>
             <select
@@ -386,6 +405,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
               <option value="Paderu Ward 3 (Gondiguda)">Paderu Ward 3 (Gondiguda)</option>
               <option value="Paderu Ward 4 (Tribal Settlement)">Paderu Ward 4 (Tribal Settlement)</option>
               <option value="Paderu Ward 5 (Valley Hamlet)">Paderu Ward 5 (Valley Hamlet)</option>
+              <option value="Agency Settlement (Interior)">Agency Settlement (Interior)</option>
+              <option value="Tribal Hamlet (Main)">Tribal Hamlet (Main)</option>
             </select>
           </div>
 

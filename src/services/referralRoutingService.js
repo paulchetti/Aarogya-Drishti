@@ -251,7 +251,433 @@ export const ITDA_PADERU_MANDALS = [
       },
     ],
   },
+  {
+    mandal: 'Ananthagiri',
+    mandalTe: 'అనంతగిరి',
+    phc: {
+      id: 'PHC-ANG-01',
+      name: 'Ananthagiri Primary Health Centre',
+      nameTe: 'అనంతగిరి ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. K. Suresh, MBBS',
+      contact: '+91 89123 45607',
+    },
+    villages: [
+      {
+        village: 'Ananthagiri',
+        villageTe: 'అనంతగిరి',
+        panchayat: 'Ananthagiri Panchayat',
+        anm: {
+          id: 'ANM-ANG-01',
+          name: 'M. Mary, GNM',
+          nameTe: 'ఎం. మేరీ (ఏఎన్‌ఎం)',
+          subCentre: 'Ananthagiri Sub-Centre',
+          contact: '+91 94912 38070',
+        },
+      },
+      {
+        village: 'Borra Caves',
+        villageTe: 'బొర్రా గుహలు',
+        panchayat: 'Borra Panchayat',
+        anm: {
+          id: 'ANM-ANG-02',
+          name: 'K. Devi, ANM',
+          nameTe: 'కె. దేవి (ఏఎన్‌ఎం)',
+          subCentre: 'Borra Sub-Centre',
+          contact: '+91 94912 38071',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Dumbriguda',
+    mandalTe: 'డుంబ్రిగూడ',
+    phc: {
+      id: 'PHC-DMB-01',
+      name: 'Dumbriguda Primary Health Centre',
+      nameTe: 'డుంబ్రిగూడ ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. N. Haritha, MBBS',
+      contact: '+91 89123 45608',
+    },
+    villages: [
+      {
+        village: 'Dumbriguda Main',
+        villageTe: 'డుంబ్రిగూడ మెయిన్',
+        panchayat: 'Dumbriguda Panchayat',
+        anm: {
+          id: 'ANM-DMB-01',
+          name: 'P. Lakshmi, GNM',
+          nameTe: 'పి. లక్ష్మి (ఏఎన్‌ఎం)',
+          subCentre: 'Dumbriguda Sub-Centre',
+          contact: '+91 94912 38080',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'G.K. Veedhi',
+    mandalTe: 'గూడెం కొత్త వీధి',
+    phc: {
+      id: 'PHC-GKV-01',
+      name: 'G.K. Veedhi Primary Health Centre',
+      nameTe: 'గూడెం కొత్త వీధి ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. B. Anjaneyulu, MBBS',
+      contact: '+91 89123 45609',
+    },
+    villages: [
+      {
+        village: 'G.K. Veedhi',
+        villageTe: 'గూడెం కొత్త వీధి',
+        panchayat: 'G.K. Veedhi Central',
+        anm: {
+          id: 'ANM-GKV-01',
+          name: 'S. Parvathi, GNM',
+          nameTe: 'ఎస్. పార్వతి (ఏఎన్‌ఎం)',
+          subCentre: 'G.K. Veedhi Sub-Centre',
+          contact: '+91 94912 38090',
+        },
+      },
+      {
+        village: 'Sileru',
+        villageTe: 'సీలేరు',
+        panchayat: 'Sileru Complex',
+        anm: {
+          id: 'ANM-GKV-02',
+          name: 'R. Koteswari, ANM',
+          nameTe: 'ఆర్. కోటేశ్వరి (ఏఎన్‌ఎం)',
+          subCentre: 'Sileru Sub-Centre',
+          contact: '+91 94912 38091',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Hukumpeta',
+    mandalTe: 'హుకుంపేట',
+    phc: {
+      id: 'PHC-HKP-01',
+      name: 'Hukumpeta Primary Health Centre',
+      nameTe: 'హుకుంపేట ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. T. Venkat Rao, MBBS',
+      contact: '+91 89123 45610',
+    },
+    villages: [
+      {
+        village: 'Hukumpeta',
+        villageTe: 'హుకుంపేట',
+        panchayat: 'Hukumpeta Panchayat',
+        anm: {
+          id: 'ANM-HKP-01',
+          name: 'K. Sarada, GNM',
+          nameTe: 'కె. శారద (ఏఎన్‌ఎం)',
+          subCentre: 'Hukumpeta Sub-Centre',
+          contact: '+91 94912 38100',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Pedabayalu',
+    mandalTe: 'పెదబయలు',
+    phc: {
+      id: 'PHC-PDB-01',
+      name: 'Pedabayalu Primary Health Centre',
+      nameTe: 'పెదబయలు ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. Ch. Srinivas, MBBS',
+      contact: '+91 89123 45611',
+    },
+    villages: [
+      {
+        village: 'Pedabayalu',
+        villageTe: 'పెదబయలు',
+        panchayat: 'Pedabayalu Panchayat',
+        anm: {
+          id: 'ANM-PDB-01',
+          name: 'M. Appalamma, GNM',
+          nameTe: 'ఎం. అప్పలమ్మ (ఏఎన్‌ఎం)',
+          subCentre: 'Pedabayalu Sub-Centre',
+          contact: '+91 94912 38110',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Rampachodavaram',
+    mandalTe: 'రంపచోడవరం',
+    phc: {
+      id: 'PHC-RPC-01',
+      name: 'Rampachodavaram Area Hospital & PHC',
+      nameTe: 'రంపచోడవరం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. P. Kishore, MBBS',
+      contact: '+91 89123 45612',
+    },
+    villages: [
+      {
+        village: 'Rampachodavaram',
+        villageTe: 'రంపచోడవరం',
+        panchayat: 'Rampachodavaram Major Panchayat',
+        anm: {
+          id: 'ANM-RPC-01',
+          name: 'B. Satyavathi, GNM',
+          nameTe: 'బి. సత్యవతి (ఏఎన్‌ఎం)',
+          subCentre: 'Rampachodavaram Sub-Centre',
+          contact: '+91 94912 38120',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Maredumilli',
+    mandalTe: 'మారేడుమిల్లి',
+    phc: {
+      id: 'PHC-MRD-01',
+      name: 'Maredumilli Primary Health Centre',
+      nameTe: 'మారేడుమిల్లి ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. S. Ramesh, MBBS',
+      contact: '+91 89123 45613',
+    },
+    villages: [
+      {
+        village: 'Maredumilli',
+        villageTe: 'మారేడుమిల్లి',
+        panchayat: 'Maredumilli Agency Panchayat',
+        anm: {
+          id: 'ANM-MRD-01',
+          name: 'V. Kumari, GNM',
+          nameTe: 'వి. కుమారి (ఏఎన్‌ఎం)',
+          subCentre: 'Maredumilli Sub-Centre',
+          contact: '+91 94912 38130',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Devipatnam',
+    mandalTe: 'దేవీపట్నం',
+    phc: {
+      id: 'PHC-DVP-01',
+      name: 'Devipatnam Primary Health Centre',
+      nameTe: 'దేవీపట్నం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. K. Anitha, MBBS',
+      contact: '+91 89123 45614',
+    },
+    villages: [
+      {
+        village: 'Devipatnam',
+        villageTe: 'దేవీపట్నం',
+        panchayat: 'Devipatnam Panchayat',
+        anm: {
+          id: 'ANM-DVP-01',
+          name: 'G. Ganga, GNM',
+          nameTe: 'జి. గంగ (ఏఎన్‌ఎం)',
+          subCentre: 'Devipatnam Sub-Centre',
+          contact: '+91 94912 38140',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Y. Ramavaram',
+    mandalTe: 'వై. రామవరం',
+    phc: {
+      id: 'PHC-YRM-01',
+      name: 'Y. Ramavaram Primary Health Centre',
+      nameTe: 'వై. రామవరం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. D. Vijaya, MBBS',
+      contact: '+91 89123 45615',
+    },
+    villages: [
+      {
+        village: 'Y. Ramavaram',
+        villageTe: 'వై. రామవరం',
+        panchayat: 'Y. Ramavaram Panchayat',
+        anm: {
+          id: 'ANM-YRM-01',
+          name: 'T. Vani, GNM',
+          nameTe: 'టి. వాణి (ఏఎన్‌ఎం)',
+          subCentre: 'Y. Ramavaram Sub-Centre',
+          contact: '+91 94912 38150',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Addateegala',
+    mandalTe: 'అడ్డతీగల',
+    phc: {
+      id: 'PHC-ADG-01',
+      name: 'Addateegala Primary Health Centre',
+      nameTe: 'అడ్డతీగల ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. M. Venugopal, MBBS',
+      contact: '+91 89123 45616',
+    },
+    villages: [
+      {
+        village: 'Addateegala',
+        villageTe: 'అడ్డతీగల',
+        panchayat: 'Addateegala Panchayat',
+        anm: {
+          id: 'ANM-ADG-01',
+          name: 'S. Geetha, GNM',
+          nameTe: 'ఎస్. గీత (ఏఎన్‌ఎం)',
+          subCentre: 'Addateegala Sub-Centre',
+          contact: '+91 94912 38160',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Rajavommangi',
+    mandalTe: 'రాజవొమ్మంగి',
+    phc: {
+      id: 'PHC-RJV-01',
+      name: 'Rajavommangi Primary Health Centre',
+      nameTe: 'రాజవొమ్మంగి ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. R. Naidu, MBBS',
+      contact: '+91 89123 45617',
+    },
+    villages: [
+      {
+        village: 'Rajavommangi',
+        villageTe: 'రాజవొమ్మంగి',
+        panchayat: 'Rajavommangi Panchayat',
+        anm: {
+          id: 'ANM-RJV-01',
+          name: 'K. Durga, GNM',
+          nameTe: 'కె. దుర్గ (ఏఎన్‌ఎం)',
+          subCentre: 'Rajavommangi Sub-Centre',
+          contact: '+91 94912 38170',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Gangavaram',
+    mandalTe: 'గంగవరం',
+    phc: {
+      id: 'PHC-GGV-01',
+      name: 'Gangavaram Primary Health Centre',
+      nameTe: 'గంగవరం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. P. Bhaskar, MBBS',
+      contact: '+91 89123 45618',
+    },
+    villages: [
+      {
+        village: 'Gangavaram',
+        villageTe: 'గంగవరం',
+        panchayat: 'Gangavaram Panchayat',
+        anm: {
+          id: 'ANM-GGV-01',
+          name: 'N. Ratnam, GNM',
+          nameTe: 'ఎన్. రత్నం (ఏఎన్‌ఎం)',
+          subCentre: 'Gangavaram Sub-Centre',
+          contact: '+91 94912 38180',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Chintoor',
+    mandalTe: 'చింతూరు',
+    phc: {
+      id: 'PHC-CTR-01',
+      name: 'Chintoor Community Health Centre & PHC',
+      nameTe: 'చింతూరు ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. L. Ram Babu, MBBS',
+      contact: '+91 89123 45619',
+    },
+    villages: [
+      {
+        village: 'Chintoor',
+        villageTe: 'చింతూరు',
+        panchayat: 'Chintoor Central',
+        anm: {
+          id: 'ANM-CTR-01',
+          name: 'M. Padmavathi, GNM',
+          nameTe: 'ఎం. పద్మావతి (ఏఎన్‌ఎం)',
+          subCentre: 'Chintoor Sub-Centre',
+          contact: '+91 94912 38190',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Kunavaram',
+    mandalTe: 'కూనవరం',
+    phc: {
+      id: 'PHC-KNV-01',
+      name: 'Kunavaram Primary Health Centre',
+      nameTe: 'కూనవరం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. V. Prasad, MBBS',
+      contact: '+91 89123 45620',
+    },
+    villages: [
+      {
+        village: 'Kunavaram',
+        villageTe: 'కూనవరం',
+        panchayat: 'Kunavaram Panchayat',
+        anm: {
+          id: 'ANM-KNV-01',
+          name: 'D. Mary, GNM',
+          nameTe: 'డి. మేరీ (ఏఎన్‌ఎం)',
+          subCentre: 'Kunavaram Sub-Centre',
+          contact: '+91 94912 38200',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'VR Puram',
+    mandalTe: 'వరరామచంద్రపురం',
+    phc: {
+      id: 'PHC-VRP-01',
+      name: 'VR Puram Primary Health Centre',
+      nameTe: 'వరరామచంద్రపురం ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. K. Mahesh, MBBS',
+      contact: '+91 89123 45621',
+    },
+    villages: [
+      {
+        village: 'VR Puram',
+        villageTe: 'వరరామచంద్రపురం',
+        panchayat: 'VR Puram Panchayat',
+        anm: {
+          id: 'ANM-VRP-01',
+          name: 'B. Suseela, GNM',
+          nameTe: 'బి. సుశీల (ఏఎన్‌ఎం)',
+          subCentre: 'VR Puram Sub-Centre',
+          contact: '+91 94912 38210',
+        },
+      },
+    ],
+  },
+  {
+    mandal: 'Etapaka',
+    mandalTe: 'ఎటపాక',
+    phc: {
+      id: 'PHC-ETP-01',
+      name: 'Etapaka Primary Health Centre',
+      nameTe: 'ఎటపాక ప్రాథమిక ఆరోగ్య కేంద్రం',
+      medicalOfficer: 'Dr. G. Ravi, MBBS',
+      contact: '+91 89123 45622',
+    },
+    villages: [
+      {
+        village: 'Etapaka',
+        villageTe: 'ఎటపాక',
+        panchayat: 'Etapaka Panchayat',
+        anm: {
+          id: 'ANM-ETP-01',
+          name: 'S. Roja, GNM',
+          nameTe: 'ఎస్. రోజా (ఏఎన్‌ఎం)',
+          subCentre: 'Etapaka Sub-Centre',
+          contact: '+91 94912 38220',
+        },
+      },
+    ],
+  },
 ];
+
+export const ASR_DISTRICT_MANDALS = ITDA_PADERU_MANDALS;
 
 // Designated Tertiary Specialist Center for all ITDA Paderu referrals
 export const TERTIARY_SPECIALIST_CENTER = {
