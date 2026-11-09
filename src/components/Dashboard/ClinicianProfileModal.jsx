@@ -229,3 +229,4 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
     </div>
   );
 }
+

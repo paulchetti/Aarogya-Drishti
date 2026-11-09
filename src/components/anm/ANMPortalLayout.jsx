@@ -299,10 +299,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>రోగి నమోదు &amp;<br />వివరాల నమోదు</> : <>Patient Enrollment &amp;<br />Demographics Intake</>}
+                  {language === 'te' ? <>కొత్త రోగి నమోదు</> : <>Register New Person</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'పౌరుల వివరాలు & ఆభా ఐడీ సృష్టి' : 'Citizen Intake & ABHA Generation'}
+                  {language === 'te' ? 'నోటి తనిఖీ కోసం కొత్త రోగిని చేర్చండి' : 'Add village resident for oral checkup'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -322,10 +322,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>గ్రామ రోగుల డైరెక్టరీ &amp;<br />శోధన</> : <>Patient Directory &amp;<br />Longitudinal Search</>}
+                  {language === 'te' ? <>గ్రామ రోగుల జాబితా</> : <>Village Patient List</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? '3,940 మంది గ్రామ పౌరుల జాబితా' : 'Roster of 3,940 Village Citizens'}
+                  {language === 'te' ? 'నమోదైన 3,940 మంది రోగుల జాబితా' : 'View all 3,940 registered village citizens'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -345,10 +345,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>కేటాయించిన జనాభా<br />వివరాలు</> : <>Assigned Catchment<br />Population</>}
+                  {language === 'te' ? <>నా గ్రామాలు &amp; వార్డులు</> : <>My Villages &amp; Wards</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? '5 వార్డులు, జనాభా & ఆశా లింకులు' : '5 Wards, Demographics & ASHA Links'}
+                  {language === 'te' ? '5 వార్డులు, జనాభా & ఆశా వివరాలు' : '5 wards, population & ASHA teams'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -368,10 +368,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>గ్రామ పర్యటన &amp; స్క్రీనింగ్<br />రోజువారీ షెడ్యూల్</> : <>Visit &amp; Screening<br />Daily Schedule</>}
+                  {language === 'te' ? <>ఇంటి సందర్శన సమయాలు</> : <>Home Visit Schedule</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'గ్రామ ఆరోగ్య పోషకాహార దినం & క్యాంపులు' : 'VHND, NCD Itinerary & Camps'}
+                  {language === 'te' ? 'రోజువారీ గ్రామ పర్యటనలు & క్యాంపులు' : 'Daily village screening visits & camps'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -391,10 +391,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>పెండింగ్ ఫాలో-అప్‌లు<br />&amp; ఫీల్డ్ అలర్ట్‌లు</> : <>Pending Follow-ups<br />&amp; Overdue Alerts</>}
+                  {language === 'te' ? <>ఫాలో-అప్ రిమైండర్లు</> : <>Follow-Up Reminders</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'రక్తపోటు, గర్భిణుల & టీకాల తనిఖీ' : 'Vitals Rechecks, ANC & Vaccines Due'}
+                  {language === 'te' ? 'పునఃపరిశీలన అవసరమైన రోగుల అలర్ట్‌లు' : 'Patients needing doctor visits or medicine'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -414,10 +414,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>పరిష్కరించబడిన కేసులు &amp;<br />చికిత్స ఫలితాలు</> : <>Resolved Cases &amp;<br />Treatment Outcomes</>}
+                  {language === 'te' ? <>పూర్తయిన తనిఖీలు</> : <>Completed Checkups</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'నయమైన ఇన్ఫెక్షన్లు & నియంత్రిత వ్యాధులు' : 'Cured Infections & Stabilized NCDs'}
+                  {language === 'te' ? 'చికిత్స పూర్తయి నయమైన రోగులు' : 'Patients who finished treatment'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -437,10 +437,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>వ్యాధి పోకడలు &amp;<br />సర్వైలెన్స్</> : <>Epidemiological<br />Morbidity Trends</>}
+                  {language === 'te' ? <>సాధారణ అనారోగ్యాలు</> : <>Common Health Issues</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'వ్యాధి వ్యాప్తి గ్రాఫ్‌లు & హెచ్చరికలు' : 'Surveillance Curves & Outbreak Rates'}
+                  {language === 'te' ? 'పొగాకు అలవాట్లు & వ్యాధి లక్షణాలు' : 'Tobacco habits & common symptoms'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -460,10 +460,10 @@ export default function ANMPortalLayout({
               </div>
               <div className="patient-card-text-group">
                 <div className="patient-card-title">
-                  {language === 'te' ? <>ఫీల్డ్ హెల్త్ అనలిటిక్స్<br />&amp; పురోగతి నివేదికలు</> : <>Field Analytics<br />&amp; Progress Reports</>}
+                  {language === 'te' ? <>నా పనితీరు నివేదిక</> : <>My Work Summary</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'నెలవారీ MPR నివేదిక, లక్ష్యాలు & ఎగుమతి' : 'Monthly MPR, KPIs & CSV Export'}
+                  {language === 'te' ? 'నెలవారీ తనిఖీలు, లక్ష్యాలు & నివేదిక' : 'Monthly screenings, targets & reports'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">

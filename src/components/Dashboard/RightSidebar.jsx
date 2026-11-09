@@ -59,11 +59,11 @@ export default function RightSidebar({ onActionClick }) {
           type="button"
           className="btn-action-hero orange-grad"
           onClick={() => onActionClick('direct-registration')}
-          title={language === 'te' ? 'ప్రత్యక్ష రోగి నమోదు (వాక్-ఇన్)' : 'Direct / Walk-in Registration'}
+          title={language === 'te' ? 'కొత్త రోగి నమోదు' : 'Register New Patient'}
         >
           <div className="btn-left">
             <UserPlusIcon className="w-4 h-4" />
-            <span>{language === 'te' ? 'ప్రత్యక్ష రోగి నమోదు (వాక్-ఇన్)' : 'Direct / Walk-in Registration'}</span>
+            <span>{language === 'te' ? 'కొత్త రోగి నమోదు' : 'Register New Patient'}</span>
           </div>
           <span className="btn-chevron">›</span>
         </button>
@@ -72,11 +72,11 @@ export default function RightSidebar({ onActionClick }) {
           type="button"
           className="btn-action-hero teal-grad"
           onClick={() => onActionClick('diagnostic-triage')}
-          title={language === 'te' ? 'నోటి పరీక్ష & ఏఐ ట్రయాజ్ అంచనా' : 'Diagnostic & Triage Assessment'}
+          title={language === 'te' ? 'నోటి తనిఖీ & ఏఐ స్కాన్' : 'Oral Checkup & AI Scan'}
         >
           <div className="btn-left">
             <CameraIcon className="w-4 h-4" />
-            <span>{language === 'te' ? 'నోటి పరీక్ష & ఏఐ ట్రయాజ్ అంచనా' : 'Diagnostic & Triage Assessment'}</span>
+            <span>{language === 'te' ? 'నోటి తనిఖీ & ఏఐ స్కాన్' : 'Oral Checkup & AI Scan'}</span>
           </div>
           <span className="btn-chevron">›</span>
         </button>
@@ -85,11 +85,11 @@ export default function RightSidebar({ onActionClick }) {
           type="button"
           className="btn-action-hero white-card"
           onClick={() => onActionClick('initiate-referral')}
-          title={language === 'te' ? 'రెఫరల్ అభ్యర్థన ప్రారంభించండి' : 'Initiate Referral Request'}
+          title={language === 'te' ? 'స్పెషలిస్ట్ డాక్టర్‌కు సిఫార్సు' : 'Refer to Specialist Doctor'}
         >
           <div className="btn-left">
             <SearchIcon className="w-4 h-4" style={{ color: '#0d9488' }} />
-            <span>{language === 'te' ? 'రెఫరల్ అభ్యర్థన ప్రారంభించండి' : 'Initiate Referral Request'}</span>
+            <span>{language === 'te' ? 'స్పెషలిస్ట్ డాక్టర్‌కు సిఫార్సు' : 'Refer to Specialist Doctor'}</span>
           </div>
           <span className="btn-chevron" style={{ color: '#94a3b8' }}>›</span>
         </button>
@@ -98,11 +98,11 @@ export default function RightSidebar({ onActionClick }) {
           type="button"
           className="btn-action-hero white-card"
           onClick={() => onActionClick('appointment-scheduling')}
-          title={language === 'te' ? 'అపాయింట్‌మెంట్లు & షెడ్యూలింగ్' : 'Appointment Scheduling & Slot Management'}
+          title={language === 'te' ? 'డాక్టర్ అపాయింట్‌మెంట్ బుకింగ్' : 'Book Doctor Appointment'}
         >
           <div className="btn-left">
             <CalendarIcon className="w-4 h-4" style={{ color: '#ea580c' }} />
-            <span>{language === 'te' ? 'అపాయింట్‌మెంట్లు & షెడ్యూలింగ్' : 'Appointment Scheduling & Slot Management'}</span>
+            <span>{language === 'te' ? 'డాక్టర్ అపాయింట్‌మెంట్ బుకింగ్' : 'Book Doctor Appointment'}</span>
           </div>
           <span className="btn-chevron" style={{ color: '#94a3b8' }}>›</span>
         </button>
@@ -116,36 +116,36 @@ export default function RightSidebar({ onActionClick }) {
             type="button"
             className="quick-link-row"
             onClick={() => onActionClick('virtual-consultation-queue')}
-            title={language === 'te' ? 'వీడియో టెలికన్సల్టేషన్ క్యూ' : 'Virtual Consultation Queue'}
+            title={language === 'te' ? 'డాక్టర్‌తో వీడియో కాల్' : 'Video Call with Doctor'}
           >
             <div className="quick-link-icon-circle">
               <AIIcon className="w-4 h-4" />
             </div>
-            <span>{language === 'te' ? 'వీడియో టెలికన్సల్టేషన్ క్యూ' : 'Virtual Consultation Queue'}</span>
+            <span>{language === 'te' ? 'డాక్టర్‌తో వీడియో కాల్' : 'Video Call with Doctor'}</span>
           </button>
 
           <button
             type="button"
             className="quick-link-row"
             onClick={() => onActionClick('facility-reports')}
-            title={language === 'te' ? 'క్లినికల్ వినియోగం & నివేదికలు' : 'Facility Utilization & Clinical Reports'}
+            title={language === 'te' ? 'క్లినిక్ రిపోర్టులు & సారాంశం' : 'Clinic Reports & Summary'}
           >
             <div className="quick-link-icon-circle">
               <ReportsIcon className="w-4 h-4" />
             </div>
-            <span>{language === 'te' ? 'క్లినికల్ వినియోగం & నివేదికలు' : 'Facility Utilization & Clinical Reports'}</span>
+            <span>{language === 'te' ? 'క్లినిక్ రిపోర్టులు & సారాంశం' : 'Clinic Reports & Summary'}</span>
           </button>
 
           <button
             type="button"
             className="quick-link-row"
             onClick={() => onActionClick('clinician-profile')}
-            title={language === 'te' ? 'వైద్యుల ప్రొఫైల్ & వివరాలు' : 'Clinician Profile & Credentials'}
+            title={language === 'te' ? 'డాక్టర్ ప్రొఫైల్' : 'Doctor Profile'}
           >
             <div className="quick-link-icon-circle">
               <HelpIcon className="w-4 h-4" />
             </div>
-            <span>{language === 'te' ? 'వైద్యుల ప్రొఫైల్ & వివరాలు' : 'Clinician Profile & Credentials'}</span>
+            <span>{language === 'te' ? 'డాక్టర్ ప్రొఫైల్' : 'Doctor Profile'}</span>
           </button>
         </div>
       </div>
@@ -155,15 +155,15 @@ export default function RightSidebar({ onActionClick }) {
         className="healthy-smiles-card"
         onClick={() => onActionClick('care-continuity')}
         style={{ cursor: 'pointer' }}
-        title={language === 'te' ? 'నిరంతర సంరక్షణ & లాంగిట్యూడినల్ రికార్డులు' : 'Care Continuity & Longitudinal Records'}
+        title={language === 'te' ? 'రోగి ఫాలో-అప్ & సంరక్షణ' : 'Patient Follow-Up & Care'}
       >
         <div className="smiles-bg-wave" />
         <div className="smiles-icon-box">
           <HeartPulseIcon className="w-5 h-5" />
         </div>
         <div className="smiles-text">
-          <strong>{language === 'te' ? 'నిరంతర సంరక్షణ ట్రాకింగ్' : 'Care Continuity Tracking'}</strong>
-          <span>{language === 'te' ? 'ప్రాథమిక ఆరోగ్య కేంద్ర నెట్‌వర్క్' : 'Primary Health Centre Network'}</span>
+          <strong>{language === 'te' ? 'రోగి ఫాలో-అప్ & సంరక్షణ' : 'Patient Follow-Up & Care'}</strong>
+          <span>{language === 'te' ? 'గ్రామ ఆరోగ్య నెట్‌వర్క్' : 'Village Health Network'}</span>
         </div>
       </div>
     </aside>

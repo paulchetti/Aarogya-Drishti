@@ -277,16 +277,16 @@ export default function CitizenPortalLayout({
                 <div className="patient-card-title">
                   {language === 'te' ? (
                     <>
-                      రోగి నమోదు &amp;<br />ప్రవేశం
+                      నా వివరాలు &amp;<br />నమోదు
                     </>
                   ) : (
                     <>
-                      Patient Intake &amp;<br />Registration
+                      My Details &amp;<br />Registration
                     </>
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'ఆభా (ABHA) నమోదు & పౌర వివరాలు' : 'ABHA Registration & Citizen Intake'}
+                  {language === 'te' ? 'మీ వివరాలు నమోదు చేసుకోండి' : 'Register yourself & get health card'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -308,16 +308,16 @@ export default function CitizenPortalLayout({
                 <div className="patient-card-title">
                   {language === 'te' ? (
                     <>
-                      ఈహెచ్ఆర్ చరిత్ర &amp;<br />మందుల చీటీలు
+                      మెడికల్ రికార్డులు &amp;<br />మందులు
                     </>
                   ) : (
                     <>
-                      EHR History &amp;<br />Active Prescriptions
+                      Medical Records &amp;<br />Prescriptions
                     </>
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'ఆరోగ్య రికార్డులు & క్రియాశీల మందులు' : 'Health Records & Active Medications'}
+                  {language === 'te' ? 'గత పరీక్షలు, రిపోర్టులు & మందులు' : 'View past visits, tests & prescriptions'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -339,16 +339,16 @@ export default function CitizenPortalLayout({
                 <div className="patient-card-title">
                   {language === 'te' ? (
                     <>
-                      షెడ్యూల్ చేసిన<br />సంప్రదింపులు
+                      డాక్టర్<br />అపాయింట్‌మెంట్లు
                     </>
                   ) : (
                     <>
-                      Scheduled<br />Consultations
+                      Doctor<br />Appointments
                     </>
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'వైద్యుల అపాయింట్‌మెంట్లు & బుకింగ్' : 'Doctor Appointments & Booking'}
+                  {language === 'te' ? 'అపాయింట్‌మెంట్ బుక్ చేయండి లేదా చూడండి' : 'Book & check upcoming appointments'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -370,16 +370,16 @@ export default function CitizenPortalLayout({
                 <div className="patient-card-title">
                   {language === 'te' ? (
                     <>
-                      క్లినికల్ ప్రశ్నాపత్రం &amp;<br />ట్రయాజ్
+                      నోటి ఆరోగ్యం<br />స్వయం తనిఖీ
                     </>
                   ) : (
                     <>
-                      Clinical Intake<br />Questionnaire &amp; Triage
+                      Quick Oral<br />Self-Check
                     </>
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'సంప్రదింపుల పూర్వ లక్షణాల అంచనా' : 'Pre-Consultation Symptom Assessment'}
+                  {language === 'te' ? 'లక్షణాలు తనిఖీ చేయండి & ఫోటో తీయండి' : 'Check symptoms & take photo scan'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -401,16 +401,16 @@ export default function CitizenPortalLayout({
                 <div className="patient-card-title">
                   {language === 'te' ? (
                     <>
-                      టెలికన్సల్టేషన్<br />విభాగం
+                      డాక్టర్‌తో<br />వీడియో కాల్
                     </>
                   ) : (
                     <>
-                      Tele consult<br />suite
+                      Video Call<br />with Doctor
                     </>
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'లైవ్ వీడియో వైద్య సంప్రదింపు గది' : 'Live Video Consultation Room'}
+                  {language === 'te' ? 'ఆన్‌లైన్‌లో డాక్టర్‌తో నేరుగా మాట్లాడండి' : 'Talk directly to specialist doctor online'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">

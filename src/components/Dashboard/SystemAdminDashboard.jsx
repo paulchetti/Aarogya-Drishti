@@ -199,19 +199,19 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   const [auditSearchQuery, setAuditSearchQuery] = useState('');
 
   const sysAdminMenuItems = [
-    { name: 'Identity and Access Management (IAM) & Provisioning Console', icon: <UserIcon /> },
-    { name: 'Security & HIPAA Audit Event Log', icon: <HistoryIcon /> },
-    { name: 'AI Inference Latency & Model Provenance', icon: <AIIcon /> },
-    { name: 'Offline Edge Sync & Queue Diagnostics', icon: <SettingsIcon /> },
-    { name: 'ABDM Gateway & ABHA Token Health', icon: <TargetIcon /> },
-    { name: 'End-to-End Encryption Key Rotation', icon: <WarningIcon /> },
-    { name: 'Database Sharding & Backup Snapshots', icon: <ReportsIcon /> },
-    { name: 'Server Telemetry & System Diagnostics', icon: <CalendarIcon /> },
+    { name: 'Staff User Accounts', icon: <UserIcon /> },
+    { name: 'Security Activity History', icon: <HistoryIcon /> },
+    { name: 'AI System Speed & Accuracy', icon: <AIIcon /> },
+    { name: 'Offline Data Sync', icon: <SettingsIcon /> },
+    { name: 'Government Health ID Status', icon: <TargetIcon /> },
+    { name: 'Security Keys & Passwords', icon: <WarningIcon /> },
+    { name: 'Database Backups', icon: <ReportsIcon /> },
+    { name: 'Server Health & Diagnostics', icon: <CalendarIcon /> },
   ];
 
   const systemStats = [
     {
-      title: language === 'te' ? 'క్రియాశీల వైద్యులు & సిబ్బంది' : 'Active Authenticated Clinicians',
+      title: language === 'te' ? 'వైద్యులు & సిబ్బంది ఖాతాలు' : 'Active Staff & Doctors',
       value: `${clinicians.length + 1416}`,
       trend: '↑ 8%',
       trendColor: 'green',
@@ -221,7 +221,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       cardBorder: 'orange-bottom',
     },
     {
-      title: language === 'te' ? 'ఆఫ్‌లైన్ ఎడ్జ్ సింక్ బ్యాచ్‌లు' : 'Edge Cache Offline Batches',
+      title: language === 'te' ? 'ఆఫ్‌లైన్ రికార్డుల సింక్' : 'Offline Synced Records',
       value: '342',
       trend: '100% Synced',
       trendColor: 'green',
@@ -231,7 +231,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'నేటి AI మోడల్ విశ్లేషణలు' : 'AI Model Inferences Today',
+      title: language === 'te' ? 'నేటి AI స్కాన్లు' : 'AI Scans Performed Today',
       value: '864',
       trend: 'Avg 420ms',
       trendColor: 'amber',
@@ -241,7 +241,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'భద్రతా సమ్మతి సూచిక' : 'Security Compliance Index',
+      title: language === 'te' ? 'సిస్టమ్ భద్రత స్కోరు' : 'System Security Score',
       value: '100%',
       trend: 'Zero Breaches',
       trendColor: 'green',
@@ -254,15 +254,22 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
-    if (navName === 'Identity and Access Management (IAM) & Provisioning Console') {
+    if (navName === 'Staff User Accounts' || navName === 'Identity and Access Management (IAM) & Provisioning Console') {
       setIsIAMModalOpen(true);
-    } else if (navName === 'End-to-End Encryption Key Rotation') {
+    } else if (navName === 'Security Keys & Passwords' || navName === 'End-to-End Encryption Key Rotation') {
       setIsKeyRotationModalOpen(true);
-    } else if (navName === 'AI Inference Latency & Model Provenance') {
+    } else if (navName === 'AI System Speed & Accuracy' || navName === 'AI Inference Latency & Model Provenance') {
       setIsAIBenchmarkModalOpen(true);
-    } else if (navName === 'Offline Edge Sync & Queue Diagnostics') {
+    } else if (navName === 'Offline Data Sync' || navName === 'Offline Edge Sync & Queue Diagnostics') {
       setIsEdgeSyncModalOpen(true);
-    } else if (navName === 'Security & HIPAA Audit Event Log' || navName === 'ABDM Gateway & ABHA Token Health') {
+    } else if (
+      navName === 'Security Activity History' ||
+      navName === 'Government Health ID Status' ||
+      navName === 'Database Backups' ||
+      navName === 'Server Health & Diagnostics' ||
+      navName === 'Security & HIPAA Audit Event Log' ||
+      navName === 'ABDM Gateway & ABHA Token Health'
+    ) {
       setIsAuditModalOpen(true);
     } else if (onToast) {
       onToast(`System Admin: Accessing ${navName}...`);
@@ -384,9 +391,9 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
 
       {/* Top Navbar */}
       <DashboardNavbar
-        dashboardTitle="System Administrator Dashboard"
+        dashboardTitle="System Settings & Security"
         userName="S. Ramakrishna, M.Tech"
-        userRole="Director of Digital Infrastructure & Cyber Systems"
+        userRole="System Administrator"
         userAvatar="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80"
         notificationCount={2}
         onSwitchDashboard={onSwitchDashboard}
@@ -402,7 +409,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
             onNavSelect={handleNavSelect}
             isMenuOpen={isMenuOpen}
             onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
-            menuTitle="System Admin Controls"
+            menuTitle="System Menu Options"
             customItems={sysAdminMenuItems}
           />
 
@@ -410,7 +417,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
             <span className="badge-dot" style={{ backgroundColor: '#7c3aed' }}>
               ●
             </span>
-            <span>System Administrator Dashboard • Identity and Access Management (IAM) & Provisioning</span>
+            <span>System Settings & Security • IT Infrastructure</span>
           </div>
         </div>
 
@@ -662,7 +669,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
               >
                 <div className="btn-left">
                   <Key size={16} />
-                  <span>Rotate Cryptographic Keys</span>
+                  <span>{language === 'te' ? 'భద్రతా కీలు & పాస్‌వర్డ్‌లు' : 'Security Keys & Passwords'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -671,11 +678,11 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                 type="button"
                 className="btn-action-hero orange-grad"
                 onClick={() => handleAction('flush-edge')}
-                title="Force Immediate Offline Edge Sync"
+                title="Offline Data Sync"
               >
                 <div className="btn-left">
                   <Database size={16} />
-                  <span>Offline Edge Sync Diagnostics</span>
+                  <span>{language === 'te' ? 'ఆఫ్‌లైన్ డేటా సింక్' : 'Offline Data Sync'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -684,11 +691,11 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                 type="button"
                 className="btn-action-hero teal-grad"
                 onClick={() => handleAction('inspect-ai')}
-                title="Run Dual AI Model Latency Benchmark"
+                title="AI System Speed & Accuracy"
               >
                 <div className="btn-left">
                   <Cpu size={16} />
-                  <span>AI Latency & Model Profiler</span>
+                  <span>{language === 'te' ? 'AI వేగం & కచ్చితత్వం' : 'AI System Speed & Health'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -698,11 +705,11 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)', color: '#fff' }}
                 onClick={() => handleAction('trigger-backup')}
-                title="IAM User & Clinician Provisioning"
+                title="Add Staff User Account"
               >
                 <div className="btn-left">
                   <UserPlus size={16} />
-                  <span>IAM Clinician Provisioning</span>
+                  <span>{language === 'te' ? 'సిబ్బంది ఖాతాను జోడించండి' : 'Add Staff User Account'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>

@@ -80,22 +80,22 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
 
   // Specialist Navigation Menu
   const specialistMenuItems = [
-    { name: 'Inbound Referral Triage Queue', icon: <ReferralIcon /> },
-    { name: 'High-Acuity Priority Cases', icon: <WarningIcon /> },
-    { name: 'Longitudinal EMR Records', icon: <HistoryIcon /> },
-    { name: 'Clinical Encounter Notes', icon: <ReportsIcon /> },
-    { name: 'Diagnostic Orders & Lab Workups', icon: <CameraIcon /> },
-    { name: 'Inter-Provider Clinical Feedback', icon: <AIIcon /> },
-    { name: 'Specialist Consultation Schedule', icon: <CalendarIcon /> },
-    { name: 'Diagnostic Summary Report', icon: <ReportsIcon /> },
-    { name: 'Telehealth Video Gateway', icon: <HeartPulseIcon /> },
-    { name: 'Specialist Directory & Availability Settings', icon: <SettingsIcon /> },
+    { name: 'Referred Patients List', icon: <ReferralIcon /> },
+    { name: 'Urgent Cases (Red Flag)', icon: <WarningIcon /> },
+    { name: 'Patient Medical Records', icon: <HistoryIcon /> },
+    { name: 'Doctor Consultation Notes', icon: <ReportsIcon /> },
+    { name: 'Biopsy & Lab Tests', icon: <CameraIcon /> },
+    { name: 'Advice to Village Doctor', icon: <AIIcon /> },
+    { name: "Today's Appointments", icon: <CalendarIcon /> },
+    { name: 'Lab Reports & Summary', icon: <ReportsIcon /> },
+    { name: 'Start Video Call', icon: <HeartPulseIcon /> },
+    { name: 'My Schedule & Availability', icon: <SettingsIcon /> },
   ];
 
   // 4 Top Key Stats
   const specialistStats = [
     {
-      title: language === 'te' ? 'వచ్చిన పీహెచ్‌సీ రిఫరల్స్' : 'Incoming PHC Referrals',
+      title: language === 'te' ? 'వచ్చిన కొత్త రోగులు' : 'New Referred Patients',
       value: '42',
       trend: '↑ 14%',
       trendColor: 'green',
@@ -105,7 +105,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       cardBorder: 'orange-bottom',
     },
     {
-      title: language === 'te' ? 'షెడ్యూల్ చేసిన టెలికన్సల్టేషన్లు' : 'Teleconsultations Scheduled',
+      title: language === 'te' ? 'నేటి వీడియో కాల్స్' : "Today's Video Calls",
       value: '18',
       trend: '↑ 8%',
       trendColor: 'green',
@@ -115,7 +115,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'పెండింగ్‌లో ఉన్న బయాప్సీ సిఫార్సులు' : 'Biopsy Recommendations Pending',
+      title: language === 'te' ? 'పెండింగ్ బయాప్సీ పరీక్షలు' : 'Pending Biopsy Tests',
       value: '9',
       trend: language === 'te' ? 'హై ప్రయారిటీ' : 'High Priority',
       trendColor: 'amber',
@@ -125,7 +125,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'ధృవీకరించబడిన కేసు పరిష్కారాలు' : 'Confirmed Case Closures',
+      title: language === 'te' ? 'పూర్తయిన చికిత్స కేసులు' : 'Treated & Completed Cases',
       value: '64',
       trend: '↑ 22%',
       trendColor: 'green',
@@ -592,21 +592,33 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
   // Navigation Click Handler
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
-    if (navName === 'Telehealth Video Gateway') {
+    if (navName === 'Start Video Call' || navName === 'Telehealth Video Gateway') {
       setSelectedReviewCase(referralQueue[0]);
       setIsTelehealthOpen(true);
-    } else if (navName === 'Diagnostic Orders & Lab Workups' || navName === 'Diagnostic Summary Report') {
+    } else if (
+      navName === 'Biopsy & Lab Tests' ||
+      navName === 'Lab Reports & Summary' ||
+      navName === 'Diagnostic Orders & Lab Workups' ||
+      navName === 'Diagnostic Summary Report'
+    ) {
       setIsDiagnosticOrdersModalOpen(true);
-    } else if (navName === 'High-Acuity Priority Cases' || navName === 'Clinical Encounter Notes') {
+    } else if (
+      navName === 'Urgent Cases (Red Flag)' ||
+      navName === 'Doctor Consultation Notes' ||
+      navName === 'High-Acuity Priority Cases' ||
+      navName === 'Clinical Encounter Notes'
+    ) {
       setSelectedReviewCase(referralQueue[0]);
-    } else if (navName === 'Inter-Provider Clinical Feedback') {
+    } else if (navName === 'Advice to Village Doctor' || navName === 'Inter-Provider Clinical Feedback') {
       setIsFeedbackModalOpen(true);
     } else if (
+      navName === "Today's Appointments" ||
+      navName === 'My Schedule & Availability' ||
       navName === 'Specialist Consultation Schedule' ||
       navName === 'Specialist Directory & Availability Settings'
     ) {
       setIsScheduleModalOpen(true);
-    } else if (navName === 'Longitudinal EMR Records') {
+    } else if (navName === 'Patient Medical Records' || navName === 'Longitudinal EMR Records') {
       setSelectedEmrPatient(longitudinalPatients[0]);
       setIsEmrModalOpen(true);
     } else if (onToast) {
@@ -1245,7 +1257,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
               >
                 <div className="btn-left">
                   <Video className="w-4 h-4" />
-                  <span>{language === 'te' ? 'టెలిహెల్త్ వీడియో గేట్‌వే' : 'Telehealth Video Gateway'}</span>
+                  <span>{language === 'te' ? 'వీడియో కాల్ ప్రారంభించండి' : 'Start Video Call'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1254,11 +1266,11 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                 type="button"
                 className="btn-action-hero teal-grad"
                 onClick={() => handleAction('diagnostic-orders')}
-                title="Diagnostic Orders & Lab Workups"
+                title="Biopsy & Lab Tests"
               >
                 <div className="btn-left">
                   <Microscope className="w-4 h-4" />
-                  <span>{language === 'te' ? 'రోగనిర్ధారణ ఆర్డర్లు & ల్యాబ్‌లు' : 'Diagnostic Orders & Labs'}</span>
+                  <span>{language === 'te' ? 'బయాప్సీ & ల్యాబ్ పరీక్షలు' : 'Biopsy & Lab Tests'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1268,11 +1280,11 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)', color: '#fff' }}
                 onClick={() => handleAction('clinical-feedback')}
-                title="Inter-Provider Clinical Feedback"
+                title="Advice to Village Doctor"
               >
                 <div className="btn-left">
                   <Send className="w-4 h-4" />
-                  <span>{language === 'te' ? 'పీహెచ్‌సీకి క్లినికల్ ఫీడ్‌బ్యాక్' : 'Inter-Provider Feedback'}</span>
+                  <span>{language === 'te' ? 'గ్రామ డాక్టర్‌కు సలహా' : 'Advice to Village Doctor'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1282,11 +1294,11 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #9333ea 100%)', color: '#fff' }}
                 onClick={() => handleAction('directory-settings')}
-                title="Specialist Directory & Availability Settings"
+                title="My Schedule & Availability"
               >
                 <div className="btn-left">
                   <Calendar className="w-4 h-4" />
-                  <span>Directory & Availability</span>
+                  <span>{language === 'te' ? 'నా సమయాలు & లభ్యత' : 'My Schedule & Availability'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1301,7 +1313,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
             >
               <div className="schedule-header">
                 <div>
-                  <h4 style={{ margin: 0 }}>Specialist Consultation Schedule</h4>
+                  <h4 style={{ margin: 0 }}>{language === 'te' ? 'నేటి అపాయింట్‌మెంట్లు' : "Today's Appointments"}</h4>
                   <small style={{ color: '#0d9488', fontSize: '0.72rem', fontWeight: 700 }}>
                     Click to Open Full Availability Grid ↗
                   </small>

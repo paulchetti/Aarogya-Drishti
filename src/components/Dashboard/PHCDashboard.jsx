@@ -39,24 +39,24 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
-    if (navName === 'Direct / Walk-in Registration') {
+    if (navName === 'Register New Patient' || navName === 'Direct / Walk-in Registration') {
       setIsPatientModalOpen(true);
-    } else if (navName === 'Diagnostic & Triage Assessment') {
+    } else if (navName === 'Oral Checkup & AI Scan' || navName === 'Diagnostic & Triage Assessment') {
       setIsScreeningModalOpen(true);
-    } else if (navName === 'Care Continuity Tracking' || navName === 'EHR Clinical Documentation') {
+    } else if (navName === 'Patient Follow-Up & Care' || navName === 'Patient Medical Records' || navName === 'Care Continuity Tracking' || navName === 'EHR Clinical Documentation') {
       setSelectedPatient(defaultDemoPatient);
       setIsNavigationModalOpen(true);
-    } else if (navName === 'Appointment Scheduling & Slot Management') {
+    } else if (navName === 'Book Doctor Appointment' || navName === 'Appointment Scheduling & Slot Management') {
       setSelectedPatient(defaultDemoPatient);
       setIsAppointmentModalOpen(true);
-    } else if (navName === 'Facility Utilization & Clinical Reports') {
+    } else if (navName === 'Clinic Reports & Summary' || navName === 'Facility Utilization & Clinical Reports') {
       setIsFacilityReportModalOpen(true);
-    } else if (navName === 'Clinician Profile & Credentials') {
+    } else if (navName === 'Doctor Profile' || navName === 'Clinician Profile & Credentials') {
       setIsProfileModalOpen(true);
-    } else if (navName === 'Virtual Consultation Queue') {
+    } else if (navName === 'Video Call with Doctor' || navName === 'Virtual Consultation Queue') {
       setSelectedPatient(defaultDemoPatient);
       setIsTelehealthOpen(true);
-    } else if (navName === 'Inbound Referral Triage Queue') {
+    } else if (navName === 'Referred Patients List' || navName === 'Inbound Referral Triage Queue') {
       setSelectedPatient(defaultDemoPatient);
       setIsReferralModalOpen(true);
     } else if (onToast) {
@@ -126,9 +126,9 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
 
       {/* Top Navbar with clean logo in top left */}
       <DashboardNavbar
-        dashboardTitle="PHC Dashboard"
+        dashboardTitle="Village Clinic (PHC)"
         userName="Dr. Sandeep Kumar"
-        userRole="PHC Medical Officer"
+        userRole="Clinic Doctor (MBBS)"
         notificationCount={3}
         onSwitchDashboard={onSwitchDashboard}
         onLogout={onLogout}
@@ -143,12 +143,12 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
             onNavSelect={handleNavSelect}
             isMenuOpen={isMenuOpen}
             onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
-            menuTitle="PHC Dashboard Options"
+            menuTitle="Clinic Menu Options"
           />
 
           <div className="dash-facility-badge">
             <span className="badge-dot">●</span>
-            <span>PHC Dashboard • ITDA Paderu Clinical Operations</span>
+            <span>Village Clinic (PHC) • Paderu Health Centre</span>
           </div>
         </div>
 

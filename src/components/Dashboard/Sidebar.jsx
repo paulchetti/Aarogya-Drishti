@@ -23,25 +23,33 @@ export default function Sidebar({
   const { language, t } = useLanguage();
 
   const teluguMap = {
-    'Direct / Walk-in Registration': 'ప్రత్యక్ష రోగి నమోదు (రిజిస్ట్రేషన్)',
-    'EHR Clinical Documentation': 'ఈహెచ్ఆర్ క్లినికల్ రికార్డులు',
-    'Diagnostic & Triage Assessment': 'నోటి పరీక్ష & ఏఐ ట్రయాజ్ అంచనా',
-    'Care Continuity Tracking': 'నిరంతర సంరక్షణ & ఫాలో-అప్',
-    'Appointment Scheduling & Slot Management': 'అపాయింట్‌మెంట్లు & షెడ్యూలింగ్',
-    'Facility Utilization & Clinical Reports': 'క్లినికల్ వినియోగం & నివేదికలు',
-    'Virtual Consultation Queue': 'వీడియో టెలికన్సల్టేషన్ క్యూ',
-    'Clinician Profile & Credentials': 'వైద్యుల ప్రొఫైల్ & వివరాలు',
+    'Register New Patient': 'కొత్త రోగి నమోదు',
+    'Patient Medical Records': 'రోగి మెడికల్ రికార్డులు',
+    'Oral Checkup & AI Scan': 'నోటి తనిఖీ & ఏఐ స్కాన్',
+    'Patient Follow-Up & Care': 'రోగి ఫాలో-అప్ & సంరక్షణ',
+    'Book Doctor Appointment': 'డాక్టర్ అపాయింట్‌మెంట్ బుకింగ్',
+    'Clinic Reports & Summary': 'క్లినిక్ రిపోర్టులు & సారాంశం',
+    'Video Call with Doctor': 'డాక్టర్‌తో వీడియో కాల్',
+    'Doctor Profile': 'డాక్టర్ ప్రొఫైల్ & వివరాలు',
+    'Direct / Walk-in Registration': 'కొత్త రోగి నమోదు',
+    'EHR Clinical Documentation': 'రోగి మెడికల్ రికార్డులు',
+    'Diagnostic & Triage Assessment': 'నోటి తనిఖీ & ఏఐ స్కాన్',
+    'Care Continuity Tracking': 'రోగి ఫాలో-అప్ & సంరక్షణ',
+    'Appointment Scheduling & Slot Management': 'డాక్టర్ అపాయింట్‌మెంట్ బుకింగ్',
+    'Facility Utilization & Clinical Reports': 'క్లినిక్ రిపోర్టులు & సారాంశం',
+    'Virtual Consultation Queue': 'డాక్టర్‌తో వీడియో కాల్',
+    'Clinician Profile & Credentials': 'డాక్టర్ ప్రొఫైల్ & వివరాలు',
   };
 
   const defaultItems = [
-    { name: 'Direct / Walk-in Registration', icon: <UserPlusIcon /> },
-    { name: 'EHR Clinical Documentation', icon: <HistoryIcon /> },
-    { name: 'Diagnostic & Triage Assessment', icon: <CameraIcon /> },
-    { name: 'Care Continuity Tracking', icon: <ReferralIcon /> },
-    { name: 'Appointment Scheduling & Slot Management', icon: <CalendarIcon /> },
-    { name: 'Facility Utilization & Clinical Reports', icon: <ReportsIcon /> },
-    { name: 'Virtual Consultation Queue', icon: <AIIcon /> },
-    { name: 'Clinician Profile & Credentials', icon: <SettingsIcon /> },
+    { name: 'Register New Patient', icon: <UserPlusIcon /> },
+    { name: 'Patient Medical Records', icon: <HistoryIcon /> },
+    { name: 'Oral Checkup & AI Scan', icon: <CameraIcon /> },
+    { name: 'Patient Follow-Up & Care', icon: <ReferralIcon /> },
+    { name: 'Book Doctor Appointment', icon: <CalendarIcon /> },
+    { name: 'Clinic Reports & Summary', icon: <ReportsIcon /> },
+    { name: 'Video Call with Doctor', icon: <AIIcon /> },
+    { name: 'Doctor Profile', icon: <SettingsIcon /> },
   ];
 
   const menuItems = customItems || defaultItems;

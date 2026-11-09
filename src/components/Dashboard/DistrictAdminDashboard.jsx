@@ -263,19 +263,19 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
   const [dispatchQuota, setDispatchQuota] = useState(150);
 
   const adminMenuItems = [
-    { name: 'Jurisdictional Macro-Analytics & Surveillance Dashboard', icon: <ReportsIcon /> },
-    { name: 'Population Screening Coverage', icon: <UserIcon /> },
-    { name: 'Mandal & PHC Performance Backlog', icon: <TargetIcon /> },
-    { name: 'High-Risk Habit Epidemiological Heatmap', icon: <WarningIcon /> },
-    { name: 'Mobile Screening Van Fleet Deployment', icon: <CameraIcon /> },
-    { name: 'Tertiary Referral Transit Monitoring', icon: <ReferralIcon /> },
-    { name: 'ASHA & ANM Incentive & Screening Tracker', icon: <HistoryIcon /> },
-    { name: 'Health Ministry & ABDM Compliance Reports', icon: <SettingsIcon /> },
+    { name: 'District Health Summary', icon: <ReportsIcon /> },
+    { name: 'Screening Progress by Area', icon: <UserIcon /> },
+    { name: 'Mandal & Clinic Performance', icon: <TargetIcon /> },
+    { name: 'Habits & Tobacco Map', icon: <WarningIcon /> },
+    { name: 'Mobile Health Vans', icon: <CameraIcon /> },
+    { name: 'Hospital Referral Tracking', icon: <ReferralIcon /> },
+    { name: 'Health Worker Rewards', icon: <HistoryIcon /> },
+    { name: 'Official Reports & Compliance', icon: <SettingsIcon /> },
   ];
 
   const districtStats = [
     {
-      title: language === 'te' ? 'మొత్తం జిల్లా స్క్రీనింగ్‌లు' : 'Total District Screenings',
+      title: language === 'te' ? 'మొత్తం స్క్రీనింగ్‌లు' : 'Total People Screened',
       value: '14,820',
       trend: '↑ 24%',
       trendColor: 'green',
@@ -285,7 +285,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
       cardBorder: 'orange-bottom',
     },
     {
-      title: language === 'te' ? 'క్రియాశీల రిఫరల్స్' : 'Active Outbound Referrals',
+      title: language === 'te' ? 'ఆసుపత్రికి పంపిన రోగులు' : 'Patients Sent to Hospital',
       value: '186',
       trend: '↑ 12%',
       trendColor: 'green',
@@ -295,7 +295,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'హై-రిస్క్ అలవాట్ల స్క్రీనింగ్ రేటు' : 'High-Risk Habit Screening Rate',
+      title: language === 'te' ? 'పొగాకు అలవాట్లు ఉన్నవారు' : 'Tobacco Users Screened',
       value: '78.6%',
       trend: 'Target 85%',
       trendColor: 'amber',
@@ -305,7 +305,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'నిరంతర సంరక్షణ అనుసరణ' : 'Care Continuity Adherence',
+      title: language === 'te' ? 'చికిత్స పూర్తి చేసుకున్నవారు' : 'Completed Treatment Rate',
       value: '94.2%',
       trend: '↑ 4.1%',
       trendColor: 'green',
@@ -318,15 +318,22 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
-    if (navName === 'Mobile Screening Van Fleet Deployment') {
+    if (navName === 'Mobile Health Vans' || navName === 'Mobile Screening Van Fleet Deployment') {
       setIsVanFleetModalOpen(true);
-    } else if (navName === 'Mandal & PHC Performance Backlog' || navName === 'Population Screening Coverage') {
+    } else if (
+      navName === 'Mandal & Clinic Performance' ||
+      navName === 'Screening Progress by Area' ||
+      navName === 'Mandal & PHC Performance Backlog' ||
+      navName === 'Population Screening Coverage'
+    ) {
       setSelectedMandalModal(mandalList[0]);
-    } else if (navName === 'High-Risk Habit Epidemiological Heatmap') {
+    } else if (navName === 'Habits & Tobacco Map' || navName === 'High-Risk Habit Epidemiological Heatmap') {
       setIsHeatmapModalOpen(true);
-    } else if (navName === 'ASHA & ANM Incentive & Screening Tracker') {
+    } else if (navName === 'Health Worker Rewards' || navName === 'ASHA & ANM Incentive & Screening Tracker') {
       setIsAshaModalOpen(true);
     } else if (
+      navName === 'District Health Summary' ||
+      navName === 'Official Reports & Compliance' ||
       navName === 'Health Ministry & ABDM Compliance Reports' ||
       navName === 'Jurisdictional Macro-Analytics & Surveillance Dashboard'
     ) {
@@ -448,9 +455,9 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
       {/* Top Navbar */}
       <DashboardNavbar
-        dashboardTitle="District Administrator Dashboard"
+        dashboardTitle="District Health Office"
         userName="Dr. K. Venkateswara Rao"
-        userRole="District Medical & Health Officer (DMHO)"
+        userRole="District Health Officer (DMHO)"
         userAvatar="https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80"
         notificationCount={6}
         onSwitchDashboard={onSwitchDashboard}
@@ -466,7 +473,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
             onNavSelect={handleNavSelect}
             isMenuOpen={isMenuOpen}
             onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
-            menuTitle="District Admin Options"
+            menuTitle="District Menu Options"
             customItems={adminMenuItems}
           />
 
@@ -474,7 +481,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
             <span className="badge-dot" style={{ backgroundColor: '#2563eb' }}>
               ●
             </span>
-            <span>District Administrator Dashboard • Jurisdictional Macro-Analytics & Surveillance</span>
+            <span>District Health Office • Paderu Division</span>
           </div>
         </div>
 
@@ -795,7 +802,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
               >
                 <div className="btn-left">
                   <ReportsIcon className="w-4 h-4" />
-                  <span>Export DMHO Monthly Rollup</span>
+                  <span>{language === 'te' ? 'జిల్లా నివేదిక డౌన్‌లోడ్' : 'Download District Report'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -804,11 +811,11 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                 type="button"
                 className="btn-action-hero orange-grad"
                 onClick={() => handleAction('dispatch-vans')}
-                title="Dispatch Mobile Oral Screening Units"
+                title="Mobile Health Vans"
               >
                 <div className="btn-left">
                   <CameraIcon className="w-4 h-4" />
-                  <span>Dispatch Mobile Screening Vans</span>
+                  <span>{language === 'te' ? 'మొబైల్ హెల్త్ వ్యాన్లు' : 'Mobile Health Vans'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -817,11 +824,11 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                 type="button"
                 className="btn-action-hero teal-grad"
                 onClick={() => handleAction('asha-drive')}
-                title="Trigger ASHA Community Door-to-Door Drive"
+                title="Health Worker Rewards (ASHA)"
               >
                 <div className="btn-left">
                   <UserIcon className="w-4 h-4" />
-                  <span>ASHA Incentive & Disbursal Tracker</span>
+                  <span>{language === 'te' ? 'ఆశా వర్కర్ల ప్రోత్సాహకాలు' : 'Health Worker Rewards (ASHA)'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -831,11 +838,11 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)', color: '#fff' }}
                 onClick={() => handleAction('reallocate-kits')}
-                title="Reallocate Oral Biopsy & Cytology Kits"
+                title="Clinic Supplies & Stock"
               >
                 <div className="btn-left">
                   <HeartPulseIcon className="w-4 h-4" />
-                  <span>Reallocate Clinical Supplies</span>
+                  <span>{language === 'te' ? 'క్లినిక్ మందులు & సామగ్రి' : 'Clinic Supplies & Stock'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>

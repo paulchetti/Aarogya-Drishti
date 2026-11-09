@@ -350,3 +350,4 @@ export default function FacilityUtilizationReportModal({ isOpen, onClose }) {
     </div>
   );
 }
+

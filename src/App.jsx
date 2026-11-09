@@ -29,17 +29,17 @@ export default function App() {
   const { language, toggleLanguage, t } = useLanguage();
 
   useEffect(() => {
-    let title = 'Aarogya Drishti | Primary Health Centre (PHC) Dashboard';
+    let title = 'Aarogya Drishti | Village Clinic (PHC)';
     if (viewMode === 'specialist_dashboard') {
-      title = 'Aarogya Drishti | Specialist Dashboard (Oral Oncology)';
+      title = 'Aarogya Drishti | Hospital Specialist (Cancer Care)';
     } else if (viewMode === 'district_admin_dashboard') {
-      title = 'Aarogya Drishti | District Administrator Dashboard (DMHO)';
+      title = 'Aarogya Drishti | District Health Office';
     } else if (viewMode === 'system_admin_dashboard') {
-      title = 'Aarogya Drishti | System Administrator Dashboard (Security & IT)';
+      title = 'Aarogya Drishti | System Settings & Security';
     } else if (viewMode === 'anm_portal') {
-      title = 'Aarogya Drishti | ANM & Village Health Worker Portal';
+      title = 'Aarogya Drishti | Village Health Worker (ANM)';
     } else if (viewMode === 'patient') {
-      title = 'Aarogya Drishti | Citizen Care Portal';
+      title = 'Aarogya Drishti | Patient & Citizen Care';
     }
     document.title = title;
 
@@ -91,7 +91,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80',
       });
       setViewMode('specialist_dashboard');
-      showToast('Opened Specialist Dashboard (Oral Oncology & Teleconsultation Review)');
+      showToast('Opened Hospital Specialist Portal (Cancer Care)');
     } else if (targetMode === 'district_admin_dashboard') {
       setUser({
         name: 'Dr. K. Venkateswara Rao',
@@ -101,7 +101,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80',
       });
       setViewMode('district_admin_dashboard');
-      showToast('Opened District Administrator Dashboard (DMHO ITDA Paderu)');
+      showToast('Opened District Health Office Portal');
     } else if (targetMode === 'system_admin_dashboard') {
       setUser({
         name: 'S. Ramakrishna',
@@ -111,7 +111,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
       });
       setViewMode('system_admin_dashboard');
-      showToast('Opened System Administrator Dashboard (Security & AI Telemetry)');
+      showToast('Opened System Settings & Security Portal');
     } else if (targetMode === 'anm_portal') {
       setUser({
         name: 'ANM Lakshmi Devi',
@@ -121,7 +121,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
       });
       setViewMode('anm_portal');
-      showToast('Opened ANM & Village Health Worker Portal (Sub-Centre Paderu)');
+      showToast('Opened Health Worker (ANM) Portal');
     } else if (targetMode === 'patient') {
       setUser({
         name: 'Citizen Rahul',
@@ -131,7 +131,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
       });
       setViewMode('patient');
-      showToast('Opened Citizen Care Portal');
+      showToast('Opened Patient & Citizen Portal');
     } else {
       setUser({
         name: 'Dr. Sandeep Kumar',
@@ -141,7 +141,7 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
       });
       setViewMode('phc_dashboard');
-      showToast('Opened PHC Medical Officer Dashboard');
+      showToast('Opened Village Clinic (PHC) Portal');
     }
   };
 
@@ -245,12 +245,12 @@ export default function App() {
         {language === 'te' ? 'పోర్టల్:' : 'Portal:'}
       </span>
       {[
-        { key: 'phc_dashboard', label: language === 'te' ? '🏥 పీహెచ్‌సీ' : '🏥 PHC' },
-        { key: 'specialist_dashboard', label: language === 'te' ? '🔬 స్పెషలిస్ట్' : '🔬 Specialist' },
-        { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా అడ్మిన్' : '🏛️ District Admin' },
-        { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ అడ్మిన్' : '🛡️ System Admin' },
-        { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఏఎన్‌ఎం / ఫీల్డ్' : '👩‍⚕️ ANM / Field' },
-        { key: 'patient', label: language === 'te' ? '👤 పౌరుడు' : '👤 Citizen' },
+        { key: 'phc_dashboard', label: language === 'te' ? '🏥 గ్రామ క్లినిక్ (PHC)' : '🏥 Village Clinic (PHC)' },
+        { key: 'specialist_dashboard', label: language === 'te' ? '🔬 హాస్పిటల్ స్పెషలిస్ట్' : '🔬 Hospital Specialist' },
+        { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా ఆఫీస్' : '🏛️ District Office' },
+        { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ System Settings' },
+        { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ Health Worker (ANM)' },
+        { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Patient / Citizen' },
       ].map((tab) => (
         <button
           key={tab.key}
