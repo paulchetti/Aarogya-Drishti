@@ -300,24 +300,29 @@ export default function TeleconsultationSuite({
     '4mm punch core under local lidocaine infiltration. Target indurated anterior border of right buccal plaque. Immediate fixation in 10% neutral buffered formalin. Route to Pathology Lab, Area Hospital Paderu.'
   );
 
-  const patient = patientData || {
-    id: 'ADP-2026-0046',
-    name: 'Appa Rao (G. Madugula Case)',
-    nameTe: 'అప్పారావు (జి. మాడుగుల)',
-    ageSex: '46 / M',
-    village: 'G. Madugula',
-    mandal: 'G. Madugula',
-    assignedPhc: { name: 'G. Madugula Primary Health Centre' },
-    assignedAnm: { name: 'Lakshmi Devi, GNM' },
-    exposureHistory: [
-      { label: 'Tobacco Chewing (Gutkha/Khaini - 18 yrs, 6 pkts/day)' },
-      { label: 'Reverse Smoking (Adda Poga - 10 yrs)' },
+  const pData = patientData || {};
+  const patient = {
+    id: pData.id || pData.abhaId || 'AD-2025-1047',
+    name: pData.name || 'Lakshmi Devi',
+    nameTe: pData.nameTe || 'లక్ష్మీ దేవి',
+    age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0]) : 62),
+    gender: pData.gender || (typeof pData.ageSex === 'string' && pData.ageSex.includes('M') ? 'Male' : 'Female'),
+    ageSex: typeof pData.ageSex === 'string' ? pData.ageSex : `${pData.age || 62} / ${pData.gender === 'Male' ? 'M' : 'F'}`,
+    phone: pData.phone || '+91 98765 43210',
+    avatar: pData.avatar || (pData.gender === 'Male' ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80' : 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'),
+    village: pData.village || pData.location || 'G. Madugula',
+    mandal: pData.mandal || 'Paderu Catchment',
+    assignedPhc: pData.assignedPhc || { name: 'G. Madugula Primary Health Centre' },
+    assignedAnm: pData.assignedAnm || { name: 'Lakshmi Devi, GNM' },
+    exposureHistory: pData.exposureHistory || [
+      { label: 'Tobacco Habit: Yes (Adda Poga / Gutkha)' },
+      { label: 'Reverse Smoking (10 yrs)' },
     ],
-    symptoms: [
-      { label: 'Persistent White Cheek Patch (> 8 weeks)' },
-      { label: 'Burning Sensation on Spices' },
+    symptoms: pData.symptoms || [
+      { label: 'White patch on right buccal mucosa' },
+      { label: 'Burning sensation on spicy foods' },
     ],
-    aiAssessment: {
+    aiAssessment: pData.aiAssessment || {
       triageClassification: 'High Suspicion - Potentially Malignant',
       concordanceScore: 89,
     },
@@ -852,6 +857,7 @@ export default function TeleconsultationSuite({
   const [showReportModal, setShowReportModal] = useState(false);
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [showFollowupModal, setShowFollowupModal] = useState(false);
+  const [showParticipantsModal, setShowParticipantsModal] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const handleSaveNotes = () => {
@@ -966,6 +972,20 @@ export default function TeleconsultationSuite({
               title="Camera Settings & Multi-Device Help"
             >
               <HelpCircle size={16} />
+            </button>
+
+            <button
+              type="button"
+              className="telemed-head-btn"
+              onClick={onEndCall}
+              title="Exit Video Call"
+              style={{
+                background: 'rgba(239, 68, 68, 0.2)',
+                color: '#f87171',
+                marginLeft: '4px',
+              }}
+            >
+              <X size={18} />
             </button>
           </div>
         </div>
@@ -1438,7 +1458,7 @@ export default function TeleconsultationSuite({
               <div>
                 <h4 className="telemed-patient-name">{patient.name || 'Lakshmi Devi'}</h4>
                 <div className="telemed-patient-meta">
-                  Age: {patient.ageSex ? patient.ageSex.split('/')[0].trim() : '62'} | {patient.ageSex?.includes('F') ? 'Female' : 'Male'}
+                  Age: {patient.age || 62} | {patient.gender || (typeof patient.ageSex === 'string' && patient.ageSex.includes('F') ? 'Female' : 'Male')}
                 </div>
                 <div className="telemed-patient-field">
                   <strong>Patient ID:</strong> {patient.id || 'AD-2025-1047'}
@@ -1821,6 +1841,84 @@ export default function TeleconsultationSuite({
                 style={{ background: '#4f46e5', color: '#ffffff', border: 'none', padding: '8px 18px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
               >
                 Got It
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL 5: PARTICIPANTS LIST */}
+      {showParticipantsModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 99999,
+            padding: '20px',
+          }}
+        >
+          <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '460px', width: '100%', padding: '24px', color: '#0f172a' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={20} color="#4f46e5" />
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>In-Call Participants</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowParticipantsModal(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#22c55e' }} />
+                  <div>
+                    <strong style={{ fontSize: '13px' }}>Dr. Sandeep Kumar, MBBS</strong>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>PHC Medical Officer (Referring Clinician)</div>
+                  </div>
+                </div>
+                <span style={{ fontSize: '11px', background: '#e0e7ff', color: '#4338ca', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Host</span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#22c55e' }} />
+                  <div>
+                    <strong style={{ fontSize: '13px' }}>{patient.name}</strong>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>Patient & ANM Facilitator (Solar Kiosk)</div>
+                  </div>
+                </div>
+                <span style={{ fontSize: '11px', background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Connected</span>
+              </div>
+
+              {callMode === '3-way' && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#f97316' }} />
+                    <div>
+                      <strong style={{ fontSize: '13px' }}>Dr. Ananya Varma, MD</strong>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>Oral Oncology Specialist (Paderu)</div>
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '11px', background: '#ffedd5', color: '#ea580c', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Specialist</span>
+                </div>
+              )}
+            </div>
+
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setShowParticipantsModal(false)}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', padding: '8px 18px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Close
               </button>
             </div>
           </div>
