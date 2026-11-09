@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
@@ -28,14 +28,34 @@ import {
   UserPlus,
   CheckCircle2,
   Lock,
+  Unlock,
   Zap,
   Terminal,
   Activity,
   X,
   Play,
   Download,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Copy,
+  Trash2,
+  Check,
+  Sparkles,
+  UserCheck,
+  ExternalLink,
 } from 'lucide-react';
+import {
+  getEmployees,
+  createEmployee,
+  toggleEmployeeStatus,
+  deleteEmployee,
+  generateDepartmentUsername,
+  generateStrongPassword,
+  validateUsernameFormat,
+  DEPARTMENT_CONFIGS,
+} from '../../services/employeeAuthService';
+import { ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
 
 export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLogout }) {
   const { language, toggleLanguage, t } = useLanguage();
@@ -49,55 +69,38 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   const [isEdgeSyncModalOpen, setIsEdgeSyncModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
-  // Dynamic IAM Clinicians State
-  const [clinicians, setClinicians] = useState([
-    {
-      id: 'USR-AP-8812',
-      name: 'Dr. Sandeep Kumar',
-      email: 'dr.sandeep@phc.paderu',
-      role: 'PHC Medical Officer',
-      facility: 'G. Madugula PHC',
-      regId: 'APMC-2018-84920',
-      status: 'Active',
-      lastLogin: '10 mins ago',
-    },
-    {
-      id: 'USR-AP-9941',
-      name: 'Dr. Ananya Varma, MD',
-      email: 'dr.ananya@oncology.areahosp',
-      role: 'Specialist Oncologist',
-      facility: 'Area Hospital Paderu',
-      regId: 'APMC-2012-68492',
-      status: 'Active',
-      lastLogin: '4 mins ago',
-    },
-    {
-      id: 'USR-AP-6418',
-      name: 'ANM Lakshmi Devi',
-      email: 'lakshmi.anm@paderu.hfw.gov.in',
-      role: 'Village ANM / Field Worker',
-      facility: 'G. Madugula Sub-Centre',
-      regId: 'AP-GNM-94182',
-      status: 'Active',
-      lastLogin: '18 mins ago',
-    },
-    {
-      id: 'USR-AP-4211',
-      name: 'Dr. V. Madhavan',
-      email: 'dr.madhavan@phc.araku',
-      role: 'PHC Medical Officer',
-      facility: 'PHC Araku & Dumbriguda',
-      regId: 'APMC-2016-77319',
-      status: 'Active',
-      lastLogin: '1 hour ago',
-    },
-  ]);
+  // Dynamic IAM Employees State (Zero dummy - persisted in localStorage)
+  const [employees, setEmployees] = useState(() => getEmployees());
 
-  // New Clinician Form State
-  const [newClinicianName, setNewClinicianName] = useState('');
-  const [newClinicianRole, setNewClinicianRole] = useState('PHC Medical Officer');
-  const [newClinicianFacility, setNewClinicianFacility] = useState('Chintapalli PHC');
-  const [newClinicianReg, setNewClinicianReg] = useState('APMC-2024-99120');
+  useEffect(() => {
+    const handleSync = () => {
+      setEmployees(getEmployees());
+    };
+    window.addEventListener('aarogya_employee_accounts_updated', handleSync);
+    return () => window.removeEventListener('aarogya_employee_accounts_updated', handleSync);
+  }, []);
+
+  // Employee Provisioning Form State
+  const [empDepartment, setEmpDepartment] = useState('phc_officer');
+  const [empName, setEmpName] = useState('');
+  const [empMandal, setEmpMandal] = useState('G. Madugula');
+  const [empFacility, setEmpFacility] = useState('G. Madugula Primary Health Centre');
+  const [empRegId, setEmpRegId] = useState('APMC-2026-84920');
+  const [empSpecialty, setEmpSpecialty] = useState('oral');
+  const [empUsername, setEmpUsername] = useState('phc.mo.gmadugula.doctor');
+  const [empPassword, setEmpPassword] = useState('Phc@2026!');
+  const [showEmpPassword, setShowEmpPassword] = useState(false);
+  const [empPhone, setEmpPhone] = useState('+91 89123 45601');
+  const [empEmail, setEmpEmail] = useState('phc.mo.gmadugula.doctor@asr.health.ap.gov.in');
+  const [empFormError, setEmpFormError] = useState('');
+  const [empFormSuccess, setEmpFormSuccess] = useState('');
+  const [recentlyCreated, setRecentlyCreated] = useState(null);
+
+  // Employee Table Filtering & Credentials Display State
+  const [empSearchQuery, setEmpSearchQuery] = useState('');
+  const [empFilterDept, setEmpFilterDept] = useState('all');
+  const [revealedPasswords, setRevealedPasswords] = useState({});
+  const [copiedId, setCopiedId] = useState('');
 
   // Key Rotation State
   const [isRotatingKey, setIsRotatingKey] = useState(false);
@@ -212,7 +215,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   const systemStats = [
     {
       title: language === 'te' ? 'వైద్యులు & సిబ్బంది ఖాతాలు' : 'Active Staff & Doctors',
-      value: `${clinicians.length + 1416}`,
+      value: `${employees.length + 1416}`,
       trend: '↑ 8%',
       trendColor: 'green',
       subtext: 'across 48 facilities',
@@ -295,25 +298,189 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
     }
   };
 
-  // 1. Provision Clinician
+  // 1. Employee IAM Provisioning Handlers
+  const handleDepartmentChange = (newDept) => {
+    setEmpDepartment(newDept);
+    setEmpFormError('');
+    setEmpFormSuccess('');
+    const config = DEPARTMENT_CONFIGS[newDept];
+    if (!config) return;
+
+    let facilityName = `${empMandal} ${config.defaultFacilitySuffix}`;
+    if (newDept === 'district_admin') {
+      facilityName = 'District Collectorate & DMHO Office, Alluri Sitharama Raju';
+    } else if (newDept === 'specialist') {
+      facilityName = `District Area Hospital Paderu (${config.specialties?.find((s) => s.id === empSpecialty)?.label || 'Oncology'})`;
+    }
+    setEmpFacility(facilityName);
+
+    const randNum = Math.floor(10000 + Math.random() * 90000);
+    setEmpRegId(`${config.regPrefix}2026-${randNum}`);
+
+    const genUsername = generateDepartmentUsername(newDept, {
+      name: empName,
+      mandal: empMandal,
+      subSpecialty: empSpecialty,
+    });
+    setEmpUsername(genUsername);
+    setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
+  };
+
+  const handleMandalChange = (newMandal) => {
+    setEmpMandal(newMandal);
+    const config = DEPARTMENT_CONFIGS[empDepartment];
+    let facilityName = `${newMandal} ${config?.defaultFacilitySuffix || 'Facility'}`;
+    if (empDepartment === 'district_admin') {
+      facilityName = 'District Collectorate & DMHO Office, Alluri Sitharama Raju';
+    } else if (empDepartment === 'specialist') {
+      facilityName = `District Area Hospital ${newMandal} (Oncology Unit)`;
+    }
+    setEmpFacility(facilityName);
+
+    const genUsername = generateDepartmentUsername(empDepartment, {
+      name: empName,
+      mandal: newMandal,
+      subSpecialty: empSpecialty,
+    });
+    setEmpUsername(genUsername);
+    setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
+  };
+
+  const handleNameChange = (newName) => {
+    setEmpName(newName);
+    if (newName.trim()) {
+      const genUsername = generateDepartmentUsername(empDepartment, {
+        name: newName,
+        mandal: empMandal,
+        subSpecialty: empSpecialty,
+      });
+      setEmpUsername(genUsername);
+      setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
+    }
+  };
+
+  const handleSpecialtyChange = (newSpec) => {
+    setEmpSpecialty(newSpec);
+    if (empDepartment === 'specialist') {
+      const config = DEPARTMENT_CONFIGS.specialist;
+      const specLabel = config.specialties?.find((s) => s.id === newSpec)?.label || 'Oncology';
+      setEmpFacility(`District Area Hospital ${empMandal} (${specLabel})`);
+      const genUsername = generateDepartmentUsername('specialist', {
+        name: empName,
+        mandal: empMandal,
+        subSpecialty: newSpec,
+      });
+      setEmpUsername(genUsername);
+      setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
+    }
+  };
+
+  const handleAutoGenerateUsername = () => {
+    const gen = generateDepartmentUsername(empDepartment, {
+      name: empName,
+      mandal: empMandal,
+      subSpecialty: empSpecialty,
+    });
+    setEmpUsername(gen);
+    setEmpEmail(`${gen}@asr.health.ap.gov.in`);
+    if (onToast) onToast(`⚡ Generated unique ${DEPARTMENT_CONFIGS[empDepartment]?.shortLabel} username: ${gen}`);
+  };
+
+  const handleAutoGeneratePassword = () => {
+    const pwd = generateStrongPassword();
+    setEmpPassword(pwd);
+    setShowEmpPassword(true);
+    if (onToast) onToast('⚡ Generated strong temporary credential password!');
+  };
+
+  const handleCopy = (text, id, label = 'Copied') => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    if (onToast) onToast(`📋 ${label}: ${text}`);
+    setTimeout(() => setCopiedId(''), 2500);
+  };
+
+  const handleCopyCredentials = (emp) => {
+    const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}\nPassword: ${emp.password}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
+    navigator.clipboard.writeText(text);
+    setCopiedId(`full-${emp.id}`);
+    if (onToast) onToast(`📋 Copied full login credentials for ${emp.name}`);
+    setTimeout(() => setCopiedId(''), 2500);
+  };
+
+  const handleToggleStatus = (id) => {
+    const res = toggleEmployeeStatus(id);
+    if (res.success) {
+      setEmployees(getEmployees());
+      if (onToast) onToast(`Employee account is now ${res.employee.status}: ${res.employee.name}`);
+    }
+  };
+
+  const handleDeleteEmployee = (id, name) => {
+    if (window.confirm(`Are you sure you want to revoke and delete login credentials for ${name}?`)) {
+      const res = deleteEmployee(id);
+      if (res.success) {
+        setEmployees(getEmployees());
+        if (onToast) onToast(`Revoked credentials for ${name}`);
+      }
+    }
+  };
+
   const handleProvisionClinician = (e) => {
     e.preventDefault();
-    if (!newClinicianName.trim()) return;
+    setEmpFormError('');
+    setEmpFormSuccess('');
 
-    const newDoc = {
-      id: `USR-AP-${Math.floor(1000 + Math.random() * 9000)}`,
-      name: newClinicianName,
-      email: `${newClinicianName.toLowerCase().replace(/[^a-z]/g, '')}@phc.ap.gov.in`,
-      role: newClinicianRole,
-      facility: newClinicianFacility,
-      regId: newClinicianReg,
-      status: 'Active',
-      lastLogin: 'Just now (Provisioned)',
-    };
+    if (!empName.trim()) {
+      setEmpFormError('Please enter Employee Full Name');
+      return;
+    }
+    if (!empUsername.trim()) {
+      setEmpFormError('Please enter a unique departmental username');
+      return;
+    }
+    if (!empPassword.trim() || empPassword.length < 4) {
+      setEmpFormError('Password must be at least 4 characters');
+      return;
+    }
 
-    setClinicians((prev) => [newDoc, ...prev]);
-    setNewClinicianName('');
-    if (onToast) onToast(`✅ Successfully Provisioned Clinician: ${newDoc.name} (${newDoc.role})!`);
+    const res = createEmployee({
+      designation: empDepartment,
+      name: empName,
+      mandal: empMandal,
+      facility: empFacility,
+      regId: empRegId,
+      subSpecialty: empDepartment === 'specialist' ? empSpecialty : undefined,
+      username: empUsername,
+      password: empPassword,
+      phone: empPhone,
+      email: empEmail || `${empUsername}@asr.health.ap.gov.in`,
+    });
+
+    if (!res.success) {
+      setEmpFormError(res.message);
+      return;
+    }
+
+    setRecentlyCreated(res.employee);
+    setEmployees(getEmployees());
+    setEmpFormSuccess(`✅ Successfully Provisioned Login for ${res.employee.name} (${res.employee.role})!`);
+    if (onToast) {
+      onToast(`✅ Provisioned login: ${res.employee.username}`);
+    }
+
+    // Reset name and generate next fresh suggestions
+    setEmpName('');
+    const randNum = Math.floor(10000 + Math.random() * 90000);
+    const config = DEPARTMENT_CONFIGS[empDepartment];
+    setEmpRegId(`${config?.regPrefix || 'AP-'}2026-${randNum}`);
+    const nextUser = generateDepartmentUsername(empDepartment, {
+      name: '',
+      mandal: empMandal,
+      subSpecialty: empSpecialty,
+    });
+    setEmpUsername(nextUser);
+    handleAutoGeneratePassword();
   };
 
   // 2. Trigger Cryptographic Key Rotation
@@ -592,6 +759,172 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
               </div>
             </div>
 
+            {/* Employee Access & IAM Directory Card */}
+            <div className="table-card" style={{ marginBottom: '24px' }}>
+              <div className="table-header">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                    Employee Identity & Access Management (IAM) Directory
+                  </h3>
+                  <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                    Authentic provisioned accounts for ANM, PHC MOs, Specialists, and District Admin (DMHO)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="view-all-link"
+                  onClick={() => setIsIAMModalOpen(true)}
+                  style={{ background: '#0d9488', color: '#ffffff', border: 'none', padding: '6px 14px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <UserPlus size={14} />
+                  <span>+ Provision New Employee Login</span>
+                </button>
+              </div>
+
+              {/* Department Count Badges */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '0 0 14px 0' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>
+                  ANM: {employees.filter((e) => e.designation === 'anm').length} Active
+                </span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#ccfbf1', color: '#115e59', border: '1px solid #99f6e4' }}>
+                  PHC MO: {employees.filter((e) => e.designation === 'phc_officer').length} Active
+                </span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#e0f2fe', color: '#075985', border: '1px solid #bae6fd' }}>
+                  Specialist: {employees.filter((e) => e.designation === 'specialist').length} Active
+                </span>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#ffedd5', color: '#9a3412', border: '1px solid #fed7aa' }}>
+                  District Admin (DMHO): {employees.filter((e) => e.designation === 'district_admin').length} Active
+                </span>
+              </div>
+
+              <div style={{ overflowX: 'auto' }}>
+                <table className="patient-table">
+                  <thead>
+                    <tr>
+                      <th>Department</th>
+                      <th>Clinician / Staff Name</th>
+                      <th>Departmental Username</th>
+                      <th>Password</th>
+                      <th>Facility & Mandal</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Credentials</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {employees.slice(0, 5).map((emp) => {
+                      const deptCfg = DEPARTMENT_CONFIGS[emp.designation] || {};
+                      const isRevealed = revealedPasswords[emp.id];
+                      const isFullCopied = copiedId === `full-${emp.id}`;
+
+                      return (
+                        <tr key={emp.id}>
+                          <td>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '2px 8px',
+                                borderRadius: '10px',
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                background: deptCfg.bgColor || '#f1f5f9',
+                                color: deptCfg.badgeColor || '#475569',
+                                border: `1px solid ${deptCfg.badgeColor || '#cbd5e1'}`,
+                              }}
+                            >
+                              {deptCfg.shortLabel || emp.designation}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 800, color: '#0f172a' }}>
+                            <div>{emp.name}</div>
+                            <div style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#64748b' }}>{emp.regId}</div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <code style={{ fontFamily: 'monospace', fontSize: '0.78rem', fontWeight: 700, color: deptCfg.badgeColor || '#0f172a', background: '#f8fafc', padding: '2px 5px', borderRadius: '4px', border: '1px solid #e2e8f0' }}>
+                                {emp.username}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(emp.username, `usr-${emp.id}`, 'Username')}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '1px' }}
+                                title="Copy Username"
+                              >
+                                {copiedId === `usr-${emp.id}` ? <span style={{ color: '#16a34a', fontSize: '10px', fontWeight: 800 }}>✓</span> : <Copy size={12} />}
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <code style={{ fontFamily: 'monospace', fontSize: '0.78rem', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '2px 5px', borderRadius: '4px', letterSpacing: isRevealed ? 'normal' : '2px' }}>
+                                {isRevealed ? emp.password : '••••••••'}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => toggleRevealPassword(emp.id)}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '1px' }}
+                                title={isRevealed ? 'Hide Password' : 'Show Password'}
+                              >
+                                {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ color: '#334155', fontSize: '0.78rem', fontWeight: 600 }}>{emp.facility}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{emp.mandal}</div>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(emp.id)}
+                              style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
+                              title={`Click to ${emp.status === 'Active' ? 'Suspend' : 'Activate'}`}
+                            >
+                              <span className={`status-pill ${emp.status === 'Active' ? 'normal' : 'suspicious'}`}>
+                                {emp.status}
+                              </span>
+                            </button>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCredentials(emp)}
+                              style={{
+                                background: '#f1f5f9',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '6px',
+                                padding: '3px 8px',
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                color: '#334155',
+                              }}
+                              title="Copy Login Credentials"
+                            >
+                              <Copy size={11} />
+                              <span>{isFullCopied ? '✓' : 'Copy'}</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ marginTop: '10px', textAlign: 'right' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsIAMModalOpen(true)}
+                  style={{ background: 'transparent', border: 'none', color: '#0d9488', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}
+                >
+                  Manage All {employees.length} Accounts & Provision New Clinicians →
+                </button>
+              </div>
+            </div>
+
             {/* Audit Logs Table */}
             <div className="table-card">
               <div className="table-header">
@@ -713,12 +1046,12 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                 type="button"
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)', color: '#fff' }}
-                onClick={() => handleAction('trigger-backup')}
-                title="Add Staff User Account"
+                onClick={() => setIsIAMModalOpen(true)}
+                title="Create Employee Logins (ANM, PHC, Specialist, District Admin)"
               >
                 <div className="btn-left">
                   <UserPlus size={16} />
-                  <span>{language === 'te' ? 'సిబ్బంది ఖాతాను జోడించండి' : 'Add Staff User Account'}</span>
+                  <span>{language === 'te' ? 'ఉద్యోగి లాగిన్‌లు సృష్టించండి' : 'Create Employee Logins (IAM)'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -779,22 +1112,26 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       </footer>
 
       {/* =========================================================================
-          MODAL 1: IAM CLINICIAN PROVISIONING CONSOLE
+          MODAL 1: IAM CLINICIAN & EMPLOYEE PROVISIONING CONSOLE
          ========================================================================= */}
       {isIAMModalOpen && (
         <div className="dash-modal-backdrop" onClick={() => setIsIAMModalOpen(false)}>
-          <div className="dash-modal" style={{ maxWidth: '820px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="dash-modal-header" style={{ borderBottom: '1.5px solid #0d9488' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#0d9488', display: 'grid', placeItems: 'center', color: '#fff' }}>
-                  <UserPlus size={20} />
+          <div
+            className="dash-modal"
+            style={{ width: 'min(1060px, 96vw)', maxWidth: '1060px', maxHeight: '92vh', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="dash-modal-header" style={{ borderBottom: '1.5px solid #0d9488', paddingBottom: '14px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)', display: 'grid', placeItems: 'center', color: '#fff', boxShadow: '0 4px 12px rgba(13,148,136,0.3)' }}>
+                  <UserPlus size={22} />
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
-                    Identity and Access Management (IAM) & Clinician Provisioning Console
+                  <h2 style={{ margin: 0, fontSize: '1.25rem', color: '#0f172a', fontWeight: 800 }}>
+                    Identity and Access Management (IAM) & Employee Login Provisioning
                   </h2>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                    Manage Authenticated Doctors, Specialists, and Field ANMs across 48 Health Facilities
+                  <p style={{ margin: '2px 0 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                    Issue authentic, cryptographically-backed logins for ANM, PHC Doctors, Specialists, and District Admin across 22 ASR Mandals
                   </p>
                 </div>
               </div>
@@ -803,106 +1140,709 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
               </button>
             </div>
 
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              {/* Provision Form */}
-              <form onSubmit={handleProvisionClinician} style={{ background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
-                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.9rem', color: '#0f172a' }}>
-                  + Provision New Clinician / Telehealth Specialist
-                </h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>Clinician Full Name</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Dr. Rajesh Kumar, MD"
-                      value={newClinicianName}
-                      onChange={(e) => setNewClinicianName(e.target.value)}
-                      required
-                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>System Role</label>
-                    <select
-                      value={newClinicianRole}
-                      onChange={(e) => setNewClinicianRole(e.target.value)}
-                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+            {/* Department Counts Summary Bar */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
+              <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#fef3c7', color: '#92400e', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #fde68a' }}>
+                ANM Frontline: {employees.filter((e) => e.designation === 'anm').length} Active
+              </div>
+              <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ccfbf1', color: '#115e59', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #99f6e4' }}>
+                PHC Medical Officers: {employees.filter((e) => e.designation === 'phc_officer').length} Active
+              </div>
+              <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#e0f2fe', color: '#075985', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #bae6fd' }}>
+                Specialists: {employees.filter((e) => e.designation === 'specialist').length} Active
+              </div>
+              <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ffedd5', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #fed7aa' }}>
+                District Admin (DMHO): {employees.filter((e) => e.designation === 'district_admin').length} Active
+              </div>
+              <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ede9fe', color: '#5b21b6', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #ddd6fe' }}>
+                Total Accounts: {employees.length}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* Recently Provisioned Success Alert */}
+              {recentlyCreated && (
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
+                    border: '1.5px solid #86efac',
+                    borderRadius: '12px',
+                    padding: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                    boxShadow: '0 4px 14px rgba(22, 163, 74, 0.1)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#166534', fontWeight: 800, fontSize: '0.95rem' }}>
+                      <CheckCircle2 size={18} color="#16a34a" />
+                      <span>Authentic Employee Login Provisioned Successfully! (Zero Dummy - Ready for Real Login)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRecentlyCreated(null)}
+                      style={{ background: 'transparent', border: 'none', color: '#166534', cursor: 'pointer', fontSize: '13px', fontWeight: 700 }}
                     >
-                      <option>PHC Medical Officer</option>
-                      <option>Specialist Oncologist</option>
-                      <option>Village ANM / Field Worker</option>
-                      <option>Mobile Van Lead Doctor</option>
+                      Dismiss ✕
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', background: '#ffffff', padding: '12px 14px', borderRadius: '10px', border: '1px solid #bbf7d0', fontSize: '0.82rem' }}>
+                    <div>
+                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>Employee Name & Role</div>
+                      <div style={{ fontWeight: 800, color: '#0f172a' }}>{recentlyCreated.name}</div>
+                      <div style={{ color: '#0d9488', fontSize: '0.75rem', fontWeight: 600 }}>{recentlyCreated.role}</div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>Departmental Username</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', fontWeight: 800, color: '#0284c7' }}>
+                          {recentlyCreated.username}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(recentlyCreated.username, 'recent-usr', 'Username')}
+                          style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 6px', cursor: 'pointer', fontSize: '11px' }}
+                          title="Copy Username"
+                        >
+                          {copiedId === 'recent-usr' ? '✓' : <Copy size={11} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>Password</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <code style={{ background: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontWeight: 800, color: '#b45309' }}>
+                          {recentlyCreated.password}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(recentlyCreated.password, 'recent-pwd', 'Password')}
+                          style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 6px', cursor: 'pointer', fontSize: '11px' }}
+                          title="Copy Password"
+                        >
+                          {copiedId === 'recent-pwd' ? '✓' : <Copy size={11} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>Facility & Mandal</div>
+                      <div style={{ fontWeight: 600, color: '#334155' }}>{recentlyCreated.facility}</div>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Mandal: {recentlyCreated.mandal}</div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCredentials(recentlyCreated)}
+                      style={{
+                        background: '#16a34a',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '6px',
+                        padding: '6px 12px',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <Copy size={13} />
+                      <span>{copiedId === `full-${recentlyCreated.id}` ? '✓ Copied!' : 'Copy Full Credentials Text'}</span>
+                    </button>
+                    <span style={{ fontSize: '0.75rem', color: '#166534', fontStyle: 'italic' }}>
+                      Tip: You can now log out and sign in with these exact credentials under designation "{recentlyCreated.role}".
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Error Alert */}
+              {empFormError && (
+                <div style={{ background: '#fef2f2', border: '1px solid #f87171', borderRadius: '8px', padding: '10px 14px', color: '#991b1b', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertCircle size={16} />
+                  <span>{empFormError}</span>
+                </div>
+              )}
+
+              {/* Provision Form */}
+              <form onSubmit={handleProvisionClinician} style={{ background: '#f8fafc', padding: '20px', borderRadius: '14px', border: '1.5px solid #cbd5e1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: '0.98rem', color: '#0f172a', fontWeight: 800 }}>
+                      + Provision Real Employee Login (ANM, PHC, Specialist, District Admin)
+                    </h4>
+                    <p style={{ margin: '2px 0 0 0', fontSize: '0.76rem', color: '#64748b' }}>
+                      Each department enforces distinct, structured username patterns and credentials.
+                    </p>
+                  </div>
+                  <span style={{ background: DEPARTMENT_CONFIGS[empDepartment]?.bgColor || '#ede9fe', color: DEPARTMENT_CONFIGS[empDepartment]?.badgeColor || '#7c3aed', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 800, border: '1px solid currentColor' }}>
+                    Active Department: {DEPARTMENT_CONFIGS[empDepartment]?.shortLabel}
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+                  {/* 1. Department */}
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      1. Employee Department / Designation *
+                    </label>
+                    <select
+                      value={empDepartment}
+                      onChange={(e) => handleDepartmentChange(e.target.value)}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #0d9488', fontSize: '0.82rem', fontWeight: 700, background: '#fff' }}
+                      required
+                    >
+                      <option value="phc_officer">PHC Medical Officer (Primary Health Centre)</option>
+                      <option value="anm">Village Health Worker (ANM / ASHA Frontline)</option>
+                      <option value="specialist">Oral Oncology Specialist (Tertiary Review)</option>
+                      <option value="district_admin">District Health Officer (DMHO - Executive)</option>
+                      <option value="system_admin">System Administrator (ITDA Infrastructure)</option>
                     </select>
                   </div>
+
+                  {/* 1b. Specialist Discipline (conditional) */}
+                  {empDepartment === 'specialist' && (
+                    <div>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0284c7', display: 'block', marginBottom: '5px' }}>
+                        Specialist Discipline Subcategory *
+                      </label>
+                      <select
+                        value={empSpecialty}
+                        onChange={(e) => handleSpecialtyChange(e.target.value)}
+                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #0284c7', fontSize: '0.82rem', fontWeight: 700, background: '#fff' }}
+                      >
+                        {DEPARTMENT_CONFIGS.specialist.specialties.map((s) => (
+                          <option key={s.id} value={s.id}>{s.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {/* 2. Full Name */}
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>Assigned Facility</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      2. Clinician / Staff Full Name *
+                    </label>
                     <input
                       type="text"
-                      value={newClinicianFacility}
-                      onChange={(e) => setNewClinicianFacility(e.target.value)}
-                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                      placeholder={empDepartment === 'anm' ? 'e.g. ANM Parvathi Devi' : 'e.g. Dr. K. Rajesh Varma, MBBS'}
+                      value={empName}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      required
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
                     />
                   </div>
+
+                  {/* 3. Mandal (ASR District - 22 Mandals) */}
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>APMC Reg / License</label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      3. Assigned Mandal (ASR District - 22 Mandals) *
+                    </label>
+                    <select
+                      value={empMandal}
+                      onChange={(e) => handleMandalChange(e.target.value)}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
+                      required
+                    >
+                      {ITDA_PADERU_MANDALS.map((m) => (
+                        <option key={m.mandal} value={m.mandal}>
+                          {m.mandal} ({m.mandalTe})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* 4. Assigned Facility */}
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      4. Assigned Facility / Hospital / Clinic *
+                    </label>
                     <input
                       type="text"
-                      value={newClinicianReg}
-                      onChange={(e) => setNewClinicianReg(e.target.value)}
-                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem' }}
+                      value={empFacility}
+                      onChange={(e) => setEmpFacility(e.target.value)}
+                      required
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
                     />
+                  </div>
+
+                  {/* 5. Medical Reg / License ID */}
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      5. APMC / GNM Registration ID *
+                    </label>
+                    <input
+                      type="text"
+                      value={empRegId}
+                      onChange={(e) => setEmpRegId(e.target.value)}
+                      required
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff', fontFamily: 'monospace' }}
+                    />
+                  </div>
+
+                  {/* 6. Contact Mobile */}
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      6. Official Contact Mobile
+                    </label>
+                    <input
+                      type="text"
+                      value={empPhone}
+                      onChange={(e) => setEmpPhone(e.target.value)}
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Unique Departmental Username & Password Section */}
+                <div style={{ background: '#ffffff', padding: '14px', borderRadius: '10px', border: '1.5px solid #e2e8f0', marginBottom: '16px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+                    
+                    {/* Username Column */}
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>
+                          Department Unique Username *
+                        </label>
+                        {(() => {
+                          const v = validateUsernameFormat(empDepartment, empUsername);
+                          return v.isValid ? (
+                            <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '3px' }}>
+                              <CheckCircle2 size={12} /> Valid Format
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '0.7rem', color: '#ea580c', fontWeight: 600 }}>
+                              ⚠ Needs prefix: {DEPARTMENT_CONFIGS[empDepartment]?.prefix}
+                            </span>
+                          );
+                        })()}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <input
+                          type="text"
+                          value={empUsername}
+                          onChange={(e) => {
+                            setEmpUsername(e.target.value);
+                            setEmpEmail(`${e.target.value}@asr.health.ap.gov.in`);
+                          }}
+                          placeholder={`e.g. ${DEPARTMENT_CONFIGS[empDepartment]?.example}`}
+                          required
+                          style={{
+                            flex: 1,
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            border: '1.5px solid #94a3b8',
+                            fontSize: '0.84rem',
+                            fontFamily: 'monospace',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            background: '#f8fafc',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAutoGenerateUsername}
+                          style={{
+                            background: '#eff6ff',
+                            border: '1px solid #93c5fd',
+                            color: '#1d4ed8',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Generate unique departmental username from name and mandal"
+                        >
+                          <Sparkles size={13} />
+                          <span>Auto-Format</span>
+                        </button>
+                      </div>
+
+                      <div style={{ marginTop: '5px', fontSize: '0.71rem', color: '#64748b', lineHeight: 1.35 }}>
+                        <strong>Department Rule:</strong> {DEPARTMENT_CONFIGS[empDepartment]?.uniqueFeatureDescription}
+                      </div>
+                    </div>
+
+                    {/* Password Column */}
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>
+                          Account Password *
+                        </label>
+                        <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                          Min 4 chars • Active immediately
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <div style={{ position: 'relative', flex: 1 }}>
+                          <input
+                            type={showEmpPassword ? 'text' : 'password'}
+                            value={empPassword}
+                            onChange={(e) => setEmpPassword(e.target.value)}
+                            placeholder="Enter password"
+                            required
+                            style={{
+                              width: '100%',
+                              padding: '8px 34px 8px 10px',
+                              borderRadius: '8px',
+                              border: '1.5px solid #94a3b8',
+                              fontSize: '0.84rem',
+                              fontFamily: showEmpPassword ? 'monospace' : 'inherit',
+                              fontWeight: 700,
+                              color: '#0f172a',
+                              background: '#f8fafc',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowEmpPassword((prev) => !prev)}
+                            style={{
+                              position: 'absolute',
+                              right: '8px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#64748b',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'grid',
+                              placeItems: 'center',
+                            }}
+                            title={showEmpPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showEmpPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleAutoGeneratePassword}
+                          style={{
+                            background: '#fef3c7',
+                            border: '1px solid #fde68a',
+                            color: '#b45309',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title="Generate a strong memorable temporary password"
+                        >
+                          <Zap size={13} />
+                          <span>Generate Strong</span>
+                        </button>
+                      </div>
+
+                      <div style={{ marginTop: '5px', fontSize: '0.71rem', color: '#64748b', lineHeight: 1.35 }}>
+                        Verified credentials will be stored securely and can be used on the login page immediately.
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   style={{
-                    background: '#0d9488',
+                    background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
                     color: '#fff',
                     border: 'none',
-                    padding: '8px 16px',
+                    padding: '10px 20px',
                     borderRadius: '8px',
                     fontWeight: 800,
-                    fontSize: '0.82rem',
+                    fontSize: '0.86rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
+                    gap: '8px',
+                    boxShadow: '0 4px 12px rgba(13,148,136,0.3)',
                   }}
                 >
-                  <UserPlus size={15} />
-                  <span>Provision Clinician & Issue ABHA Security Token</span>
+                  <UserPlus size={16} />
+                  <span>Provision Authentic Employee Login & Issue ABDM Security Token</span>
                 </button>
               </form>
 
-              {/* Clinicians Table */}
-              <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
-                <table className="patient-table" style={{ margin: 0 }}>
-                  <thead>
-                    <tr>
-                      <th>Clinician Name</th>
-                      <th>System Role</th>
-                      <th>Assigned Facility</th>
-                      <th>Medical Reg / APMC</th>
-                      <th>Last Active</th>
-                      <th style={{ textAlign: 'right' }}>Account Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {clinicians.map((c) => (
-                      <tr key={c.id}>
-                        <td style={{ fontWeight: 800, color: '#0f172a' }}>{c.name}</td>
-                        <td style={{ fontWeight: 600, color: '#0d9488' }}>{c.role}</td>
-                        <td style={{ color: '#475569' }}>{c.facility}</td>
-                        <td style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{c.regId}</td>
-                        <td style={{ fontSize: '0.78rem', color: '#64748b' }}>{c.lastLogin}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <span className="status-pill normal">{c.status}</span>
-                        </td>
+              {/* Employee Accounts Management Table */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>
+                      All Active Employee Logins & Credentials ({employees.length})
+                    </h3>
+                    <p style={{ margin: '2px 0 0 0', fontSize: '0.75rem', color: '#64748b' }}>
+                      Persisted authenticated accounts. You can inspect passwords, copy credentials, or toggle active/suspended status.
+                    </p>
+                  </div>
+
+                  {/* Search Bar */}
+                  <div style={{ position: 'relative', minWidth: '240px' }}>
+                    <Search size={14} style={{ position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                    <input
+                      type="text"
+                      placeholder="Search name, username, mandal..."
+                      value={empSearchQuery}
+                      onChange={(e) => setEmpSearchQuery(e.target.value)}
+                      style={{
+                        padding: '6px 10px 6px 28px',
+                        borderRadius: '20px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '0.78rem',
+                        width: '100%',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Filter Pills */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {[
+                    { id: 'all', label: `All (${employees.length})` },
+                    { id: 'anm', label: `ANMs (${employees.filter((e) => e.designation === 'anm').length})` },
+                    { id: 'phc_officer', label: `PHC MOs (${employees.filter((e) => e.designation === 'phc_officer').length})` },
+                    { id: 'specialist', label: `Specialists (${employees.filter((e) => e.designation === 'specialist').length})` },
+                    { id: 'district_admin', label: `District Admin (${employees.filter((e) => e.designation === 'district_admin').length})` },
+                    { id: 'system_admin', label: `SysAdmin (${employees.filter((e) => e.designation === 'system_admin').length})` },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setEmpFilterDept(tab.id)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '16px',
+                        fontSize: '0.74rem',
+                        fontWeight: empFilterDept === tab.id ? 800 : 600,
+                        border: empFilterDept === tab.id ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
+                        background: empFilterDept === tab.id ? '#ccfbf1' : '#ffffff',
+                        color: empFilterDept === tab.id ? '#0f766e' : '#475569',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Table */}
+                <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
+                  <table className="patient-table" style={{ margin: 0 }}>
+                    <thead>
+                      <tr>
+                        <th>Department</th>
+                        <th>Clinician / Staff Name</th>
+                        <th>Departmental Username</th>
+                        <th>Password</th>
+                        <th>Facility & Mandal</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {employees
+                        .filter((emp) => {
+                          const matchesDept = empFilterDept === 'all' || emp.designation === empFilterDept;
+                          const q = empSearchQuery.toLowerCase().trim();
+                          const matchesQuery =
+                            !q ||
+                            emp.name.toLowerCase().includes(q) ||
+                            emp.username.toLowerCase().includes(q) ||
+                            (emp.mandal && emp.mandal.toLowerCase().includes(q)) ||
+                            (emp.facility && emp.facility.toLowerCase().includes(q)) ||
+                            (emp.regId && emp.regId.toLowerCase().includes(q));
+                          return matchesDept && matchesQuery;
+                        })
+                        .map((emp) => {
+                          const deptCfg = DEPARTMENT_CONFIGS[emp.designation] || {};
+                          const isRevealed = revealedPasswords[emp.id];
+                          const isCopied = copiedId === emp.id;
+                          const isFullCopied = copiedId === `full-${emp.id}`;
+
+                          return (
+                            <tr key={emp.id}>
+                              {/* Department Badge */}
+                              <td>
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    padding: '3px 8px',
+                                    borderRadius: '12px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    background: deptCfg.bgColor || '#f1f5f9',
+                                    color: deptCfg.badgeColor || '#475569',
+                                    border: `1px solid ${deptCfg.badgeColor || '#cbd5e1'}`,
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {deptCfg.shortLabel || emp.designation}
+                                </span>
+                              </td>
+
+                              {/* Clinician Name & Reg ID */}
+                              <td>
+                                <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.85rem' }}>{emp.name}</div>
+                                <div style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#64748b' }}>
+                                  {emp.regId}
+                                </div>
+                              </td>
+
+                              {/* Departmental Username with Quick Copy */}
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <code
+                                    style={{
+                                      fontFamily: 'monospace',
+                                      fontSize: '0.8rem',
+                                      fontWeight: 800,
+                                      color: deptCfg.badgeColor || '#0f172a',
+                                      background: '#f8fafc',
+                                      padding: '2px 6px',
+                                      borderRadius: '4px',
+                                      border: '1px solid #e2e8f0',
+                                    }}
+                                  >
+                                    {emp.username}
+                                  </code>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(emp.username, `usr-${emp.id}`, 'Username')}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
+                                    title="Copy Username"
+                                  >
+                                    {copiedId === `usr-${emp.id}` ? <span style={{ color: '#16a34a', fontSize: '11px', fontWeight: 800 }}>✓</span> : <Copy size={13} />}
+                                  </button>
+                                </div>
+                              </td>
+
+                              {/* Password with Reveal & Copy */}
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <code
+                                    style={{
+                                      fontFamily: 'monospace',
+                                      fontSize: '0.8rem',
+                                      fontWeight: 700,
+                                      color: '#b45309',
+                                      background: '#fef3c7',
+                                      padding: '2px 6px',
+                                      borderRadius: '4px',
+                                      letterSpacing: isRevealed ? 'normal' : '2px',
+                                    }}
+                                  >
+                                    {isRevealed ? emp.password : '••••••••'}
+                                  </code>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRevealPassword(emp.id)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
+                                    title={isRevealed ? 'Hide Password' : 'Show Password'}
+                                  >
+                                    {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(emp.password, `pwd-${emp.id}`, 'Password')}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
+                                    title="Copy Password"
+                                  >
+                                    {copiedId === `pwd-${emp.id}` ? <span style={{ color: '#16a34a', fontSize: '11px', fontWeight: 800 }}>✓</span> : <Copy size={13} />}
+                                  </button>
+                                </div>
+                              </td>
+
+                              {/* Facility & Mandal */}
+                              <td>
+                                <div style={{ color: '#334155', fontSize: '0.8rem', fontWeight: 600 }}>{emp.facility}</div>
+                                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Mandal: {emp.mandal}</div>
+                              </td>
+
+                              {/* Account Status with Toggle */}
+                              <td>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStatus(emp.id)}
+                                  style={{
+                                    border: 'none',
+                                    background: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                  }}
+                                  title={`Click to ${emp.status === 'Active' ? 'Suspend' : 'Activate'} account`}
+                                >
+                                  <span className={`status-pill ${emp.status === 'Active' ? 'normal' : 'suspicious'}`}>
+                                    {emp.status}
+                                  </span>
+                                </button>
+                              </td>
+
+                              {/* Actions */}
+                              <td style={{ textAlign: 'right' }}>
+                                <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyCredentials(emp)}
+                                    style={{
+                                      background: '#f1f5f9',
+                                      border: '1px solid #cbd5e1',
+                                      borderRadius: '6px',
+                                      padding: '4px 8px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      color: '#334155',
+                                    }}
+                                    title="Copy full credentials for this clinician"
+                                  >
+                                    <Copy size={12} />
+                                    <span>{isFullCopied ? '✓ Copied' : 'Credentials'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteEmployee(emp.id, emp.name)}
+                                    style={{
+                                      background: '#fff1f2',
+                                      border: '1px solid #fecdd3',
+                                      borderRadius: '6px',
+                                      padding: '4px 8px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      color: '#e11d48',
+                                    }}
+                                    title="Revoke & Delete Credentials"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>

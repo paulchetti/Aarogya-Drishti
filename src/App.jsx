@@ -163,6 +163,41 @@ export default function App() {
 
   const handleLoginSubmit = (data) => {
     const designation = data.designation;
+    const authEmp = data.authenticatedEmployee;
+
+    if (authEmp) {
+      setUser({
+        name: authEmp.name,
+        fullName: authEmp.name,
+        email: authEmp.email,
+        role: authEmp.designation === 'phc_officer' ? 'doctor' : authEmp.designation,
+        designation: authEmp.designation,
+        facility: authEmp.facility,
+        mandal: authEmp.mandal,
+        regId: authEmp.regId,
+        username: authEmp.username,
+        avatar: authEmp.avatar,
+      });
+
+      if (designation === 'specialist') {
+        setViewMode('specialist_dashboard');
+        showToast(`Welcome Dr. ${authEmp.name} (Head of Oral Oncology & Tertiary Review)`);
+      } else if (designation === 'district_admin') {
+        setViewMode('district_admin_dashboard');
+        showToast(`Welcome ${authEmp.name} (District Health Officer - DMHO)`);
+      } else if (designation === 'system_admin') {
+        setViewMode('system_admin_dashboard');
+        showToast(`Welcome ${authEmp.name} (System Administrator)`);
+      } else if (designation === 'anm') {
+        setViewMode('anm_portal');
+        showToast(`Welcome ${authEmp.name} (Village Health Worker - ANM)`);
+      } else {
+        setViewMode('phc_dashboard');
+        showToast(`Welcome ${authEmp.name} (PHC Medical Officer - ${authEmp.facility || 'Clinical Operations'})`);
+      }
+      return;
+    }
+
     if (designation === 'specialist') {
       handleSwitchDashboard('specialist_dashboard');
     } else if (designation === 'district_admin') {
