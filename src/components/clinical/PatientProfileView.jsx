@@ -8,11 +8,6 @@ import {
   Check,
   Calendar,
   ChevronDown,
-  LayoutDashboard,
-  Users,
-  ClipboardList,
-  Settings,
-  LogOut,
   Activity,
   Heart,
   AlertTriangle,
@@ -23,6 +18,11 @@ import {
   Video,
   FileText,
   Share2,
+  ShieldCheck,
+  Microscope,
+  MapPin,
+  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -41,70 +41,91 @@ export default function PatientProfileView({
   // Copy ID State
   const [copied, setCopied] = useState(false);
 
-  // 3D Brain / Oral Cavity Zoom & View State
+  // Oral Cavity Anatomical Zoom & Lesion Hotspot Filter State
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [activeZone, setActiveZone] = useState('Alarming areas');
+  const [selectedHotspot, setSelectedHotspot] = useState('buccal'); // 'buccal' | 'palate' | 'tongue' | 'stable'
+  const [activeSiteFilter, setActiveSiteFilter] = useState('Alarming areas');
 
-  // Fallback demo patient (matches source image with Aarogya Drishti clinical depth)
+  // Fallback demo patient tailored directly to Aarogya Drishti
   const defaultPatient = {
-    id: '3260-96304953',
-    altId: 'ADP-2026-0046',
-    name: 'Jennifer Parkins',
-    gender: 'Female',
-    age: 76,
-    dob: '15 May 1959 (76 y.o.)',
-    location: 'Budapest, Hungary',
-    phone: '+36 20 849 1920',
+    id: 'ADP-2026-0046',
+    abhaId: '91-8842-1923-5510',
+    name: 'Appa Rao (Compulsory Hackathon Demo)',
+    gender: 'Male',
+    age: 46,
+    dob: '15 Aug 1979 (46 y.o.)',
+    location: 'G. Madugula (Village), Paderu Catchment',
+    phone: '+91 98480 12345',
     avatar:
-      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+    assignedAnm: 'ANM Lakshmi Devi (GM Sub-Centre)',
+    catchmentPhc: 'G. Madugula PHC (Dr. Sandeep Kumar)',
+    tertiaryHospital: 'Area Hospital Paderu (Oral Oncology Unit)',
     diagnoses: [
       {
-        name: 'Oral Squamous Cell Carcinoma (cT2 N0)',
-        time: '1 months ago',
+        name: 'Oral Squamous Cell Carcinoma (cT2 N0 M0)',
+        time: '1 month ago',
         icon: 'rose',
-        status: 'Biopsy Confirmed',
+        status: 'High Suspicion - Biopsy Ordered',
       },
       {
-        name: 'Palatal Keratosis (Adda Poga)',
+        name: 'Palatal Keratosis (Adda Poga / Reverse Smoking)',
         time: '3 months ago',
         icon: 'amber',
-        status: 'Pre-Cancerous',
+        status: 'Verified Pre-Malignant',
       },
       {
-        name: 'Oral Submucous Fibrosis (Grade II)',
-        time: '3,5 months ago',
+        name: 'Oral Submucous Fibrosis (Grade II Trismus)',
+        time: '3.5 months ago',
         icon: 'blue',
-        status: 'Trismus Staging',
+        status: 'Restricted Opening: 24mm',
       },
     ],
     disorders: {
-      category: 'Oral Oncology & Habits',
+      category: 'Oral Oncology & Risk Profile',
       items: [
-        { cat: 'Habits', tags: ['Adda Poga (8y)', 'Gutkha (Daily)', 'Chutta'] },
-        { cat: 'Lesion', tags: ['Erythroplakia', 'Lateral Tongue', '4mm Depth'] },
-        { cat: 'Speech', tags: ['Dysarthria', 'Apraxia'] },
-        { cat: 'Physical', tags: ['Trismus (28mm)', 'Arthritis'] },
+        {
+          cat: 'Habits',
+          tags: ['Adda Poga (18 yrs)', 'Gutkha (Daily)', 'Chutta Smoking'],
+        },
+        {
+          cat: 'Oral Lesion',
+          tags: ['Right Buccal Plaque (2.2cm)', 'Palatal Keratosis', 'Erythroplakia (4mm)'],
+        },
+        {
+          cat: 'Symptoms',
+          tags: ['Restricted Mouth Opening (24mm)', 'Burning Sensation', 'Mild Dysphagia'],
+        },
+        {
+          cat: 'Physical',
+          tags: ['Right Submandibular Node (1.5cm)', 'Poor Dentition'],
+        },
       ],
     },
     performancePercent: 68,
-    completionPercent: 73,
+    completionPercent: 78,
     milestones: [
-      { name: 'Speech comprehension', current: '11.8s', pct: 75, color: 'blue' },
-      { name: 'Mouth opening / Trismus', current: '28 mm', pct: 65, color: 'pink' },
-      { name: 'Lesion healing index', current: '68%', pct: 68, color: 'amber' },
+      { name: 'Mouth Opening / Inter-Incisal Distance', current: '24mm → 32mm Target', pct: 65, color: 'pink' },
+      { name: 'Habit Cessation Adherence', current: '45 Days Gutkha-Free', pct: 78, color: 'blue' },
+      { name: 'Lesion Regression / Biopsy Healing', current: '68% Concordant', pct: 68, color: 'amber' },
     ],
   };
 
-  // Merge provided patient with default visual fidelity
+  // Merge provided patient with Aarogya Drishti clinical depth
   const p = patient
     ? {
         ...defaultPatient,
         id: patient.id || defaultPatient.id,
+        abhaId: patient.abhaId || defaultPatient.abhaId,
         name: patient.name || defaultPatient.name,
         gender: patient.gender || (patient.ageSex?.includes('F') ? 'Female' : 'Male'),
         age: patient.age || 46,
-        dob: patient.dob || `15 Aug ${1980 - (parseInt(patient.age, 10) || 45)} (${patient.age || 46} y.o.)`,
-        location: patient.village ? `${patient.village}, ${patient.mandal || 'Paderu'}` : defaultPatient.location,
+        dob:
+          patient.dob ||
+          `15 Aug ${1979 - ((parseInt(patient.age, 10) || 46) - 46)} (${patient.age || 46} y.o.)`,
+        location: patient.village
+          ? `${patient.village}, ${patient.mandal || 'Paderu'}`
+          : patient.location || defaultPatient.location,
         phone: patient.phone || defaultPatient.phone,
         avatar:
           patient.avatar ||
@@ -115,7 +136,7 @@ export default function PatientProfileView({
     : defaultPatient;
 
   const handleCopyId = () => {
-    navigator.clipboard?.writeText(p.id);
+    navigator.clipboard?.writeText(p.abhaId || p.id);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -124,100 +145,86 @@ export default function PatientProfileView({
     window.print();
   };
 
-  const doctorName = currentUser?.name || 'Dr. Lopez';
-  const doctorRole = currentUser?.role || 'Neurologist';
+  const doctorName = currentUser?.name || 'Dr. Sandeep Kumar, MBBS';
+  const doctorRole = currentUser?.role || 'PHC Medical Officer';
   const doctorAvatar =
     currentUser?.avatar ||
-    'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=120&q=80';
+    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
+
+  // Hotspots metadata for oral oncology
+  const hotspotsData = {
+    buccal: {
+      site: 'Right Buccal Mucosa',
+      status: 'High Suspicion - Potentially Malignant (89% AI)',
+      finding: 'Thickened homogeneous leukoplakic plaque with irregular margins & central erythema (2.2 x 1.4 cm). Correlated with reverse smoking.',
+      badgeColor: '#dc2626',
+    },
+    palate: {
+      site: 'Hard Palate (Reverse Smoker Palate)',
+      status: 'Adda Poga Induced Keratosis',
+      finding: 'Diffuse mucosal blanching with cobblestone umbilicated red dots representing inflamed salivary gland duct orifices.',
+      badgeColor: '#ea580c',
+    },
+    tongue: {
+      site: 'Right Lateral Tongue Border',
+      status: 'Erythroplakic Focus (4mm Induration)',
+      finding: 'Velvety red plaque with loss of normal papillae. Highly suspicious, biopsied under local anesthesia.',
+      badgeColor: '#9333ea',
+    },
+    stable: {
+      site: 'Left Buccal Mucosa & Floor of Mouth',
+      status: 'Healthy Oral Mucosa (Stable)',
+      finding: 'Normal pink, moist stratified squamous mucosa with intact microvasculature. No dysplastic signs.',
+      badgeColor: '#16a34a',
+    },
+  };
 
   return (
     <div className="patient-profile-root">
       {/* --------------------------------------------------------------------
-          1. LEFT DARK SIDEBAR RAIL (Exact match to Source Image 1)
-          -------------------------------------------------------------------- */}
-      <aside className="pp-sidebar-rail">
-        <div>
-          {/* Top Logo Badge (Soft Pink Pill) */}
-          <div className="pp-rail-logo" onClick={onBack} title="Back to Dashboard">
-            <Heart size={22} fill="currentColor" />
-          </div>
-
-          {/* Navigation Icons Rail */}
-          <nav className="pp-rail-nav">
-            <button
-              type="button"
-              className="pp-rail-btn"
-              onClick={onBack}
-              title="Dashboard"
-            >
-              <LayoutDashboard size={20} />
-            </button>
-
-            <button
-              type="button"
-              className="pp-rail-btn active"
-              title="Patients (Active)"
-            >
-              <Users size={20} />
-            </button>
-
-            <button
-              type="button"
-              className="pp-rail-btn"
-              onClick={onScheduleVisit}
-              title="Calendar & Appointments"
-            >
-              <Calendar size={20} />
-            </button>
-
-            <button
-              type="button"
-              className="pp-rail-btn"
-              title="Requests & Orders"
-            >
-              <ClipboardList size={20} />
-            </button>
-
-            <button
-              type="button"
-              className="pp-rail-btn"
-              title="Messages"
-            >
-              <MessageSquare size={20} />
-              <span className="pp-rail-badge">1</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Bottom Rail Icons */}
-        <div className="pp-rail-bottom">
-          <button type="button" className="pp-rail-btn" title="Settings">
-            <Settings size={20} />
-          </button>
-          <button
-            type="button"
-            className="pp-rail-btn"
-            onClick={onBack}
-            title="Exit Patient View"
-          >
-            <LogOut size={20} />
-          </button>
-        </div>
-      </aside>
-
-      {/* --------------------------------------------------------------------
-          2. MAIN CONTENT VIEWPORT
+          MAIN CONTENT VIEWPORT (Sidebar removed completely as requested)
           -------------------------------------------------------------------- */}
       <main className="pp-main-viewport">
         {/* Top App Bar Header */}
         <header className="pp-topbar">
-          <button type="button" className="pp-back-btn" onClick={onBack}>
-            <ArrowLeft size={18} />
-            <span>Patients</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <button type="button" className="pp-back-btn" onClick={onBack}>
+              <ArrowLeft size={18} />
+              <span>Back to Patients</span>
+            </button>
+
+            {/* Aarogya Drishti System Badge */}
+            <div className="pp-branding-badge">
+              <span className="pp-badge-pulse">●</span>
+              <span>AAROGYA DRISHTI • Rural Oral Oncology Longitudinal Record</span>
+            </div>
+          </div>
 
           <div className="pp-topbar-right">
-            {/* Doctor Profile Pill */}
+            {/* Quick 3-Way Video Teleconsult Shortcut */}
+            {onStartTeleconsult && (
+              <button
+                type="button"
+                className="pp-teleconsult-btn"
+                onClick={() =>
+                  onStartTeleconsult({
+                    id: p.id,
+                    name: p.name,
+                    age: p.age,
+                    gender: p.gender,
+                    ageSex: `${p.age} / ${p.gender.charAt(0)}`,
+                    abhaId: p.abhaId,
+                    location: p.location,
+                  })
+                }
+                title="Launch Live 3-Way Video Teleconsultation"
+              >
+                <Video size={16} />
+                <span>3-Way Teleconsult</span>
+              </button>
+            )}
+
+            {/* Doctor / Health Worker Profile Pill */}
             <div className="pp-doctor-pill">
               <img
                 src={doctorAvatar}
@@ -244,7 +251,7 @@ export default function PatientProfileView({
         </header>
 
         {/* ------------------------------------------------------------------
-            3. TWO-COLUMN PATIENT CLINICAL GRID
+            TWO-COLUMN PATIENT CLINICAL GRID
             ------------------------------------------------------------------ */}
         <div className="pp-content-grid">
           {/* ----------------------------------------------------------------
@@ -254,11 +261,14 @@ export default function PatientProfileView({
             {/* Avatar */}
             <div className="pp-avatar-wrap">
               <img src={p.avatar} alt={p.name} className="pp-avatar-img" />
+              <div className="pp-avatar-risk-badge" title="High Oncological Risk Alert">
+                HIGH RISK
+              </div>
             </div>
 
             {/* Name & Gender */}
             <h2 className="pp-patient-name">{p.name}</h2>
-            <div className="pp-patient-gender">{p.gender}</div>
+            <div className="pp-patient-gender">{p.gender} • {p.age} yrs</div>
 
             {/* Quick Action Button Row */}
             <div className="pp-profile-actions">
@@ -274,7 +284,8 @@ export default function PatientProfileView({
               <button
                 type="button"
                 className="pp-action-icon-btn"
-                title="Send Clinical Notification / SMS"
+                title="Send WhatsApp / SMS Clinical Reminder"
+                onClick={() => alert(`Sent Telugu appointment SMS reminder to ${p.phone}`)}
               >
                 <MessageSquare size={17} />
               </button>
@@ -283,7 +294,7 @@ export default function PatientProfileView({
                 type="button"
                 className="pp-download-btn"
                 onClick={handleDownloadRecord}
-                title="Download / Print Full Patient Record"
+                title="Download / Print ABHA Referral Record Slip"
               >
                 Download record
               </button>
@@ -303,10 +314,10 @@ export default function PatientProfileView({
             </div>
 
             <div className="pp-info-row">
-              <span className="pp-info-label">Id</span>
+              <span className="pp-info-label">ABHA ID</span>
               <span className="pp-info-val">
-                <span>{p.id}</span>
-                <span onClick={handleCopyId} title="Copy ID">
+                <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.abhaId}</span>
+                <span onClick={handleCopyId} title="Copy ABHA ID" style={{ cursor: 'pointer' }}>
                   {copied ? (
                     <Check size={13} color="#16a34a" />
                   ) : (
@@ -316,12 +327,26 @@ export default function PatientProfileView({
               </span>
             </div>
 
-            {/* Disorders / Conditions */}
+            {/* Frontline Health Infrastructure Catchment */}
+            <div className="pp-geo-catchment-box">
+              <div className="pp-geo-header">
+                <MapPin size={13} />
+                <span>Tribal Frontline Catchment</span>
+              </div>
+              <div className="pp-geo-item">
+                <strong>Sub-Centre:</strong> {p.assignedAnm || 'ANM Lakshmi Devi (GM)'}
+              </div>
+              <div className="pp-geo-item">
+                <strong>Catchment PHC:</strong> {p.catchmentPhc || 'G. Madugula PHC'}
+              </div>
+            </div>
+
+            {/* Disorders / Oral Oncology Triage */}
             <div className="pp-disorders-header">
               <span className="pp-section-title" style={{ margin: 0 }}>
                 Disorders
               </span>
-              <span className="pp-disorders-select">Neurological ˅</span>
+              <span className="pp-disorders-select">Oral Oncology Profile ˅</span>
             </div>
 
             <div>
@@ -333,9 +358,10 @@ export default function PatientProfileView({
                       <span
                         key={tIdx}
                         className={`pp-tag ${
-                          tag.includes('Erythroplakia') ||
                           tag.includes('Adda Poga') ||
-                          tag.includes('Carcinoma')
+                          tag.includes('Plaque') ||
+                          tag.includes('Erythroplakia') ||
+                          tag.includes('Node')
                             ? 'alert'
                             : ''
                         }`}
@@ -353,7 +379,7 @@ export default function PatientProfileView({
               className="pp-view-detailed-link"
               onClick={() => setActiveTab('Visits')}
             >
-              <span>View detailed record</span>
+              <span>View detailed clinical encounter record</span>
               <span>→</span>
             </span>
           </div>
@@ -380,10 +406,10 @@ export default function PatientProfileView({
               )}
             </div>
 
-            {/* TAB CONTENT 1: OVERVIEW (Source Image 1 Design) */}
+            {/* TAB CONTENT 1: OVERVIEW */}
             {activeTab === 'Overview' && (
               <>
-                {/* Dual Cards Row 1: Recent Diagnoses + Brain / Oral Cavity State */}
+                {/* Dual Cards Row 1: Recent Diagnoses + Oral Cavity & Lesion Map */}
                 <div className="pp-dual-cards-row">
                   {/* Card 1: Recent Diagnoses */}
                   <div className="pp-card">
@@ -407,7 +433,7 @@ export default function PatientProfileView({
                           </div>
                           <div>
                             <div className="pp-diag-name">{diag.name}</div>
-                            <div className="pp-diag-time">{diag.time}</div>
+                            <div className="pp-diag-time">{diag.time} • <span style={{ color: '#0d9488', fontWeight: 600 }}>{diag.status}</span></div>
                           </div>
                         </div>
                       ))}
@@ -417,15 +443,20 @@ export default function PatientProfileView({
                       className="pp-card-view-all"
                       onClick={() => setActiveTab('Visits')}
                     >
-                      <span>View all</span>
+                      <span>View all clinical notes</span>
                       <span>→</span>
                     </span>
                   </div>
 
-                  {/* Card 2: Brain State / Oral Cavity State (Interactive 3D Anatomical Map) */}
+                  {/* Card 2: Oral Cavity & Lesion State (Replaced Brain State with Oral Anatomy Map) */}
                   <div className="pp-card pp-brain-state-card">
                     <div className="pp-card-header">
-                      <h3 className="pp-card-title">Brain state</h3>
+                      <div>
+                        <h3 className="pp-card-title">Oral cavity & lesion map</h3>
+                        <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>
+                          Interactive 3D mucosal triage & biopsy localization
+                        </p>
+                      </div>
                     </div>
 
                     <div className="pp-brain-body">
@@ -441,149 +472,164 @@ export default function PatientProfileView({
                         -
                       </button>
 
-                      {/* 3D Brain / Oral Cavity Illustration with Pins */}
+                      {/* 3D Oral Cavity Anatomical Illustration with Pins */}
                       <div className="pp-brain-visual-wrap">
                         <svg
-                          viewBox="0 0 240 180"
+                          viewBox="0 0 280 200"
                           style={{
-                            width: '210px',
-                            height: '150px',
+                            width: '240px',
+                            height: '165px',
                             transform: `scale(${zoomLevel})`,
                             transition: 'transform 0.2s ease',
                           }}
                         >
                           <defs>
-                            {/* Realistic Soft 3D Brain Shading */}
-                            <linearGradient
-                              id="brainPink"
-                              x1="0%"
-                              y1="0%"
-                              x2="100%"
-                              y2="100%"
-                            >
-                              <stop offset="0%" stopColor="#fca5a5" />
-                              <stop offset="40%" stopColor="#f472b6" />
-                              <stop offset="85%" stopColor="#db2777" />
-                              <stop offset="100%" stopColor="#9d174d" />
+                            {/* Realistic Oral Cavity Shading & Gradients */}
+                            <linearGradient id="oralLipGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#f87171" />
+                              <stop offset="50%" stopColor="#ef4444" />
+                              <stop offset="100%" stopColor="#b91c1c" />
                             </linearGradient>
-                            <filter
-                              id="brainShadow"
-                              x="-20%"
-                              y="-20%"
-                              width="140%"
-                              height="140%"
-                            >
-                              <feDropShadow
-                                dx="0"
-                                dy="8"
-                                stdDeviation="12"
-                                floodColor="#f472b6"
-                                floodOpacity="0.35"
-                              />
+
+                            <linearGradient id="oralInteriorGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+                              <stop offset="0%" stopColor="#450a0a" />
+                              <stop offset="60%" stopColor="#7f1d1d" />
+                              <stop offset="100%" stopColor="#991b1b" />
+                            </linearGradient>
+
+                            <linearGradient id="palateGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                              <stop offset="0%" stopColor="#fda4af" />
+                              <stop offset="100%" stopColor="#f43f5e" />
+                            </linearGradient>
+
+                            <linearGradient id="tongueGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                              <stop offset="0%" stopColor="#fb7185" />
+                              <stop offset="50%" stopColor="#e11d48" />
+                              <stop offset="100%" stopColor="#9f1239" />
+                            </linearGradient>
+
+                            <filter id="lesionGlow" x="-30%" y="-30%" width="160%" height="160%">
+                              <feGaussianBlur stdDeviation="3.5" result="blur" />
+                              <feComposite in="SourceGraphic" in2="blur" operator="over" />
                             </filter>
                           </defs>
 
                           {/* Base Shadow Oval */}
-                          <ellipse
-                            cx="120"
-                            cy="158"
-                            rx="74"
-                            ry="12"
-                            fill="#e2e8f0"
-                            opacity="0.6"
+                          <ellipse cx="140" cy="188" rx="88" ry="10" fill="#e2e8f0" opacity="0.6" />
+
+                          {/* Outer Lips Outline (Open Mouth Contour) */}
+                          <path
+                            d="M 50,100 C 50,45 100,32 140,32 C 180,32 230,45 230,100 C 230,155 185,178 140,178 C 95,178 50,155 50,100 Z"
+                            fill="url(#oralLipGrad)"
+                            stroke="#991b1b"
+                            strokeWidth="2.5"
                           />
-                          <ellipse
-                            cx="120"
-                            cy="158"
-                            rx="85"
-                            ry="14"
-                            fill="none"
+
+                          {/* Inner Oral Cavity Deep Space */}
+                          <path
+                            d="M 68,98 C 68,58 102,46 140,46 C 178,46 212,58 212,98 C 212,142 174,164 140,164 C 106,164 68,142 68,98 Z"
+                            fill="url(#oralInteriorGrad)"
+                          />
+
+                          {/* Hard Palate Roof & Rugae Ridges */}
+                          <path
+                            d="M 85,62 C 100,52 140,50 140,50 C 140,50 180,52 195,62 C 185,82 140,86 140,86 C 140,86 95,82 85,62 Z"
+                            fill="url(#palateGrad)"
+                            opacity="0.85"
+                          />
+                          {/* Palatine Rugae lines */}
+                          <path d="M 115,58 Q 140,65 165,58" fill="none" stroke="#fecdd3" strokeWidth="1.2" />
+                          <path d="M 120,67 Q 140,73 160,67" fill="none" stroke="#fecdd3" strokeWidth="1.2" />
+
+                          {/* Upper Teeth Arch (Dental Row) */}
+                          <path
+                            d="M 78,60 Q 140,48 202,60 Q 196,72 190,74 Q 140,64 90,74 Z"
+                            fill="#ffffff"
                             stroke="#cbd5e1"
-                            strokeWidth="1.2"
-                            strokeDasharray="4 4"
+                            strokeWidth="1"
+                          />
+                          {/* Teeth dividing marks */}
+                          <line x1="140" y1="52" x2="140" y2="68" stroke="#cbd5e1" strokeWidth="1" />
+                          <line x1="122" y1="55" x2="120" y2="70" stroke="#cbd5e1" strokeWidth="1" />
+                          <line x1="158" y1="55" x2="160" y2="70" stroke="#cbd5e1" strokeWidth="1" />
+                          <line x1="104" y1="58" x2="102" y2="72" stroke="#cbd5e1" strokeWidth="1" />
+                          <line x1="176" y1="58" x2="178" y2="72" stroke="#cbd5e1" strokeWidth="1" />
+
+                          {/* Soft Palate & Hanging Uvula */}
+                          <path
+                            d="M 115,82 Q 140,86 165,82 Q 155,98 145,100 L 140,114 L 135,100 Q 125,98 115,82 Z"
+                            fill="#f43f5e"
+                            stroke="#e11d48"
+                            strokeWidth="1"
                           />
 
-                          {/* Realistic Anatomical Brain Lobes */}
-                          <g filter="url(#brainShadow)">
-                            {/* Occipital & Parietal folds */}
-                            <path
-                              d="M 60,110 C 45,95 48,70 65,55 C 80,40 110,38 135,42 C 160,38 185,46 195,65 C 205,85 195,115 175,128 C 155,140 135,142 115,138 C 95,145 75,135 60,110 Z"
-                              fill="url(#brainPink)"
-                            />
+                          {/* Bilateral Palatine Tonsils */}
+                          <ellipse cx="88" cy="98" rx="8" ry="14" fill="#fb7185" opacity="0.9" />
+                          <ellipse cx="192" cy="98" rx="8" ry="14" fill="#fb7185" opacity="0.9" />
 
-                            {/* Sulci and gyri lines (anatomical brain curves) */}
-                            <path
-                              d="M 75,65 C 85,75 100,70 115,80 C 130,90 145,85 160,95 C 175,105 185,95 190,85"
-                              fill="none"
-                              stroke="#be185d"
-                              strokeWidth="3.5"
-                              strokeLinecap="round"
-                              opacity="0.65"
-                            />
-                            <path
-                              d="M 65,95 C 80,100 95,115 115,110 C 135,105 155,120 170,115"
-                              fill="none"
-                              stroke="#be185d"
-                              strokeWidth="3.5"
-                              strokeLinecap="round"
-                              opacity="0.65"
-                            />
-                            <path
-                              d="M 105,45 C 115,58 130,55 140,68 C 150,75 165,70 175,60"
-                              fill="none"
-                              stroke="#be185d"
-                              strokeWidth="3"
-                              strokeLinecap="round"
-                              opacity="0.65"
-                            />
-                            <path
-                              d="M 85,85 C 95,95 105,92 120,100"
-                              fill="none"
-                              stroke="#fbcfe8"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              opacity="0.9"
-                            />
+                          {/* Tongue Dorsum (Anterior & Body) */}
+                          <path
+                            d="M 85,110 C 85,100 110,96 140,96 C 170,96 195,110 195,110 C 205,145 180,165 140,165 C 100,165 75,145 85,110 Z"
+                            fill="url(#tongueGrad)"
+                          />
+                          {/* Central Sulcus / Lingual Furrow */}
+                          <path d="M 140,102 Q 140,132 140,154" fill="none" stroke="#881337" strokeWidth="1.8" />
+
+                          {/* Lower Teeth Arch */}
+                          <path
+                            d="M 85,152 Q 140,164 195,152 Q 192,160 140,170 Q 88,160 85,152 Z"
+                            fill="#ffffff"
+                            stroke="#cbd5e1"
+                            strokeWidth="1"
+                          />
+
+                          {/* ===================================================
+                              INTERACTIVE ONCOLOGY LESION HOTSPOTS
+                              =================================================== */}
+
+                          {/* Hotspot 1: Right Buccal Mucosa (Alarming - Pulsing Red) */}
+                          <g
+                            onClick={() => setSelectedHotspot('buccal')}
+                            style={{ cursor: 'pointer' }}
+                            filter="url(#lesionGlow)"
+                          >
+                            <circle cx="75" cy="115" r="9" fill="#dc2626" opacity="0.35">
+                              <animate attributeName="r" values="7;13;7" dur="2s" repeatCount="indefinite" />
+                              <animate attributeName="opacity" values="0.6;0.1;0.6" dur="2s" repeatCount="indefinite" />
+                            </circle>
+                            <circle cx="75" cy="115" r="6" fill="#dc2626" stroke="#ffffff" strokeWidth="2" />
+                            <text x="75" y="118" fill="#fff" fontSize="8" fontWeight="bold" textAnchor="middle">!</text>
                           </g>
 
-                          {/* Interactive Pin 1 (Alarming Hotspot - Royal Blue) */}
-                          <circle cx="155" cy="74" r="5.5" fill="#2563eb" />
-                          <circle
-                            cx="155"
-                            cy="74"
-                            r="8.5"
-                            fill="none"
-                            stroke="#ffffff"
-                            strokeWidth="2"
-                          />
+                          {/* Hotspot 2: Hard Palate Keratosis (Adda Poga - Amber) */}
+                          <g
+                            onClick={() => setSelectedHotspot('palate')}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <circle cx="140" cy="62" r="5.5" fill="#ea580c" stroke="#ffffff" strokeWidth="2" />
+                          </g>
 
-                          {/* Interactive Pin 2 (Parietal Hotspot - Royal Blue) */}
-                          <circle cx="105" cy="115" r="5" fill="#2563eb" />
-                          <circle
-                            cx="105"
-                            cy="115"
-                            r="7.5"
-                            fill="none"
-                            stroke="#ffffff"
-                            strokeWidth="2"
-                          />
+                          {/* Hotspot 3: Lateral Tongue Border (Purple / Crimson) */}
+                          <g
+                            onClick={() => setSelectedHotspot('tongue')}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <circle cx="102" cy="132" r="5" fill="#9333ea" stroke="#ffffff" strokeWidth="1.8" />
+                          </g>
 
-                          {/* Interactive Pin 3 (Frontal Hotspot) */}
-                          <circle cx="78" cy="98" r="4.5" fill="#2563eb" />
-                          <circle
-                            cx="78"
-                            cy="98"
-                            r="6.5"
-                            fill="none"
-                            stroke="#ffffff"
-                            strokeWidth="1.5"
-                          />
+                          {/* Hotspot 4: Left Buccal Mucosa (Healthy / Stable - Blue/Green) */}
+                          <g
+                            onClick={() => setSelectedHotspot('stable')}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <circle cx="202" cy="115" r="5" fill="#16a34a" stroke="#ffffff" strokeWidth="1.8" />
+                          </g>
                         </svg>
 
                         {/* Interactive Rotation Indicator Pill */}
                         <div className="pp-rotation-ctrl">
                           <span>◂</span>
-                          <span style={{ fontSize: '10px' }}>●</span>
+                          <span style={{ fontSize: '11px', fontWeight: 800 }}>ORAL CAVITY MAP</span>
                           <span>▸</span>
                         </div>
                       </div>
@@ -607,24 +653,54 @@ export default function PatientProfileView({
                           style={{ marginBottom: '6px', textAlign: 'left' }}
                         >
                           <option>This month</option>
-                          <option>All time</option>
+                          <option>All screening visits</option>
                         </select>
 
-                        <div className="pp-brain-filter-item">Visit history</div>
-                        <div className="pp-brain-filter-item">Diagnoses</div>
-                        <div className="pp-brain-filter-item">Scans</div>
+                        <div className="pp-brain-filter-item">Oral photos (5)</div>
+                        <div className="pp-brain-filter-item">AI heatmap overlay</div>
+                        <div className="pp-brain-filter-item">Biopsy sites (1)</div>
                         <div
-                          className="pp-brain-filter-item alert"
-                          onClick={() => setActiveZone('Alarming areas')}
+                          className={`pp-brain-filter-item ${activeSiteFilter === 'Alarming areas' ? 'alert' : ''}`}
+                          onClick={() => {
+                            setActiveSiteFilter('Alarming areas');
+                            setSelectedHotspot('buccal');
+                          }}
                         >
-                          Alarming areas
+                          Alarming areas (2)
                         </div>
                         <div
-                          className="pp-brain-filter-item"
-                          onClick={() => setActiveZone('Stable areas')}
+                          className={`pp-brain-filter-item ${activeSiteFilter === 'Stable areas' ? 'active' : ''}`}
+                          onClick={() => {
+                            setActiveSiteFilter('Stable areas');
+                            setSelectedHotspot('stable');
+                          }}
                         >
                           Stable areas
                         </div>
+                      </div>
+                    </div>
+
+                    {/* Active Hotspot Clinical Detail Strip */}
+                    <div className="pp-hotspot-detail-box">
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                          🎯 Selected: {hotspotsData[selectedHotspot].site}
+                        </span>
+                        <span
+                          style={{
+                            background: hotspotsData[selectedHotspot].badgeColor,
+                            color: '#ffffff',
+                            fontSize: '10px',
+                            fontWeight: 800,
+                            padding: '2px 8px',
+                            borderRadius: '10px',
+                          }}
+                        >
+                          {hotspotsData[selectedHotspot].status}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: '#475569', lineHeight: 1.4 }}>
+                        {hotspotsData[selectedHotspot].finding}
                       </div>
                     </div>
                   </div>
@@ -635,7 +711,7 @@ export default function PatientProfileView({
                   {/* Card 3: Monthly Progress Radial Gauge */}
                   <div className="pp-card pp-progress-card">
                     <div className="pp-card-header">
-                      <h3 className="pp-card-title">Monthly progress</h3>
+                      <h3 className="pp-card-title">Continuity progress</h3>
                     </div>
 
                     <div className="pp-radial-gauge-wrap">
@@ -659,7 +735,7 @@ export default function PatientProfileView({
                           stroke="#1d4ed8"
                           strokeWidth="8"
                           strokeDasharray="2.5 3.5"
-                          strokeDashoffset="65"
+                          strokeDashoffset="55"
                           strokeLinecap="round"
                           transform="rotate(-90 60 60)"
                         />
@@ -673,7 +749,7 @@ export default function PatientProfileView({
                         </text>
                       </svg>
                       <div className="pp-gauge-subtext">
-                        of planned tasks completed
+                        of planned triage & referral tasks completed
                       </div>
                     </div>
                   </div>
@@ -681,7 +757,12 @@ export default function PatientProfileView({
                   {/* Card 4: Performance Line Chart */}
                   <div className="pp-card pp-performance-card">
                     <div className="pp-card-header">
-                      <h3 className="pp-card-title">Performance</h3>
+                      <div>
+                        <h3 className="pp-card-title">Oral health recovery index</h3>
+                        <p style={{ margin: 0, fontSize: '11px', color: '#64748b' }}>
+                          Trismus opening (mm) & habit cessation compliance
+                        </p>
+                      </div>
                       <select className="pp-card-dropdown">
                         <option>Last 6 months</option>
                         <option>Last 12 months</option>
@@ -715,50 +796,22 @@ export default function PatientProfileView({
                           >
                             <stop
                               offset="0%"
-                              stopColor="#3b82f6"
-                              stopOpacity="0.25"
+                              stopColor="#2563eb"
+                              stopOpacity="0.22"
                             />
                             <stop
                               offset="100%"
-                              stopColor="#3b82f6"
+                              stopColor="#2563eb"
                               stopOpacity="0.0"
                             />
                           </linearGradient>
                         </defs>
 
                         {/* Subtle Horizontal Grid lines */}
-                        <line
-                          x1="0"
-                          y1="10"
-                          x2="460"
-                          y2="10"
-                          stroke="#f1f5f9"
-                          strokeWidth="1"
-                        />
-                        <line
-                          x1="0"
-                          y1="45"
-                          x2="460"
-                          y2="45"
-                          stroke="#f1f5f9"
-                          strokeWidth="1"
-                        />
-                        <line
-                          x1="0"
-                          y1="80"
-                          x2="460"
-                          y2="80"
-                          stroke="#f1f5f9"
-                          strokeWidth="1"
-                        />
-                        <line
-                          x1="0"
-                          y1="115"
-                          x2="460"
-                          y2="115"
-                          stroke="#f1f5f9"
-                          strokeWidth="1"
-                        />
+                        <line x1="0" y1="10" x2="460" y2="10" stroke="#f1f5f9" strokeWidth="1" />
+                        <line x1="0" y1="45" x2="460" y2="45" stroke="#f1f5f9" strokeWidth="1" />
+                        <line x1="0" y1="80" x2="460" y2="80" stroke="#f1f5f9" strokeWidth="1" />
+                        <line x1="0" y1="115" x2="460" y2="115" stroke="#f1f5f9" strokeWidth="1" />
 
                         {/* Smooth Area Gradient */}
                         <path
@@ -770,7 +823,7 @@ export default function PatientProfileView({
                         <path
                           d="M 20,125 C 60,125 75,100 120,95 C 160,90 200,88 240,88 C 280,88 290,45 320,45 C 345,45 370,60 400,40 C 430,25 450,20 460,18"
                           fill="none"
-                          stroke="#3b82f6"
+                          stroke="#2563eb"
                           strokeWidth="3.2"
                           strokeLinecap="round"
                         />
@@ -824,11 +877,11 @@ export default function PatientProfileView({
                 {/* Card 5: Progress Milestones Bottom Card */}
                 <div className="pp-milestones-card">
                   <div className="pp-card-header">
-                    <h3 className="pp-card-title">Progress</h3>
+                    <h3 className="pp-card-title">Progress milestones</h3>
                     <select className="pp-card-dropdown">
-                      <option>Overall</option>
-                      <option>Speech</option>
-                      <option>Cognitive</option>
+                      <option>Overall Care</option>
+                      <option>Mouth Opening (Trismus)</option>
+                      <option>Habit Cessation</option>
                     </select>
                   </div>
 
@@ -837,7 +890,7 @@ export default function PatientProfileView({
                       <div key={idx} className="pp-milestone-item">
                         <div className="pp-milestone-label">
                           <span>{m.name}</span>
-                          <span style={{ color: '#64748b', fontWeight: 600 }}>
+                          <span style={{ color: '#0f172a', fontWeight: 700 }}>
                             {m.current}
                           </span>
                         </div>
@@ -861,23 +914,23 @@ export default function PatientProfileView({
                   Care Pathway & Oncological Action Plan
                 </h3>
                 <p style={{ color: '#64748b', fontSize: '13px' }}>
-                  Treatment pathway supervised by Dr. Ananya Varma and Dr. Sandeep Kumar.
+                  Aarogya Drishti clinical triage supervised by Dr. Ananya Varma and Dr. Sandeep Kumar.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginTop: '16px' }}>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#2563eb' }}>PHASE 1</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Biopsy & Histopathology</h4>
-                    <span style={{ color: '#16a34a', fontSize: '12px', fontWeight: 700 }}>● Completed</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Frontline AI Oral Screening</h4>
+                    <span style={{ color: '#16a34a', fontSize: '12px', fontWeight: 700 }}>● Completed (89% Concordance)</span>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b' }}>PHASE 2</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Tumor Board Workup</h4>
-                    <span style={{ color: '#d97706', fontSize: '12px', fontWeight: 700 }}>● In Progress</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>3-Way Specialist Teleconsult</h4>
+                    <span style={{ color: '#d97706', fontSize: '12px', fontWeight: 700 }}>● Verified - Biopsy Endorsed</span>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b' }}>PHASE 3</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Surgical Excision & Reconstruction</h4>
-                    <span style={{ color: '#64748b', fontSize: '12px', fontWeight: 700 }}>Scheduled May 2025</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Histopathology & Staging</h4>
+                    <span style={{ color: '#2563eb', fontSize: '12px', fontWeight: 700 }}>Scheduled at Area Hospital Paderu</span>
                   </div>
                 </div>
               </div>
@@ -891,17 +944,17 @@ export default function PatientProfileView({
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {[
-                    { date: '15 Apr 2025', doctor: 'Dr. Ananya Varma, MD', place: 'Area Hospital Paderu', note: 'Punch biopsy performed under local anesthesia. Sample sent to KGH pathology.' },
-                    { date: '08 Apr 2025', doctor: 'Dr. Sandeep Kumar, MBBS', place: 'G. Madugula PHC', note: 'Urgent referral initiated following AI visual concordance of 89% for right buccal mucosa ulcer.' },
-                    { date: '02 Apr 2025', doctor: 'ANM Lakshmi Devi', place: 'Kudumulu Sub-Centre', note: 'Field screening completed with Aarogya Drishti oral camera.' },
+                    { date: '15 Apr 2025', doctor: 'Dr. Ananya Varma, MD (Surgical Oncology)', place: 'Area Hospital Paderu', note: 'Punch biopsy performed under local anesthesia. Sample preserved in 10% neutral formalin and sent to histopathology.' },
+                    { date: '08 Apr 2025', doctor: 'Dr. Sandeep Kumar, MBBS', place: 'G. Madugula PHC', note: 'Urgent teleconsultation referral initiated following Gemini AI visual concordance of 89% for right buccal mucosa ulcer.' },
+                    { date: '02 Apr 2025', doctor: 'ANM Lakshmi Devi (GNM)', place: 'Kudumulu Sub-Centre', note: 'Field screening completed with Aarogya Drishti oral camera. Noted severe reverse chutta habit and trismus.' },
                   ].map((v, i) => (
-                    <div key={i} style={{ padding: '12px 16px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div key={i} style={{ padding: '14px 18px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
                         <strong style={{ fontSize: '13px' }}>{v.doctor}</strong>
                         <span style={{ fontSize: '12px', color: '#64748b' }}>{v.date}</span>
                       </div>
-                      <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 600 }}>{v.place}</div>
-                      <div style={{ fontSize: '12px', color: '#334155', marginTop: '4px' }}>{v.note}</div>
+                      <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 700 }}>{v.place}</div>
+                      <div style={{ fontSize: '12px', color: '#334155', marginTop: '6px', lineHeight: 1.4 }}>{v.note}</div>
                     </div>
                   ))}
                 </div>
