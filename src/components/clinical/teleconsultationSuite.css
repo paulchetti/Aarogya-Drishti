@@ -1,0 +1,805 @@
+/* ==========================================================================
+   Teleconsultation Suite CSS - Aarogya Drishti Live Video Consultation
+   Styled to match the clean modern layout of reference image
+   ========================================================================== */
+
+.telemed-root {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #17153b; /* Deep Indigo / Midnight Violet background */
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   1. Header Bar
+   -------------------------------------------------------------------------- */
+.telemed-header {
+  height: 64px;
+  background: #1e1b4b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  flex-shrink: 0;
+}
+
+.telemed-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.telemed-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.telemed-logo-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+}
+
+.telemed-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.telemed-brand-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.2px;
+}
+
+.telemed-brand-tagline {
+  font-size: 11px;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.telemed-header-divider {
+  height: 24px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.telemed-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 14px;
+  letter-spacing: 0.5px;
+}
+
+.telemed-rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: telemedPulse 1.2s infinite;
+}
+
+@keyframes telemedPulse {
+  0% { opacity: 0.3; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0.3; transform: scale(0.85); }
+}
+
+.telemed-header-center {
+  text-align: center;
+}
+
+.telemed-consult-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+}
+
+.telemed-consult-sub {
+  font-size: 11.5px;
+  color: #a5b4fc;
+  margin: 2px 0 0;
+  font-weight: 500;
+}
+
+.telemed-header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.telemed-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 5px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.telemed-header-icons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #cbd5e1;
+}
+
+.telemed-head-btn {
+  background: none;
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.telemed-head-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   2. Main Two-Column Viewport (Video Left + Sidebar Right)
+   -------------------------------------------------------------------------- */
+.telemed-main-content {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 370px;
+  gap: 20px;
+  padding: 20px 24px;
+  box-sizing: border-box;
+  max-width: 1720px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+@media (max-width: 1150px) {
+  .telemed-main-content {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Center Video Section & Control Bar
+   -------------------------------------------------------------------------- */
+.telemed-video-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Video Grid Area */
+.telemed-video-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.telemed-video-grid.three-way {
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 768px) {
+  .telemed-video-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.telemed-video-tile {
+  position: relative;
+  background: #0f172a;
+  border-radius: 20px;
+  overflow: hidden;
+  height: 380px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+  transition: border-color 0.2s ease;
+}
+
+.telemed-video-tile.active-speaking {
+  border-color: #3b82f6;
+  box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+}
+
+.telemed-video-tile.doctor-tile {
+  border-color: rgba(99, 102, 241, 0.3);
+}
+
+.telemed-video-tile.patient-tile {
+  border-color: rgba(13, 148, 136, 0.3);
+}
+
+.telemed-video-tile.specialist-tile {
+  border-color: rgba(234, 88, 12, 0.3);
+}
+
+.telemed-tile-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.telemed-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.telemed-signal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(6px);
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+
+.telemed-tile-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.telemed-name-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.telemed-name-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.telemed-mic-status-pill {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.telemed-mic-status-pill.muted {
+  background: rgba(220, 38, 38, 0.9);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   4. Floating Call Controls Bar
+   -------------------------------------------------------------------------- */
+.telemed-controls-bar {
+  background: #1e1b4b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+  margin: 0 auto;
+  max-width: 780px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .telemed-controls-bar {
+    gap: 8px;
+    padding: 8px 14px;
+    overflow-x: auto;
+  }
+}
+
+.telemed-ctrl-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 12px;
+  transition: all 0.15s ease;
+  min-width: 58px;
+}
+
+.telemed-ctrl-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.telemed-ctrl-btn.active-off {
+  color: #f87171;
+}
+
+.telemed-ctrl-icon-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: all 0.15s ease;
+}
+
+.telemed-ctrl-btn:hover .telemed-ctrl-icon-wrap {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+
+.telemed-ctrl-btn.active-off .telemed-ctrl-icon-wrap {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.telemed-badge-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  background: #6366f1;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.telemed-end-call-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 20px;
+  padding: 10px 22px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+  transition: all 0.15s ease;
+  margin-left: 8px;
+}
+
+.telemed-end-call-btn:hover {
+  background: #b91c1c;
+  transform: translateY(-1px);
+}
+
+/* --------------------------------------------------------------------------
+   5. Bottom Row: Consultation Notes & Quick Actions
+   -------------------------------------------------------------------------- */
+.telemed-bottom-row {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .telemed-bottom-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.telemed-notes-card {
+  background: #fbfbfe;
+  border-radius: 18px;
+  padding: 16px 20px;
+  color: #1e293b;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+.telemed-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #312e81;
+  margin-bottom: 10px;
+}
+
+.telemed-notes-input {
+  width: 100%;
+  border: 1px solid #e0e7ff;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: #1e293b;
+  resize: none;
+  height: 60px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.telemed-notes-input:focus {
+  border-color: #6366f1;
+}
+
+.telemed-notes-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.telemed-save-notes-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.telemed-save-notes-btn:hover {
+  background: #4338ca;
+}
+
+/* Quick Actions Card */
+.telemed-actions-card {
+  background: #fbfbfe;
+  border-radius: 18px;
+  padding: 16px 20px;
+  color: #1e293b;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+.telemed-actions-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #312e81;
+  margin-bottom: 12px;
+}
+
+.telemed-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.telemed-action-tile {
+  background: #ffffff;
+  border: 1.5px solid #e0e7ff;
+  border-radius: 12px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #3730a3;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.telemed-action-tile:hover {
+  border-color: #6366f1;
+  background: #f5f3ff;
+  transform: translateY(-2px);
+}
+
+/* --------------------------------------------------------------------------
+   6. Right Sidebar: 4 Clean Clinical Cards
+   -------------------------------------------------------------------------- */
+.telemed-sidebar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.telemed-card {
+  background: #fbfbfe;
+  border-radius: 18px;
+  padding: 16px 18px;
+  color: #1e293b;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15);
+  box-sizing: border-box;
+}
+
+.telemed-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.telemed-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #312e81;
+  margin: 0;
+}
+
+/* Patient Details Card */
+.telemed-patient-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.telemed-patient-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 2px 0;
+}
+
+.telemed-patient-meta {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.telemed-patient-field {
+  font-size: 11.5px;
+  color: #334155;
+  margin-bottom: 2px;
+}
+
+.telemed-patient-avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #e0e7ff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Medical History Card */
+.telemed-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.telemed-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px dashed #f1f5f9;
+}
+
+.telemed-history-item:last-child {
+  border-bottom: none;
+}
+
+.telemed-history-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.telemed-history-val {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* AI Screening Result Card */
+.telemed-ai-result-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 12px;
+}
+
+.telemed-ai-result-badge.high-risk {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.telemed-ai-desc {
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.4;
+  margin: 8px 0;
+}
+
+.telemed-ai-report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4f46e5;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.telemed-ai-report-link:hover {
+  text-decoration: underline;
+}
+
+/* In-Call Live Chat Card */
+.telemed-chat-card {
+  display: flex;
+  flex-direction: column;
+  height: 220px;
+}
+
+.telemed-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+  margin-bottom: 8px;
+}
+
+.telemed-chat-bubble {
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.telemed-chat-bubble.doctor {
+  background: #e0e7ff;
+  color: #312e81;
+  align-self: flex-start;
+}
+
+.telemed-chat-bubble.patient {
+  background: #f1f5f9;
+  color: #1e293b;
+  align-self: flex-start;
+}
+
+.telemed-chat-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: #64748b;
+  margin-bottom: 2px;
+  gap: 8px;
+}
+
+.telemed-chat-sender {
+  font-weight: 700;
+}
+
+.telemed-chat-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e0e7ff;
+  border-radius: 12px;
+  padding: 4px 6px;
+  background: #ffffff;
+}
+
+.telemed-chat-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 12px;
+  color: #1e293b;
+  padding: 4px;
+}
+
+.telemed-chat-send-btn {
+  background: #4f46e5;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.telemed-chat-send-btn:hover {
+  background: #4338ca;
+}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import './teleconsultationSuite.css';
 import {
   Mic,
   MicOff,
@@ -843,404 +844,140 @@ export default function TeleconsultationSuite({
     broadcastWebRTCData({ type: 'chat', message: sysMsg });
   };
 
+  // Consultation Notes & UI Modals
+  const [consultationNotes, setConsultationNotes] = useState(
+    'Patient shows white patch on inner cheek. Advise further examination.'
+  );
+  const [notesSavedToast, setNotesSavedToast] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [showReferralModal, setShowReferralModal] = useState(false);
+  const [showFollowupModal, setShowFollowupModal] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const handleSaveNotes = () => {
+    setNotesSavedToast(true);
+    const noteMsg = {
+      id: Date.now(),
+      sender: myRole === 'phc' ? 'Dr. Sandeep Kumar' : myRole === 'specialist' ? 'Dr. Ananya Varma' : 'Patient/ANM',
+      text: `📋 Note Saved: ${consultationNotes}`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setChatMessages((prev) => [...prev, noteMsg]);
+    broadcastWebRTCData({ type: 'chat', message: noteMsg });
+    setTimeout(() => setNotesSavedToast(false), 2500);
+  };
+
+  const formatTimer = (totalSeconds) => {
+    const hrs = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
+    }
+  };
   return (
-    <div
-      style={{
-        background: '#090d16',
-        borderRadius: '20px',
-        border: '1px solid #1e293b',
-        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.75)',
-        color: '#f8fafc',
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: '760px',
-      }}
-    >
-      {/* 1. TOP SUITE HEADER & MULTI-DEVICE ROOM BAR */}
-      <div
-        style={{
-          background: 'linear-gradient(90deg, #0b1324 0%, #151e33 100%)',
-          padding: '12px 20px',
-          borderBottom: '1px solid #1e293b',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '12px',
-        }}
-      >
-        {/* Left: Branding & Patient Context */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div
-            style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-              display: 'grid',
-              placeItems: 'center',
-              boxShadow: '0 4px 12px rgba(249, 115, 22, 0.4)',
-            }}
-          >
-            <Stethoscope size={22} color="#ffffff" />
+    <div className="telemed-root">
+      {/* --------------------------------------------------------------------
+          1. TOP SUITE HEADER BAR (Matching reference image)
+          -------------------------------------------------------------------- */}
+      <header className="telemed-header">
+        {/* Left: Branding & Tagline + REC badge */}
+        <div className="telemed-header-left">
+          <div className="telemed-brand">
+            <div className="telemed-logo-badge">
+              <Stethoscope size={20} />
+            </div>
+            <div className="telemed-brand-text">
+              <span className="telemed-brand-name">Aarogya Drishti</span>
+              <span className="telemed-brand-tagline">Early Care. Better Tomorrows.</span>
+            </div>
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '15px', fontWeight: 800, color: '#ffffff' }}>
-                {language === 'te' ? 'ట్రైబల్ టెలి-కన్సల్టేషన్ సూట్' : 'Tribal Teleconsultation Suite'}
-              </span>
-              <span
-                style={{
-                  background: '#f97316',
-                  color: '#ffffff',
-                  fontSize: '10px',
-                  fontWeight: 800,
-                  padding: '2px 7px',
-                  borderRadius: '10px',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                WEBRTC LIVE MESH
-              </span>
-            </div>
-            <div style={{ fontSize: '12px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
-              <span>Case: <strong style={{ color: '#f8fafc' }}>{patient.name}</strong> ({patient.ageSex})</span>
-              <span>•</span>
-              <span>Origin: <strong style={{ color: '#f8fafc' }}>{patient.assignedPhc?.name || 'G. Madugula PHC'}</strong></span>
-            </div>
+
+          <div className="telemed-header-divider" />
+
+          <div className="telemed-rec-badge">
+            <span className="telemed-rec-dot" />
+            <span>REC</span>
           </div>
         </div>
 
-        {/* Center: Interactive Room Code & Multi-Device Peer Status */}
-        <div
-          style={{
-            background: 'rgba(15, 23, 42, 0.7)',
-            border: '1px solid #334155',
-            borderRadius: '12px',
-            padding: '6px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Globe size={15} color="#38bdf8" />
-            {isEditingRoom ? (
-              <form onSubmit={handleApplyRoom} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="text"
-                  value={inputRoomCode}
-                  onChange={(e) => setInputRoomCode(e.target.value)}
-                  style={{
-                    background: '#1e293b',
-                    border: '1px solid #475569',
-                    color: '#ffffff',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    width: '130px',
-                  }}
-                  placeholder="e.g. paderu-101"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  style={{
-                    background: '#f97316',
-                    color: '#ffffff',
-                    border: 'none',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Join
-                </button>
-              </form>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '11px', color: '#94a3b8' }}>Room:</span>
-                <span style={{ fontSize: '12px', fontWeight: 800, color: '#38bdf8' }}>{roomCode}</span>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingRoom(true)}
-                  title="Change room name"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                    fontSize: '10.5px',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Edit
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div style={{ height: '16px', width: '1px', background: '#334155' }} />
-
-          {/* Connection status indicator */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                background: connectedRoles.length > 0 ? '#10b981' : '#f59e0b',
-                display: 'inline-block',
-                boxShadow: connectedRoles.length > 0 ? '0 0 8px #10b981' : 'none',
-              }}
-            />
-            <span style={{ fontSize: '11px', fontWeight: 700, color: connectedRoles.length > 0 ? '#6ee7b7' : '#fcd34d' }}>
-              {connectedRoles.length > 0
-                ? `${connectedRoles.length + 1} Devices Live (${connectedRoles.join(' + ').toUpperCase()})`
-                : '1 Device (Standby for Peers)'}
-            </span>
-
-            {/* Reconnect button */}
-            <button
-              type="button"
-              onClick={handleManualReconnect}
-              title="Force reconnect WebRTC mesh"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#38bdf8',
-                cursor: 'pointer',
-                padding: '2px',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <RefreshCw size={12} />
-            </button>
+        {/* Center: Consultation Title & Rural Health Details */}
+        <div className="telemed-header-center">
+          <h2 className="telemed-consult-title">
+            Consultation with {myRole === 'specialist' ? 'Dr. Ananya Varma' : 'Dr. Sandeep Kumar'}
+          </h2>
+          <div className="telemed-consult-sub">
+            {myRole === 'specialist'
+              ? 'Surgical Oncology Specialist • Area Hospital Paderu'
+              : 'PHC Medical Officer • ITDA Paderu'}
           </div>
         </div>
 
-        {/* Right: Timer & End Call */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
+        {/* Right: Timer, Call Mode, Fullscreen, Signal, Controls */}
+        <div className="telemed-header-right">
+          <div className="telemed-timer-pill">
+            <span>⏱</span>
+            <span>{formatTimer(callDuration)}</span>
+          </div>
+
+          {/* 2-Way vs 3-Way Mode Switcher */}
+          <button
+            type="button"
+            className="telemed-head-btn"
+            onClick={() => setCallMode((prev) => (prev === '3-way' ? '2-way' : '3-way'))}
+            title="Toggle between 2-Way and 3-Way consultation mesh"
             style={{
-              background: '#0f172a',
-              border: '1px solid #334155',
-              padding: '6px 12px',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '12.5px',
-              fontWeight: 800,
+              background: 'rgba(255, 255, 255, 0.08)',
+              padding: '5px 10px',
+              fontSize: '11px',
+              fontWeight: 700,
               color: '#38bdf8',
             }}
           >
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', animation: 'pulse 1.5s infinite' }} />
-            <span>● REC {formatTime(callDuration)}</span>
-          </div>
+            {callMode === '3-way' ? '3-Way Active' : '2-Way Active'}
+          </button>
 
-          {onEndCall && (
+          <div className="telemed-header-icons">
             <button
               type="button"
-              onClick={onEndCall}
-              style={{
-                background: '#dc2626',
-                border: 'none',
-                color: '#ffffff',
-                padding: '6px 14px',
-                borderRadius: '8px',
-                fontSize: '12px',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-              }}
+              className="telemed-head-btn"
+              onClick={toggleFullscreen}
+              title="Toggle Fullscreen"
             >
-              <PhoneOff size={14} />
-              <span>{language === 'te' ? 'కాల్ ముగించు' : 'End Call'}</span>
+              <Maximize2 size={16} />
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* 2. MULTI-DEVICE INVITE & ROLE SELECTION BAR */}
-      <div
-        style={{
-          background: '#0d1526',
-          padding: '8px 20px',
-          borderBottom: '1px solid #1e293b',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '10px',
-          fontSize: '11.5px',
-        }}
-      >
-        {/* Device Role Selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ color: '#94a3b8', fontWeight: 600 }}>This Laptop's Role:</span>
-          <div style={{ display: 'flex', background: '#090d16', padding: '3px', borderRadius: '8px', border: '1px solid #334155' }}>
+            <div className="telemed-head-btn" title="WebRTC Signal Quality: Excellent">
+              <Wifi size={16} color="#22c55e" />
+            </div>
+
             <button
               type="button"
-              onClick={() => handleChangeRole('specialist')}
-              style={{
-                background: myRole === 'specialist' ? '#f97316' : 'transparent',
-                color: myRole === 'specialist' ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '3px 9px',
-                borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              className="telemed-head-btn"
+              onClick={() => setShowCameraHelpModal(true)}
+              title="Camera Settings & Multi-Device Help"
             >
-              👑 Specialist Oncologist
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeRole('phc')}
-              style={{
-                background: myRole === 'phc' ? '#0d9488' : 'transparent',
-                color: myRole === 'phc' ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '3px 9px',
-                borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              🩺 PHC Doctor
-            </button>
-            <button
-              type="button"
-              onClick={() => handleChangeRole('patient')}
-              style={{
-                background: myRole === 'patient' ? '#ea580c' : 'transparent',
-                color: myRole === 'patient' ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '3px 9px',
-                borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              👤 Patient / ANM
+              <HelpCircle size={16} />
             </button>
           </div>
         </div>
+      </header>
 
-        {/* 1-Click Copy Invite Links for Other Laptop */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Link2 size={13} color="#38bdf8" /> Open on 2nd Laptop:
-          </span>
-          <button
-            type="button"
-            onClick={() => handleCopyInviteLink('specialist')}
-            style={{
-              background: '#1e293b',
-              color: '#fdba74',
-              border: '1px solid #334155',
-              padding: '4px 10px',
-              borderRadius: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-            }}
-          >
-            {copiedLinkRole === 'specialist' ? (
-              <>
-                <Check size={12} color="#10b981" />
-                <span style={{ color: '#10b981' }}>Copied Specialist Link!</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} />
-                <span>Invite Specialist</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleCopyInviteLink('phc')}
-            style={{
-              background: '#1e293b',
-              color: '#5eead4',
-              border: '1px solid #334155',
-              padding: '4px 10px',
-              borderRadius: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-            }}
-          >
-            {copiedLinkRole === 'phc' ? (
-              <>
-                <Check size={12} color="#10b981" />
-                <span style={{ color: '#10b981' }}>Copied PHC Link!</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} />
-                <span>Invite PHC Doctor</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleCopyInviteLink('patient')}
-            style={{
-              background: '#1e293b',
-              color: '#cbd5e1',
-              border: '1px solid #334155',
-              padding: '4px 10px',
-              borderRadius: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '5px',
-            }}
-          >
-            {copiedLinkRole === 'patient' ? (
-              <>
-                <Check size={12} color="#10b981" />
-                <span style={{ color: '#10b981' }}>Copied Patient Link!</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} />
-                <span>Invite Patient</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Helpful notification if Chrome blocked camera due to HTTP origin */}
+      {/* Helpful notification bar if Chrome blocked camera due to HTTP origin */}
       {cameraMode === 'virtual' && (
         <div
           style={{
             background: 'linear-gradient(90deg, #1e1b4b 0%, #172554 100%)',
-            borderBottom: '1px solid #3b82f6',
-            padding: '7px 20px',
+            borderBottom: '1px solid rgba(59, 130, 246, 0.4)',
+            padding: '6px 20px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -1249,10 +986,8 @@ export default function TeleconsultationSuite({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ High-Fidelity Virtual Stream Active:</span>
-            <span>
-              Chrome blocked the physical webcam on this device because the URL is over HTTP (Not Secure). Streaming a live animated clinical card with ECG telemetry.
-            </span>
+            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ High-Fidelity Clinical Stream Active:</span>
+            <span>Chrome blocked physical webcam because origin is HTTP. Live animated clinical stream running.</span>
           </div>
           <button
             type="button"
@@ -1266,52 +1001,102 @@ export default function TeleconsultationSuite({
               fontSize: '11px',
               fontWeight: 700,
               cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
             }}
           >
-            <HelpCircle size={13} />
-            <span>Enable Real Webcam on 2nd Laptop (10s fix)</span>
+            Enable Physical Camera on 2nd Laptop
           </button>
         </div>
       )}
 
-      {/* 3. MAIN STAGE: VIDEO TILES (LEFT) + CLINICAL DRAWER (RIGHT) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.8fr) minmax(320px, 1.2fr)', gap: '16px', padding: '16px', flex: 1 }}>
-        {/* Left: Video Stage */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: callMode === '3-way' ? '1fr 1fr' : '1fr',
-              gap: '12px',
-              flex: 1,
-            }}
-          >
-            {/* TILE 1: SPECIALIST ONCOLOGIST (Dr. Ananya Varma) */}
-            <div
+      {/* Multi-Device Role & 2nd Laptop Link Strip */}
+      <div
+        style={{
+          background: 'rgba(15, 23, 42, 0.65)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+          padding: '6px 24px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '11px',
+          gap: '8px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ color: '#94a3b8', fontWeight: 600 }}>This Laptop's Role:</span>
+          {['phc', 'specialist', 'patient'].map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => handleChangeRole(r)}
               style={{
-                position: 'relative',
-                background: '#131d2e',
-                borderRadius: '16px',
-                border:
-                  myRole === 'specialist'
-                    ? '2.5px solid #f97316'
-                    : remoteStreams.specialist
-                    ? '2.5px solid #10b981'
-                    : '1.5px solid #1e3a8a',
-                overflow: 'hidden',
-                minHeight: '220px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                padding: '14px',
-                boxShadow: speakingParty === 'specialist' ? '0 0 20px rgba(249, 115, 22, 0.3)' : 'none',
+                background: myRole === r ? '#4f46e5' : 'rgba(255, 255, 255, 0.06)',
+                color: myRole === r ? '#ffffff' : '#94a3b8',
+                border: 'none',
+                padding: '3px 9px',
+                borderRadius: '6px',
+                fontSize: '10.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
               }}
             >
-              {/* VIDEO LAYER: Local Camera | Remote Live Stream | Simulated Fallback */}
-              {myRole === 'specialist' ? (
+              {r === 'phc' ? '🩺 PHC Doctor' : r === 'specialist' ? '👑 Specialist' : '👤 Patient/ANM'}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ color: '#94a3b8' }}>🔗 Open on 2nd Device:</span>
+          {['specialist', 'phc', 'patient'].map((targetRole) => (
+            <button
+              key={targetRole}
+              type="button"
+              onClick={() => handleCopyInviteLink(targetRole)}
+              style={{
+                background: 'rgba(255, 255, 255, 0.08)',
+                color: copiedLinkRole === targetRole ? '#22c55e' : '#cbd5e1',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                padding: '2px 8px',
+                borderRadius: '6px',
+                fontSize: '10.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              {copiedLinkRole === targetRole ? <Check size={11} /> : <Copy size={11} />}
+              <span>{copiedLinkRole === targetRole ? 'Copied!' : `Invite ${targetRole === 'phc' ? 'Doctor' : targetRole === 'specialist' ? 'Specialist' : 'Patient'}`}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* --------------------------------------------------------------------
+          2. MAIN STAGE: VIDEO FEEDS (LEFT) + RIGHT CLINICAL SIDEBAR
+          -------------------------------------------------------------------- */}
+      <main className="telemed-main-content">
+        {/* Left Column: Video Feeds + Floating Controls + Notes/Actions */}
+        <section className="telemed-video-col">
+          {/* Video Grid Area */}
+          <div className={`telemed-video-grid ${callMode === '3-way' ? 'three-way' : ''}`}>
+            {/* TILE 1: DOCTOR FEED */}
+            <div className={`telemed-video-tile doctor-tile ${speakingParty === 'phc' ? 'active-speaking' : ''}`}>
+              {/* Tile Top Overlay */}
+              <div className="telemed-tile-top">
+                <span className="telemed-role-pill">
+                  <Stethoscope size={13} color="#60a5fa" />
+                  <span>Doctor</span>
+                </span>
+                <span className="telemed-signal-pill">
+                  <Wifi size={12} />
+                  <span>Live</span>
+                </span>
+              </div>
+
+              {/* Video Layer */}
+              {myRole === 'phc' ? (
                 videoOn ? (
                   <video
                     ref={localVideoRef}
@@ -1322,734 +1107,647 @@ export default function TeleconsultationSuite({
                   />
                 ) : (
                   <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#1e293b', color: '#94a3b8', margin: '0 auto 8px auto', display: 'grid', placeItems: 'center' }}>
-                        <VideoOff size={26} />
-                      </div>
-                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>Camera Paused</span>
-                    </div>
+                    <VideoOff size={32} color="#94a3b8" />
                   </div>
                 )
-              ) : remoteStreams.specialist ? (
-                <RemoteStreamPlayer stream={remoteStreams.specialist} roleName="Specialist" />
+              ) : remoteStreams.phc ? (
+                <RemoteStreamPlayer stream={remoteStreams.phc} roleName="PHC Doctor" />
               ) : (
                 <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
                   <img
-                    src="https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=600&q=80"
-                    alt="Dr. Ananya Varma Specialist"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }}
-                  />
-                  {speakingParty === 'specialist' && (
-                    <div style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(249, 115, 22, 0.9)', color: '#fff', padding: '3px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Radio size={12} className="animate-pulse" /> Speaking...
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Tile Header Tags */}
-              <div style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ background: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(4px)', color: '#fed7aa', padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 800 }}>
-                  👑 SPECIALIST ONCOLOGIST
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  {myRole === 'specialist' ? (
-                    <span style={{ background: '#059669', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                      {cameraMode === 'virtual' ? 'VIRTUAL STREAM (THIS LAPTOP)' : 'YOUR LIVE CAM'}
-                    </span>
-                  ) : remoteStreams.specialist ? (
-                    <span style={{ background: '#0284c7', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                      LIVE FROM 2ND LAPTOP
-                    </span>
-                  ) : (
-                    <span style={{ background: '#475569', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 700 }}>
-                      STANDBY
-                    </span>
-                  )}
-                  <span style={{ background: '#16a34a', color: '#ffffff', padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700 }}>
-                    1080p • 24ms
-                  </span>
-                </div>
-              </div>
-
-              {/* Tile Footer Meta */}
-              <div style={{ position: 'relative', zIndex: 2, background: 'rgba(15, 23, 42, 0.88)', backdropFilter: 'blur(6px)', padding: '8px 12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>
-                    {TERTIARY_SPECIALIST_CENTER.specialistName}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                    Area Hospital Paderu • Oral Oncology Division
-                  </div>
-                </div>
-                {myRole !== 'specialist' && !remoteStreams.specialist && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveCameraTile('specialist')}
-                    title="Preview your local webcam on this tile"
-                    style={{ background: '#1e293b', border: '1px solid #334155', color: '#94a3b8', fontSize: '10px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                  >
-                    Switch Cam
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* TILE 2: PHC MEDICAL OFFICER (Dr. Sandeep Kumar) */}
-            {(callMode === '3-way' || callMode === '2-way-provider') && (
-              <div
-                style={{
-                  position: 'relative',
-                  background: '#131d2e',
-                  borderRadius: '16px',
-                  border:
-                    myRole === 'phc'
-                      ? '2.5px solid #0d9488'
-                      : remoteStreams.phc
-                      ? '2.5px solid #10b981'
-                      : '1.5px solid #0f766e',
-                  overflow: 'hidden',
-                  minHeight: '220px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  padding: '14px',
-                  boxShadow: speakingParty === 'phc' ? '0 0 20px rgba(13, 148, 136, 0.3)' : 'none',
-                }}
-              >
-                {myRole === 'phc' ? (
-                  videoOn ? (
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#1e293b', color: '#94a3b8', margin: '0 auto 8px auto', display: 'grid', placeItems: 'center' }}>
-                          <VideoOff size={26} />
-                        </div>
-                        <span style={{ fontSize: '11px', color: '#94a3b8' }}>Camera Paused</span>
-                      </div>
-                    </div>
-                  )
-                ) : remoteStreams.phc ? (
-                  <RemoteStreamPlayer stream={remoteStreams.phc} roleName="PHC Doctor" />
-                ) : (
-                  <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
-                    <img
-                      src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=600&q=80"
-                      alt="Dr. Sandeep Kumar PHC MO"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }}
-                    />
-                    {speakingParty === 'phc' && (
-                      <div style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(13, 148, 136, 0.9)', color: '#fff', padding: '3px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Radio size={12} className="animate-pulse" /> Speaking...
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ background: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(4px)', color: '#5eead4', padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 800 }}>
-                    🩺 PHC MEDICAL OFFICER
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {myRole === 'phc' ? (
-                      <span style={{ background: '#059669', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                        {cameraMode === 'virtual' ? 'VIRTUAL STREAM (THIS LAPTOP)' : 'YOUR LIVE CAM'}
-                      </span>
-                    ) : remoteStreams.phc ? (
-                      <span style={{ background: '#0284c7', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                        LIVE FROM 2ND LAPTOP
-                      </span>
-                    ) : (
-                      <span style={{ background: '#475569', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 700 }}>
-                        STANDBY
-                      </span>
-                    )}
-                    <span style={{ background: '#16a34a', color: '#ffffff', padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700 }}>
-                      720p • 18ms
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ position: 'relative', zIndex: 2, background: 'rgba(15, 23, 42, 0.88)', backdropFilter: 'blur(6px)', padding: '8px 12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>
-                      Dr. Sandeep Kumar, MBBS
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-                      G. Madugula PHC • Referring Clinician
-                    </div>
-                  </div>
-                  {myRole !== 'phc' && !remoteStreams.phc && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCameraTile('phc')}
-                      title="Preview your local webcam on this tile"
-                      style={{ background: '#1e293b', border: '1px solid #334155', color: '#94a3b8', fontSize: '10px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      Switch Cam
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* TILE 3: PATIENT APPA RAO & ANM LAKSHMI DEVI (Village Sub-Centre) */}
-            {(callMode === '3-way' || callMode === '2-way-patient') && (
-              <div
-                style={{
-                  position: 'relative',
-                  background: '#131d2e',
-                  borderRadius: '16px',
-                  border:
-                    myRole === 'patient'
-                      ? '2.5px solid #ea580c'
-                      : remoteStreams.patient
-                      ? '2.5px solid #10b981'
-                      : '1.5px solid #9a3412',
-                  overflow: 'hidden',
-                  minHeight: '220px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  padding: '14px',
-                  gridColumn: callMode === '3-way' ? 'span 2' : 'span 1',
-                  boxShadow: speakingParty === 'patient' ? '0 0 20px rgba(234, 88, 12, 0.3)' : 'none',
-                }}
-              >
-                {myRole === 'patient' ? (
-                  videoOn ? (
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                      <div style={{ textAlign: 'center' }}>
-                        <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#1e293b', color: '#94a3b8', margin: '0 auto 8px auto', display: 'grid', placeItems: 'center' }}>
-                          <VideoOff size={26} />
-                        </div>
-                        <span style={{ fontSize: '11px', color: '#94a3b8' }}>Camera Paused</span>
-                      </div>
-                    </div>
-                  )
-                ) : remoteStreams.patient ? (
-                  <RemoteStreamPlayer stream={remoteStreams.patient} roleName="Patient" />
-                ) : (
-                  <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
-                    <img
-                      src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=1200&q=80"
-                      alt="Patient Appa Rao with ANM"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }}
-                    />
-                    {speakingParty === 'patient' && (
-                      <div style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(234, 88, 12, 0.9)', color: '#fff', padding: '3px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Radio size={12} className="animate-pulse" /> Patient Responding...
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ background: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(4px)', color: '#fdba74', padding: '3px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 800 }}>
-                    👤 PATIENT & VILLAGE ANM FACILITATOR
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {myRole === 'patient' ? (
-                      <span style={{ background: '#059669', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                        {cameraMode === 'virtual' ? 'VIRTUAL STREAM (THIS LAPTOP)' : 'YOUR LIVE CAM'}
-                      </span>
-                    ) : remoteStreams.patient ? (
-                      <span style={{ background: '#0284c7', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 800 }}>
-                        LIVE FROM 2ND LAPTOP
-                      </span>
-                    ) : (
-                      <span style={{ background: '#475569', color: '#ffffff', padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: 700 }}>
-                        STANDBY
-                      </span>
-                    )}
-                    <span style={{ background: '#0284c7', color: '#ffffff', padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700 }}>
-                      4G Solar Tele-Kiosk • 32ms
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ position: 'relative', zIndex: 2, background: 'rgba(15, 23, 42, 0.88)', backdropFilter: 'blur(6px)', padding: '10px 14px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#ffffff' }}>
-                      {patient.name} ({patient.ageSex}) • ANM Lakshmi Devi Present
-                    </div>
-                    <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                      Village Sub-Centre G. Madugula • High AI Suspicion (89% Concordance)
-                    </div>
-                  </div>
-                  {myRole !== 'patient' && !remoteStreams.patient && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCameraTile('patient')}
-                      title="Preview your local webcam on this tile"
-                      style={{ background: '#1e293b', border: '1px solid #334155', color: '#94a3b8', fontSize: '10px', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                    >
-                      Switch Cam
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Media & Camera Control Bar */}
-          <div
-            style={{
-              background: '#0b1324',
-              borderRadius: '14px',
-              padding: '12px 18px',
-              border: '1px solid #1e293b',
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '12px',
-            }}
-          >
-            {/* Left: Mic, Video, Screen Share */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={handleToggleMic}
-                style={{
-                  background: micOn ? '#1e293b' : '#ef4444',
-                  color: '#ffffff',
-                  border: '1px solid #334155',
-                  padding: '8px 14px',
-                  borderRadius: '10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                {micOn ? <Mic size={16} /> : <MicOff size={16} />}
-                <span>{micOn ? 'Mute Mic' : 'Unmute Mic'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleVideo}
-                style={{
-                  background: videoOn ? '#1e293b' : '#ef4444',
-                  color: '#ffffff',
-                  border: '1px solid #334155',
-                  padding: '8px 14px',
-                  borderRadius: '10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                {videoOn ? <Video size={16} /> : <VideoOff size={16} />}
-                <span>{videoOn ? 'Turn Off Cam' : 'Turn On Cam'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleScreenShare}
-                style={{
-                  background: isScreenSharing ? '#2563eb' : '#1e293b',
-                  color: '#ffffff',
-                  border: '1px solid #334155',
-                  padding: '8px 14px',
-                  borderRadius: '10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                <ScreenShare size={16} />
-                <span>{isScreenSharing ? 'Stop Sharing' : 'Share Screen'}</span>
-              </button>
-            </div>
-
-            {/* Center: Live Oral Freeze-Frame Snapshot Button */}
-            <button
-              type="button"
-              onClick={handleCaptureOralFreezeFrame}
-              disabled={isCapturingSnapshot}
-              style={{
-                background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                color: '#ffffff',
-                border: 'none',
-                padding: '9px 18px',
-                borderRadius: '10px',
-                fontSize: '12.5px',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                cursor: 'pointer',
-                boxShadow: '0 4px 15px rgba(249, 115, 22, 0.4)',
-              }}
-            >
-              <Camera size={17} />
-              <span>{isCapturingSnapshot ? 'Extracting Frame...' : '📸 Capture Oral Freeze-Frame'}</span>
-            </button>
-
-            {/* Right: Mode Switcher */}
-            <div style={{ display: 'flex', background: '#090d16', padding: '3px', borderRadius: '8px', border: '1px solid #1e293b' }}>
-              <button
-                type="button"
-                onClick={() => setCallMode('3-way')}
-                style={{
-                  background: callMode === '3-way' ? '#2563eb' : 'transparent',
-                  color: callMode === '3-way' ? '#ffffff' : '#94a3b8',
-                  border: 'none',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                3-Way
-              </button>
-              <button
-                type="button"
-                onClick={() => setCallMode('2-way-patient')}
-                style={{
-                  background: callMode === '2-way-patient' ? '#2563eb' : 'transparent',
-                  color: callMode === '2-way-patient' ? '#ffffff' : '#94a3b8',
-                  border: 'none',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Doc + Pt
-              </button>
-              <button
-                type="button"
-                onClick={() => setCallMode('2-way-provider')}
-                style={{
-                  background: callMode === '2-way-provider' ? '#2563eb' : 'transparent',
-                  color: callMode === '2-way-provider' ? '#ffffff' : '#94a3b8',
-                  border: 'none',
-                  padding: '5px 10px',
-                  borderRadius: '6px',
-                  fontSize: '11.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Doc + Spec
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Integrated Clinical Drawer */}
-        <div
-          style={{
-            background: '#0d1526',
-            borderRadius: '16px',
-            border: '1px solid #1e293b',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
-          {/* Drawer Tabs */}
-          <div style={{ display: 'flex', borderBottom: '1px solid #1e293b', background: '#090d16' }}>
-            <button
-              type="button"
-              onClick={() => setActiveSideTab('clinical')}
-              style={{
-                flex: 1,
-                padding: '12px 10px',
-                background: activeSideTab === 'clinical' ? '#0d1526' : 'transparent',
-                color: activeSideTab === 'clinical' ? '#f97316' : '#94a3b8',
-                border: 'none',
-                borderBottom: activeSideTab === 'clinical' ? '2.5px solid #f97316' : 'none',
-                fontWeight: 800,
-                fontSize: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <Activity size={15} />
-              <span>AI & Findings</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSideTab('biopsy')}
-              style={{
-                flex: 1,
-                padding: '12px 10px',
-                background: activeSideTab === 'biopsy' ? '#0d1526' : 'transparent',
-                color: activeSideTab === 'biopsy' ? '#f97316' : '#94a3b8',
-                border: 'none',
-                borderBottom: activeSideTab === 'biopsy' ? '2.5px solid #f97316' : 'none',
-                fontWeight: 800,
-                fontSize: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <FileText size={15} />
-              <span>Biopsy Order</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSideTab('chat')}
-              style={{
-                flex: 1,
-                padding: '12px 10px',
-                background: activeSideTab === 'chat' ? '#0d1526' : 'transparent',
-                color: activeSideTab === 'chat' ? '#f97316' : '#94a3b8',
-                border: 'none',
-                borderBottom: activeSideTab === 'chat' ? '2.5px solid #f97316' : 'none',
-                fontWeight: 800,
-                fontSize: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <MessageSquare size={15} />
-              <span>In-Call Chat</span>
-            </button>
-          </div>
-
-          {/* TAB 1: CLINICAL FINDINGS & ORAL FREEZE-FRAME SNAPSHOT */}
-          {activeSideTab === 'clinical' && (
-            <div style={{ padding: '16px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ background: '#131d2e', borderRadius: '12px', padding: '12px', border: '1px solid #1e3a8a' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={14} color="#f97316" /> Captured Oral Freeze-Frame
-                  </span>
-                  <span style={{ fontSize: '10px', background: '#f97316', color: '#fff', padding: '2px 7px', borderRadius: '8px', fontWeight: 800 }}>
-                    GEMINI AI READY
-                  </span>
-                </div>
-                <div style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', height: '150px', background: '#000' }}>
-                  <img
-                    src={capturedOralPhoto}
-                    alt="Oral lesion freeze-frame"
+                    src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=800&q=80"
+                    alt="Dr. Sandeep Kumar"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
-                  <div style={{ position: 'absolute', bottom: '6px', left: '8px', background: 'rgba(0,0,0,0.7)', padding: '2px 8px', borderRadius: '6px', fontSize: '10px', color: '#5eead4' }}>
-                    Right Buccal Plaque • 8-Week History
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ background: '#1c1917', border: '1px solid #78350f', borderRadius: '12px', padding: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#fde047' }}>
-                    ⚠️ {patient.aiAssessment?.triageClassification || 'High Suspicion - Malignancy Alert'}
-                  </span>
-                  <span style={{ fontSize: '11px', fontWeight: 800, color: '#4ade80' }}>
-                    {patient.aiAssessment?.concordanceScore || 89}% Concordance
-                  </span>
-                </div>
-                <p style={{ fontSize: '11.5px', color: '#d6d3d1', margin: '8px 0 0 0', lineHeight: 1.5 }}>
-                  AI multi-modal vision detects localized mucosal thickening with irregular margins. Concordant with clinical presentation of Adda Poga reverse smoker palate keratosis.
-                </p>
-              </div>
-
-              <div style={{ background: '#131d2e', borderRadius: '12px', padding: '12px', border: '1px solid #1e293b' }}>
-                <span style={{ fontSize: '11px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Key Risk Factors & Exposures
-                </span>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
-                  {patient.exposureHistory?.map((exp, idx) => (
-                    <div key={idx} style={{ fontSize: '11.5px', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ color: '#ef4444' }}>●</span>
-                      <span>{exp.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: BIOPSY ORDER REQUISITION */}
-          {activeSideTab === 'biopsy' && (
-            <div style={{ padding: '16px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {biopsyOrdered ? (
-                <div style={{ background: '#022c22', border: '1.5px solid #059669', borderRadius: '12px', padding: '14px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#34d399', fontWeight: 800, fontSize: '13px' }}>
-                    <CheckCircle2 size={18} />
-                    <span>Official Biopsy Requisition Active</span>
-                  </div>
-                  <div style={{ marginTop: '10px', fontSize: '11.5px', color: '#a7f3d0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <div><strong>Requisition ID:</strong> BIO-PADERU-2026-8812</div>
-                    <div><strong>Procedure:</strong> {biopsyType}</div>
-                    <div><strong>Urgency:</strong> {biopsyUrgency}</div>
-                    <div><strong>Authorized By:</strong> Dr. Ananya Varma, MD (Oral Oncology)</div>
-                    <div><strong>Target Lab:</strong> Area Hospital Paderu Histopathology Division</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    style={{
-                      marginTop: '12px',
-                      background: '#059669',
-                      color: '#ffffff',
-                      border: 'none',
-                      padding: '8px 14px',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <Printer size={15} />
-                    <span>Print Formal Requisition Slip</span>
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                      Biopsy Protocol & Method
-                    </label>
-                    <select
-                      value={biopsyType}
-                      onChange={(e) => setBiopsyType(e.target.value)}
-                      style={{ width: '100%', background: '#131d2e', border: '1px solid #334155', color: '#fff', padding: '8px 10px', borderRadius: '8px', fontSize: '12px' }}
-                    >
-                      <option>Punch Biopsy (4mm Core)</option>
-                      <option>Incisional Scalpel Biopsy</option>
-                      <option>Exfoliative Cytology Scraping</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                      Clinical Urgency Level
-                    </label>
-                    <select
-                      value={biopsyUrgency}
-                      onChange={(e) => setBiopsyUrgency(e.target.value)}
-                      style={{ width: '100%', background: '#131d2e', border: '1px solid #334155', color: '#fff', padding: '8px 10px', borderRadius: '8px', fontSize: '12px' }}
-                    >
-                      <option>Within 48 Hours (High Priority)</option>
-                      <option>Within 7 Days (Standard Review)</option>
-                      <option>Immediate / Same-Day Escalation</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
-                      Pathologist Clinical Notes & Instructions
-                    </label>
-                    <textarea
-                      value={biopsyNotes}
-                      onChange={(e) => setBiopsyNotes(e.target.value)}
-                      rows={4}
-                      style={{ width: '100%', background: '#131d2e', border: '1px solid #334155', color: '#fff', padding: '8px 10px', borderRadius: '8px', fontSize: '11.5px', lineHeight: 1.5 }}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleOrderBiopsy}
-                    style={{
-                      background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                      color: '#ffffff',
-                      border: 'none',
-                      padding: '10px 16px',
-                      borderRadius: '10px',
-                      fontSize: '12.5px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      boxShadow: '0 4px 15px rgba(5, 150, 105, 0.4)',
-                    }}
-                  >
-                    <ShieldCheck size={16} />
-                    <span>Authorize Biopsy Order to Paderu</span>
-                  </button>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* TAB 3: IN-CALL CLINICAL CHAT */}
-          {activeSideTab === 'chat' && (
-            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {chatMessages.map((msg) => (
-                  <div key={msg.id} style={{ background: '#131d2e', borderRadius: '10px', padding: '10px 12px', border: '1px solid #1e293b' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 800, color: msg.sender.includes('Specialist') ? '#fdba74' : msg.sender.includes('PHC') ? '#5eead4' : '#f8fafc' }}>
-                        {msg.sender}
-                      </span>
-                      <span style={{ fontSize: '10px', color: '#64748b' }}>{msg.time}</span>
-                    </div>
-                    <p style={{ fontSize: '12px', color: '#cbd5e1', margin: 0, lineHeight: 1.45 }}>{msg.text}</p>
-                  </div>
-                ))}
+              {/* Tile Bottom Overlay */}
+              <div className="telemed-tile-bottom">
+                <div className="telemed-name-badge">
+                  <span className="telemed-name-dot" />
+                  <span>Dr. Sandeep Kumar</span>
+                </div>
+                <div className={`telemed-mic-status-pill ${!micOn && myRole === 'phc' ? 'muted' : ''}`}>
+                  {myRole === 'phc' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
+                </div>
+              </div>
+            </div>
+
+            {/* TILE 2: PATIENT FEED */}
+            <div className={`telemed-video-tile patient-tile ${speakingParty === 'patient' ? 'active-speaking' : ''}`}>
+              {/* Tile Top Overlay */}
+              <div className="telemed-tile-top">
+                <span className="telemed-role-pill">
+                  <Users size={13} color="#34d399" />
+                  <span>Patient</span>
+                </span>
+                <span className="telemed-signal-pill">
+                  <Wifi size={12} />
+                  <span>4G Kiosk</span>
+                </span>
               </div>
 
-              {/* Chat Input */}
-              <form onSubmit={handleSendChat} style={{ padding: '12px', borderTop: '1px solid #1e293b', background: '#090d16', display: 'flex', gap: '8px' }}>
-                <input
-                  type="text"
-                  value={newChatText}
-                  onChange={(e) => setNewChatText(e.target.value)}
-                  placeholder="Type clinical observation..."
-                  style={{ flex: 1, background: '#131d2e', border: '1px solid #334155', color: '#fff', padding: '8px 12px', borderRadius: '8px', fontSize: '12px' }}
-                />
-                <button
-                  type="submit"
-                  style={{ background: '#f97316', color: '#fff', border: 'none', padding: '8px 14px', borderRadius: '8px', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
-                >
-                  <Send size={15} />
-                </button>
-              </form>
-            </div>
-          )}
-        </div>
-      </div>
+              {/* Video Layer */}
+              {myRole === 'patient' ? (
+                videoOn ? (
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
+                    <VideoOff size={32} color="#94a3b8" />
+                  </div>
+                )
+              ) : remoteStreams.patient ? (
+                <RemoteStreamPlayer stream={remoteStreams.patient} roleName="Patient" />
+              ) : (
+                <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
+                  <img
+                    src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80"
+                    alt={patient.name || 'Lakshmi Devi'}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                </div>
+              )}
 
-      {/* POPUP MODAL: HOW TO ENABLE REAL PHYSICAL WEBCAM ON 2ND LAPTOP OVER HTTP */}
+              {/* Tile Bottom Overlay */}
+              <div className="telemed-tile-bottom">
+                <div className="telemed-name-badge">
+                  <span className="telemed-name-dot" />
+                  <span>{patient.name || 'Lakshmi Devi'}</span>
+                </div>
+                <div className={`telemed-mic-status-pill ${!micOn && myRole === 'patient' ? 'muted' : ''}`}>
+                  {myRole === 'patient' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
+                </div>
+              </div>
+            </div>
+
+            {/* TILE 3: SPECIALIST ONCOLOGIST FEED (Rendered in 3-Way Mode) */}
+            {callMode === '3-way' && (
+              <div
+                className={`telemed-video-tile specialist-tile ${speakingParty === 'specialist' ? 'active-speaking' : ''}`}
+                style={{ gridColumn: 'span 2' }}
+              >
+                <div className="telemed-tile-top">
+                  <span className="telemed-role-pill">
+                    <ShieldCheck size={13} color="#f97316" />
+                    <span>Specialist Oncologist</span>
+                  </span>
+                  <span className="telemed-signal-pill">
+                    <Wifi size={12} />
+                    <span>Area Hospital Paderu</span>
+                  </span>
+                </div>
+
+                {myRole === 'specialist' ? (
+                  videoOn ? (
+                    <video
+                      ref={localVideoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
+                      <VideoOff size={32} color="#94a3b8" />
+                    </div>
+                  )
+                ) : remoteStreams.specialist ? (
+                  <RemoteStreamPlayer stream={remoteStreams.specialist} roleName="Specialist" />
+                ) : (
+                  <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
+                    <img
+                      src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=800&q=80"
+                      alt="Dr. Ananya Varma"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </div>
+                )}
+
+                <div className="telemed-tile-bottom">
+                  <div className="telemed-name-badge">
+                    <span className="telemed-name-dot" />
+                    <span>Dr. Ananya Varma, MD (Oral Oncology)</span>
+                  </div>
+                  <div className={`telemed-mic-status-pill ${!micOn && myRole === 'specialist' ? 'muted' : ''}`}>
+                    {myRole === 'specialist' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Centered Floating Call Control Bar (Matching reference image) */}
+          <div className="telemed-controls-bar">
+            {/* Mute */}
+            <button
+              type="button"
+              className={`telemed-ctrl-btn ${!micOn ? 'active-off' : ''}`}
+              onClick={handleToggleMic}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                {micOn ? <Mic size={18} /> : <MicOff size={18} />}
+              </div>
+              <span>{micOn ? 'Mute' : 'Unmute'}</span>
+            </button>
+
+            {/* Video */}
+            <button
+              type="button"
+              className={`telemed-ctrl-btn ${!videoOn ? 'active-off' : ''}`}
+              onClick={handleToggleVideo}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                {videoOn ? <Video size={18} /> : <VideoOff size={18} />}
+              </div>
+              <span>{videoOn ? 'Stop Video' : 'Start Video'}</span>
+            </button>
+
+            {/* Share Screen */}
+            <button
+              type="button"
+              className={`telemed-ctrl-btn ${isScreenSharing ? 'active-off' : ''}`}
+              onClick={handleToggleScreenShare}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                <Monitor size={18} />
+              </div>
+              <span>Share Screen</span>
+            </button>
+
+            {/* Oral Freeze-Frame Capture (Aarogya Drishti Superpower) */}
+            <button
+              type="button"
+              className="telemed-ctrl-btn"
+              onClick={handleCaptureOralFreezeFrame}
+              title="Capture oral lesion snapshot & trigger Gemini AI analysis"
+            >
+              <div className="telemed-ctrl-icon-wrap" style={{ background: 'rgba(234, 88, 12, 0.25)', color: '#ea580c' }}>
+                <Camera size={18} />
+              </div>
+              <span>Freeze-Frame</span>
+            </button>
+
+            {/* Participants */}
+            <button
+              type="button"
+              className="telemed-ctrl-btn"
+              onClick={() => setShowParticipantsModal((prev) => !prev)}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                <Users size={18} />
+                <span className="telemed-badge-count">{callMode === '3-way' ? '3' : '2'}</span>
+              </div>
+              <span>Participants</span>
+            </button>
+
+            {/* Chat */}
+            <button
+              type="button"
+              className="telemed-ctrl-btn"
+              onClick={() => {
+                const chatCard = document.getElementById('telemed-chat-card-anchor');
+                if (chatCard) chatCard.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                <MessageSquare size={18} />
+              </div>
+              <span>Chat</span>
+            </button>
+
+            {/* More / Camera Help */}
+            <button
+              type="button"
+              className="telemed-ctrl-btn"
+              onClick={() => setShowCameraHelpModal(true)}
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                <span style={{ fontSize: '18px', fontWeight: 900, lineHeight: 1 }}>•••</span>
+              </div>
+              <span>More</span>
+            </button>
+
+            {/* End Call Pill */}
+            <button
+              type="button"
+              className="telemed-end-call-btn"
+              onClick={onEndCall}
+            >
+              <PhoneOff size={16} />
+              <span>End Call</span>
+            </button>
+          </div>
+
+          {/* Bottom Dual-Panel Strip: Consultation Notes + Quick Actions */}
+          <div className="telemed-bottom-row">
+            {/* Card 1: Consultation Notes */}
+            <div className="telemed-notes-card">
+              <div className="telemed-notes-head">
+                <FileText size={17} color="#4f46e5" />
+                <span>Consultation Notes</span>
+              </div>
+
+              <textarea
+                className="telemed-notes-input"
+                value={consultationNotes}
+                onChange={(e) => setConsultationNotes(e.target.value)}
+                placeholder="Type clinical observations, trismus assessment, or referral notes..."
+              />
+
+              <div className="telemed-notes-foot">
+                <button
+                  type="button"
+                  className="telemed-save-notes-btn"
+                  onClick={handleSaveNotes}
+                >
+                  {notesSavedToast ? (
+                    <>
+                      <Check size={14} color="#34d399" />
+                      <span>Notes Saved!</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText size={14} />
+                      <span>Save Notes</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Card 2: Quick Actions */}
+            <div className="telemed-actions-card">
+              <div className="telemed-actions-head">
+                <Sparkles size={17} color="#4f46e5" />
+                <span>Quick Actions</span>
+              </div>
+
+              <div className="telemed-actions-grid">
+                <button
+                  type="button"
+                  className="telemed-action-tile"
+                  onClick={() => setShowReportModal(true)}
+                >
+                  <FileText size={20} color="#4f46e5" />
+                  <span>Share Report</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="telemed-action-tile"
+                  onClick={() => setShowReferralModal(true)}
+                >
+                  <Users size={20} color="#4f46e5" />
+                  <span>Refer to Specialist</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="telemed-action-tile"
+                  onClick={() => setShowFollowupModal(true)}
+                >
+                  <Calendar size={20} color="#4f46e5" />
+                  <span>Schedule Follow-up</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ------------------------------------------------------------------
+            Right Column: 4 Clean Clinical Cards (Matching reference image)
+            ------------------------------------------------------------------ */}
+        <aside className="telemed-sidebar-col">
+          {/* Card 1: Patient Details */}
+          <div className="telemed-card">
+            <div className="telemed-card-head">
+              <h3 className="telemed-card-title">
+                <Users size={16} color="#4f46e5" />
+                <span>Patient Details</span>
+              </h3>
+            </div>
+
+            <div className="telemed-patient-body">
+              <div>
+                <h4 className="telemed-patient-name">{patient.name || 'Lakshmi Devi'}</h4>
+                <div className="telemed-patient-meta">
+                  Age: {patient.ageSex ? patient.ageSex.split('/')[0].trim() : '62'} | {patient.ageSex?.includes('F') ? 'Female' : 'Male'}
+                </div>
+                <div className="telemed-patient-field">
+                  <strong>Patient ID:</strong> {patient.id || 'AD-2025-1047'}
+                </div>
+                <div className="telemed-patient-field">
+                  <strong>Mobile:</strong> {patient.phone || '+91 98765 43210'}
+                </div>
+              </div>
+
+              <img
+                src={patient.avatar || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80'}
+                alt={patient.name || 'Lakshmi Devi'}
+                className="telemed-patient-avatar"
+              />
+            </div>
+          </div>
+
+          {/* Card 2: Medical History */}
+          <div className="telemed-card">
+            <div className="telemed-card-head">
+              <h3 className="telemed-card-title">
+                <FileText size={16} color="#4f46e5" />
+                <span>Medical History</span>
+              </h3>
+            </div>
+
+            <div className="telemed-history-list">
+              <div className="telemed-history-item">
+                <span className="telemed-history-label">
+                  <Calendar size={13} color="#6366f1" />
+                  <span>Oral Lesion Screening</span>
+                </span>
+                <span className="telemed-history-val">: 2 months ago</span>
+              </div>
+
+              <div className="telemed-history-item">
+                <span className="telemed-history-label">
+                  <AlertTriangle size={13} color="#ea580c" />
+                  <span>Tobacco Habit</span>
+                </span>
+                <span className="telemed-history-val">: Yes (Adda Poga)</span>
+              </div>
+
+              <div className="telemed-history-item">
+                <span className="telemed-history-label">
+                  <Activity size={13} color="#ef4444" />
+                  <span>Diabetes</span>
+                </span>
+                <span className="telemed-history-val">: No</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: AI Screening Result */}
+          <div className="telemed-card">
+            <div className="telemed-card-head">
+              <h3 className="telemed-card-title">
+                <Sparkles size={16} color="#4f46e5" />
+                <span>AI Screening Result</span>
+              </h3>
+              <span className={`telemed-ai-result-badge ${patient.aiAssessment?.concordanceScore > 50 ? 'high-risk' : ''}`}>
+                {patient.aiAssessment?.concordanceScore > 50 ? '● High Suspicion' : '✔ Low Risk'}
+              </span>
+            </div>
+
+            <div className="telemed-ai-desc">
+              {patient.aiAssessment?.concordanceScore > 50
+                ? 'AI vision detects localized mucosal thickening with irregular margins on right buccal mucosa.'
+                : 'No suspicious oral lesions identified. Routine surveillance recommended.'}
+            </div>
+
+            <span
+              className="telemed-ai-report-link"
+              onClick={() => setShowReportModal(true)}
+            >
+              <span>View Report</span>
+              <span>→</span>
+            </span>
+          </div>
+
+          {/* Card 4: In-Call Live Chat */}
+          <div className="telemed-card telemed-chat-card" id="telemed-chat-card-anchor">
+            <div className="telemed-card-head">
+              <h3 className="telemed-card-title">
+                <MessageSquare size={16} color="#4f46e5" />
+                <span>Chat</span>
+              </h3>
+            </div>
+
+            <div className="telemed-chat-messages">
+              {chatMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`telemed-chat-bubble ${msg.sender.includes('Doctor') || msg.sender.includes('PHC') ? 'doctor' : 'patient'}`}
+                >
+                  <div className="telemed-chat-meta">
+                    <span className="telemed-chat-sender">{msg.sender.split('(')[0].trim()}</span>
+                    <span>{msg.time}</span>
+                  </div>
+                  <div>{msg.text}</div>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleSendChat} className="telemed-chat-input-row">
+              <input
+                type="text"
+                className="telemed-chat-input"
+                value={newChatText}
+                onChange={(e) => setNewChatText(e.target.value)}
+                placeholder="Type a message..."
+              />
+              <button type="submit" className="telemed-chat-send-btn">
+                <Send size={13} />
+              </button>
+            </form>
+          </div>
+        </aside>
+      </main>
+
+      {/* MODAL 1: VIEW REPORT & ORAL FREEZE-FRAME */}
+      {showReportModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 99999,
+            padding: '20px',
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              maxWidth: '620px',
+              width: '100%',
+              padding: '24px',
+              color: '#0f172a',
+              boxShadow: '0 25px 50px rgba(0,0,0,0.3)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Sparkles size={20} color="#4f46e5" />
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
+                  Oral Lesion Freeze-Frame & Gemini AI Analysis
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ borderRadius: '12px', overflow: 'hidden', height: '220px', background: '#000', marginBottom: '14px' }}>
+              <img
+                src={capturedOralPhoto}
+                alt="Captured Oral Freeze-Frame"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            </div>
+
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <strong style={{ fontSize: '13px', color: '#0f172a' }}>Triage Classification:</strong>
+                <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>Potentially Malignant (89% Concordance)</span>
+              </div>
+              <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
+                AI visual inspection identified localized mucosal thickening with irregular margins. Concordant with clinical presentation of Adda Poga reverse smoker palate keratosis.
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                style={{
+                  background: '#f1f5f9',
+                  border: 'none',
+                  padding: '8px 16px',
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  color: '#475569',
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleOrderBiopsy();
+                  setShowReportModal(false);
+                }}
+                style={{
+                  background: '#4f46e5',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '8px 18px',
+                  borderRadius: '10px',
+                  fontWeight: 800,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Endorse Biopsy Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: REFERRAL TO SPECIALIST */}
+      {showReferralModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 99999,
+            padding: '20px',
+          }}
+        >
+          <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '500px', width: '100%', padding: '24px', color: '#0f172a' }}>
+            <h3 style={{ margin: '0 0 10px 0', fontSize: '16px', fontWeight: 800 }}>
+              Refer {patient.name || 'Lakshmi Devi'} to Specialist
+            </h3>
+            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
+              Designated Center: <strong>Area Hospital Paderu (Oral Oncology Unit)</strong> under Dr. Ananya Varma.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setShowReferralModal(false)}
+                style={{ background: '#f1f5f9', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  alert('Referral successfully booked to Area Hospital Paderu!');
+                  setShowReferralModal(false);
+                }}
+                style={{ background: '#4f46e5', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
+              >
+                Confirm Specialist Referral
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: SCHEDULE FOLLOW-UP */}
+      {showFollowupModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.75)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 99999,
+            padding: '20px',
+          }}
+        >
+          <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '500px', width: '100%', padding: '24px', color: '#0f172a' }}>
+            <h3 style={{ margin: '0 0 10px 0', fontSize: '16px', fontWeight: 800 }}>
+              Schedule Clinical Follow-Up Visit
+            </h3>
+            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
+              Follow-up scheduled with <strong>{patient.assignedAnm?.name || 'ANM Lakshmi Devi'}</strong> at Village Sub-Centre.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setShowFollowupModal(false)}
+                style={{ background: '#f1f5f9', border: 'none', padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  alert('Follow-up appointment scheduled for next Tuesday at Sub-Centre!');
+                  setShowFollowupModal(false);
+                }}
+                style={{ background: '#0d9488', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
+              >
+                Confirm Follow-Up
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: CAMERA HELP OVER HTTP */}
       {showCameraHelpModal && (
         <div
           style={{
@@ -2059,7 +1757,7 @@ export default function TeleconsultationSuite({
             backdropFilter: 'blur(8px)',
             display: 'grid',
             placeItems: 'center',
-            zIndex: 9999,
+            zIndex: 99999,
             padding: '20px',
           }}
         >
@@ -2073,27 +1771,19 @@ export default function TeleconsultationSuite({
               padding: '24px',
               color: '#f8fafc',
               position: 'relative',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.9)',
+              boxShadow: '0 25px 50px rgba(0, 0, 0, 0.9)',
             }}
           >
             <button
               type="button"
               onClick={() => setShowCameraHelpModal(false)}
-              style={{
-                position: 'absolute',
-                top: '16px',
-                right: '16px',
-                background: 'transparent',
-                border: 'none',
-                color: '#94a3b8',
-                cursor: 'pointer',
-              }}
+              style={{ position: 'absolute', top: '16px', right: '16px', background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
             >
-              <X size={20} />
+              ✕
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#2563eb', display: 'grid', placeItems: 'center' }}>
+              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#4f46e5', display: 'grid', placeItems: 'center' }}>
                 <Camera size={20} color="#fff" />
               </div>
               <div>
@@ -2113,14 +1803,14 @@ export default function TeleconsultationSuite({
               </div>
 
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>Step 2:</strong> In the text box that appears, paste your laptop's URL:
+                <strong>Step 2:</strong> In the text box, paste your laptop's URL:
                 <div style={{ background: '#090d16', padding: '6px 10px', borderRadius: '6px', color: '#f97316', fontFamily: 'monospace', margin: '6px 0', fontSize: '12px' }}>
                   http://192.168.1.67:5173
                 </div>
               </div>
 
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>Step 3:</strong> Change the dropdown from <strong>Disabled</strong> to <strong>Enabled</strong>, then click the blue <strong>Relaunch</strong> button at the bottom of Chrome.
+                <strong>Step 3:</strong> Change the dropdown to <strong>Enabled</strong>, then click <strong>Relaunch</strong>.
               </div>
             </div>
 
@@ -2128,16 +1818,7 @@ export default function TeleconsultationSuite({
               <button
                 type="button"
                 onClick={() => setShowCameraHelpModal(false)}
-                style={{
-                  background: '#f97316',
-                  color: '#ffffff',
-                  border: 'none',
-                  padding: '8px 18px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
+                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', padding: '8px 18px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
               >
                 Got It
               </button>
