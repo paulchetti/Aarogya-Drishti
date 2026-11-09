@@ -32,6 +32,7 @@ import {
   Link2,
   Monitor,
   HelpCircle,
+  Calendar,
   X
 } from 'lucide-react';
 import Peer from 'peerjs';
