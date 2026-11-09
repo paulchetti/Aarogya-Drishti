@@ -915,12 +915,12 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
 
                         {/* Area fill */}
                         <path
-                          d="M 20 140 Q 90 90, 160 110 T 300 65 T 440 40 L 500 25 L 500 160 L 20 160 Z"
+                          d="M 20 145 Q 90 115, 160 125 T 300 85 T 440 68 L 500 52 L 500 160 L 20 160 Z"
                           fill="url(#specAreaGrad)"
                         />
                         {/* Trend Line */}
                         <path
-                          d="M 20 140 Q 90 90, 160 110 T 300 65 T 440 40 L 500 25"
+                          d="M 20 145 Q 90 115, 160 125 T 300 85 T 440 68 L 500 52"
                           fill="none"
                           stroke="#ea580c"
                           strokeWidth="3.2"
@@ -928,12 +928,12 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                         />
                         {/* Secondary Bars */}
                         {[
-                          { x: 50, h: 45 },
-                          { x: 130, h: 70 },
-                          { x: 210, h: 95 },
-                          { x: 290, h: 115 },
-                          { x: 370, h: 130 },
-                          { x: 450, h: 145 },
+                          { x: 50, h: 32 },
+                          { x: 130, h: 52 },
+                          { x: 210, h: 70 },
+                          { x: 290, h: 86 },
+                          { x: 370, h: 96 },
+                          { x: 450, h: 108 },
                         ].map((b, i) => (
                           <rect
                             key={i}
@@ -1035,20 +1035,32 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
 
                       <div className="donut-legend-col">
                         <div className="donut-legend-row">
-                          <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
-                          <span className="d-label">Stage I Leukoplakia (41%)</span>
+                          <div className="donut-legend-left">
+                            <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
+                            <span className="d-label">Stage I Leukoplakia</span>
+                          </div>
+                          <span className="d-percent">41%</span>
                         </div>
                         <div className="donut-legend-row">
-                          <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
-                          <span className="d-label">Stage II Erythroplakia (28%)</span>
+                          <div className="donut-legend-left">
+                            <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
+                            <span className="d-label">Stage II Erythroplakia</span>
+                          </div>
+                          <span className="d-percent">28%</span>
                         </div>
                         <div className="donut-legend-row">
-                          <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
-                          <span className="d-label">OSMF Grade II/III (19%)</span>
+                          <div className="donut-legend-left">
+                            <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
+                            <span className="d-label">OSMF Grade II/III</span>
+                          </div>
+                          <span className="d-percent">19%</span>
                         </div>
                         <div className="donut-legend-row">
-                          <span className="d-dot" style={{ backgroundColor: '#dc2626' }} />
-                          <span className="d-label">Malignant SCC (12%)</span>
+                          <div className="donut-legend-left">
+                            <span className="d-dot" style={{ backgroundColor: '#dc2626' }} />
+                            <span className="d-label">Malignant SCC</span>
+                          </div>
+                          <span className="d-percent">12%</span>
                         </div>
                       </div>
                     </div>

@@ -530,23 +530,23 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                     <line x1="0" y1="120" x2="520" y2="120" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
 
                     <path
-                      d="M 20 135 Q 100 110, 180 80 T 320 50 T 450 35 L 500 20 L 500 160 L 20 160 Z"
+                      d="M 20 145 Q 100 120, 180 95 T 320 70 T 450 55 L 500 42 L 500 160 L 20 160 Z"
                       fill="url(#distAreaGrad)"
                     />
                     <path
-                      d="M 20 135 Q 100 110, 180 80 T 320 50 T 450 35 L 500 20"
+                      d="M 20 145 Q 100 120, 180 95 T 320 70 T 450 55 L 500 42"
                       fill="none"
                       stroke="#2563eb"
                       strokeWidth="3.2"
                       strokeLinecap="round"
                     />
                     {[
-                      { x: 45, h: 65, color: '#0d9488' },
-                      { x: 120, h: 88, color: '#0d9488' },
-                      { x: 195, h: 105, color: '#f97316' },
-                      { x: 270, h: 120, color: '#2563eb' },
-                      { x: 345, h: 135, color: '#0d9488' },
-                      { x: 420, h: 145, color: '#2563eb' },
+                      { x: 45, h: 45, color: '#0d9488' },
+                      { x: 120, h: 62, color: '#0d9488' },
+                      { x: 195, h: 78, color: '#f97316' },
+                      { x: 270, h: 90, color: '#2563eb' },
+                      { x: 345, h: 102, color: '#0d9488' },
+                      { x: 420, h: 112, color: '#2563eb' },
                     ].map((b, i) => (
                       <rect
                         key={i}
@@ -645,20 +645,32 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
                   <div className="donut-legend-col">
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
-                      <span className="d-label">Reverse Smoking / Chutta (38%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
+                        <span className="d-label">Reverse Smoking / Chutta</span>
+                      </div>
+                      <span className="d-percent">38%</span>
                     </div>
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
-                      <span className="d-label">Betel Quid & Areca (29%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
+                        <span className="d-label">Betel Quid & Areca</span>
+                      </div>
+                      <span className="d-percent">29%</span>
                     </div>
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
-                      <span className="d-label">Gutkha / Khaini (21%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
+                        <span className="d-label">Gutkha / Khaini</span>
+                      </div>
+                      <span className="d-percent">21%</span>
                     </div>
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#3b82f6' }} />
-                      <span className="d-label">Non-Habit / Control (12%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#3b82f6' }} />
+                        <span className="d-label">Non-Habit / Control</span>
+                      </div>
+                      <span className="d-percent">12%</span>
                     </div>
                   </div>
                 </div>

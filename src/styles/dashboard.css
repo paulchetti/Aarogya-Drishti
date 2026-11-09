@@ -683,6 +683,7 @@ html, body {
   display: grid;
   grid-template-columns: 1.55fr 1fr;
   gap: 14px;
+  align-items: stretch;
 }
 
 .chart-card {
@@ -691,13 +692,20 @@ html, body {
   border-radius: 14px;
   padding: 16px 18px;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 245px;
+  box-sizing: border-box;
 }
 
 .chart-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
 }
 
 .chart-header h3 {
@@ -708,10 +716,60 @@ html, body {
   color: #0f172a;
 }
 
+.chart-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chart-title-wrap h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.chart-title-wrap p {
+  margin: 2px 0 0 0;
+  font-size: 10.5px;
+  color: #64748b;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.chart-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chart-svg-container {
+  height: 145px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.chart-svg {
+  height: 100%;
+  width: 100%;
+  display: block;
+}
+
 .chart-legend {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-shrink: 0;
+  margin-top: 6px;
 }
 
 .legend-item {
@@ -727,6 +785,7 @@ html, body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .legend-dot.teal {
@@ -735,6 +794,105 @@ html, body {
 
 .legend-dot.orange {
   background: #f97316;
+}
+
+/* Donut Chart Layout */
+.donut-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 1;
+  padding-top: 4px;
+  min-height: 0;
+}
+
+.donut-graphic {
+  position: relative;
+  width: 135px;
+  height: 135px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.donut-svg {
+  width: 135px;
+  height: 135px;
+  display: block;
+}
+
+.donut-center-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-big-num {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.donut-small-sub {
+  font-size: 9.5px;
+  color: #64748b;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.donut-legend-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.donut-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.donut-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.d-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.d-label {
+  font-weight: 600;
+  font-size: 10.5px;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.d-percent {
+  font-weight: 700;
+  color: #1e293b;
+  font-size: 10.5px;
+  margin-left: 8px;
+  flex-shrink: 0;
 }
 
 /* ===================================================

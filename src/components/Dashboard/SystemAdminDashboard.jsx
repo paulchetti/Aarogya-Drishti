@@ -466,23 +466,23 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                     <line x1="0" y1="120" x2="520" y2="120" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
 
                     <path
-                      d="M 20 120 Q 90 70, 160 85 T 300 45 T 440 28 L 500 15 L 500 160 L 20 160 Z"
+                      d="M 20 135 Q 90 95, 160 105 T 300 70 T 440 52 L 500 40 L 500 160 L 20 160 Z"
                       fill="url(#sysAreaGrad)"
                     />
                     <path
-                      d="M 20 120 Q 90 70, 160 85 T 300 45 T 440 28 L 500 15"
+                      d="M 20 135 Q 90 95, 160 105 T 300 70 T 440 52 L 500 40"
                       fill="none"
                       stroke="#7c3aed"
                       strokeWidth="3.2"
                       strokeLinecap="round"
                     />
                     {[
-                      { x: 50, h: 55, color: '#8b5cf6' },
-                      { x: 130, h: 90, color: '#8b5cf6' },
-                      { x: 210, h: 110, color: '#6d28d9' },
-                      { x: 290, h: 130, color: '#8b5cf6' },
-                      { x: 370, h: 145, color: '#6d28d9' },
-                      { x: 450, h: 155, color: '#7c3aed' },
+                      { x: 50, h: 42, color: '#8b5cf6' },
+                      { x: 130, h: 65, color: '#8b5cf6' },
+                      { x: 210, h: 80, color: '#6d28d9' },
+                      { x: 290, h: 95, color: '#8b5cf6' },
+                      { x: 370, h: 105, color: '#6d28d9' },
+                      { x: 450, h: 115, color: '#7c3aed' },
                     ].map((b, i) => (
                       <rect
                         key={i}
@@ -567,16 +567,25 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
 
                   <div className="donut-legend-col">
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#8b5cf6' }} />
-                      <span className="d-label">Gemini 1.5 Flash Vision (52%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#8b5cf6' }} />
+                        <span className="d-label">Gemini 1.5 Flash Vision</span>
+                      </div>
+                      <span className="d-percent">52%</span>
                     </div>
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#06b6d4' }} />
-                      <span className="d-label">YOLOv8 Edge Quantized (32%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#06b6d4' }} />
+                        <span className="d-label">YOLOv8 Edge Quantized</span>
+                      </div>
+                      <span className="d-percent">32%</span>
                     </div>
                     <div className="donut-legend-row">
-                      <span className="d-dot" style={{ backgroundColor: '#10b981' }} />
-                      <span className="d-label">Local Cache Hits (16%)</span>
+                      <div className="donut-legend-left">
+                        <span className="d-dot" style={{ backgroundColor: '#10b981' }} />
+                        <span className="d-label">Local Cache Hits</span>
+                      </div>
+                      <span className="d-percent">16%</span>
                     </div>
                   </div>
                 </div>
