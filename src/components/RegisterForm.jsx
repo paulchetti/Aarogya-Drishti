@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import SocialAuth from './SocialAuth';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function RegisterForm({ onSwitchMode, onSubmit, onSocialClick }) {
-  const { t, language } = useLanguage();
+export default function RegisterForm({ onSwitchMode, onSubmit }) {
+  const { language } = useLanguage();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    password: '',
+    phone: '',
+    verificationMethod: 'email',
   });
-  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -23,15 +22,10 @@ export default function RegisterForm({ onSwitchMode, onSubmit, onSocialClick }) 
 
   return (
     <form className="auth-form register-form active" onSubmit={handleSubmit}>
-      <div className="mobile-brand">
-        <span className="brand-mark">
-          <span></span>
-          <i></i>
-        </span>
-        <b>AAROGYA DRISHTI</b>
+      <div className="eyebrow">
+        {language === 'te' ? 'మీ ఖాతాను సృష్టించండి' : 'CREATE YOUR ACCOUNT'}
       </div>
 
-      <div className="eyebrow">{language === 'te' ? 'మీ ఖాతాను సృష్టించండి' : 'CREATE YOUR ACCOUNT'}</div>
       <h1>
         {language === 'te' ? (
           <>
@@ -45,10 +39,11 @@ export default function RegisterForm({ onSwitchMode, onSubmit, onSocialClick }) 
           </>
         )}
       </h1>
+
       <p className="form-intro">
         {language === 'te'
-          ? 'మీ ఆరోగ్య సంరక్షణ ప్రయాణాన్ని ప్రారంభించడానికి సురక్షితమైన ఖాతాను సృష్టించండి.'
-          : 'Create a secure account to access your healthcare journey.'}
+          ? 'మీ పేరు, ఇమెయిల్ మరియు ఫోన్ నంబర్‌ను నమోదు చేయండి. ఇమెయిల్ లేదా SMS ద్వారా పంపిన కోడ్‌తో ఒకసారి ధృవీకరించండి.'
+          : 'Enter your name, email, and phone. Verify once with a code sent by email or SMS.'}
       </p>
 
       <div className="field">
@@ -69,7 +64,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, onSocialClick }) 
       </div>
 
       <div className="field">
-        <label htmlFor="regEmail">{t('emailAddress', 'Email address')}</label>
+        <label htmlFor="regEmail">{language === 'te' ? 'ఇమెయిల్ చిరునామా' : 'Email address'}</label>
         <div className="input-wrap">
           <span className="field-icon">✉</span>
           <input
@@ -86,43 +81,60 @@ export default function RegisterForm({ onSwitchMode, onSubmit, onSocialClick }) 
       </div>
 
       <div className="field">
-        <label htmlFor="regPassword">{language === 'te' ? 'పాస్‌వర్డ్ సృష్టించండి' : 'Create password'}</label>
+        <label htmlFor="regPhone">{language === 'te' ? 'ఫోన్ నంబర్' : 'Phone number'}</label>
         <div className="input-wrap">
-          <span className="field-icon">⌑</span>
+          <span className="field-icon">☎</span>
           <input
-            id="regPassword"
-            name="password"
-            type={showPassword ? 'text' : 'password'}
-            placeholder={language === 'te' ? 'కనీసం 8 అక్షరాలు' : 'At least 8 characters'}
-            minLength={8}
-            autoComplete="new-password"
-            value={formData.password}
+            id="regPhone"
+            name="phone"
+            type="tel"
+            placeholder="+91 98765 43210"
+            autoComplete="tel"
+            value={formData.phone}
             onChange={handleChange}
             required
           />
+        </div>
+      </div>
+
+      <div className="field">
+        <label>{language === 'te' ? 'ధృవీకరణ కోడ్‌ను దీనికి పంపండి' : 'Send verification code to'}</label>
+        <div className="channel-select-grid">
           <button
-            className="show-password"
             type="button"
-            onClick={() => setShowPassword((prev) => !prev)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className={`channel-option-btn ${formData.verificationMethod === 'email' ? 'selected' : ''}`}
+            onClick={() => setFormData((prev) => ({ ...prev, verificationMethod: 'email' }))}
           >
-            {showPassword ? t('hide', 'Hide') : t('show', 'Show')}
+            <span className="channel-radio">{formData.verificationMethod === 'email' ? '◉' : '○'}</span>
+            <span className="channel-icon">✉</span>
+            <span className="channel-label">{language === 'te' ? 'ఇమెయిల్' : 'Email'}</span>
+          </button>
+          <button
+            type="button"
+            className={`channel-option-btn ${formData.verificationMethod === 'sms' ? 'selected' : ''}`}
+            onClick={() => setFormData((prev) => ({ ...prev, verificationMethod: 'sms' }))}
+          >
+            <span className="channel-radio">{formData.verificationMethod === 'sms' ? '◉' : '○'}</span>
+            <span className="channel-icon">▣</span>
+            <span className="channel-label">{language === 'te' ? 'SMS' : 'SMS'}</span>
           </button>
         </div>
       </div>
 
       <button className="primary-btn" type="submit">
-        {language === 'te' ? 'ఖాతా సృష్టించండి →' : 'Create account →'}
+        {language === 'te' ? 'ధృవీకరణ కోడ్ పంపండి →' : 'Send verification code →'}
       </button>
 
-      <SocialAuth onSocialClick={onSocialClick} />
-
-      <p className="mobile-switch">
-        {language === 'te' ? 'ఇప్పటికే ఖాతా ఉందా? ' : "Already have an account? "}
-        <button type="button" onClick={() => onSwitchMode('login')}>
-          {language === 'te' ? 'లాగిన్ అవ్వండి' : 'Log in'}
+      <div className="auth-bottom-row">
+        {language === 'te' ? 'ఇప్పటికే రిజిస్టర్ అయ్యారా? ' : 'Already registered? '}
+        <button
+          type="button"
+          className="auth-link-btn"
+          onClick={() => onSubmit({ role: 'citizen', name: formData.name || 'Citizen User' })}
+        >
+          {language === 'te' ? 'OTPతో సైన్ ఇన్ చేయండి' : 'Sign in with OTP'}
         </button>
-      </p>
+      </div>
     </form>
   );
 }

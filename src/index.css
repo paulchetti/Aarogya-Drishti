@@ -458,6 +458,92 @@ h1 em {
   cursor: pointer;
 }
 
+/* Citizen Verification Channel Radio Pills (matching source image) */
+.channel-select-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.channel-option-btn {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.channel-option-btn:hover {
+  border-color: #99f6e4;
+  background: #f8fafc;
+}
+
+.channel-option-btn.selected {
+  border: 1.5px solid #2dd4bf;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.channel-radio {
+  font-size: 13px;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+
+.channel-option-btn.selected .channel-radio {
+  color: #0d9488;
+}
+
+.channel-icon {
+  font-size: 14px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+}
+
+.channel-option-btn.selected .channel-icon {
+  color: #0d9488;
+}
+
+.channel-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Already registered row under button */
+.auth-bottom-row {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.auth-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ea580c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
 .remember input {
   accent-color: var(--orange);
   width: 14px;

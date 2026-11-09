@@ -150,12 +150,13 @@ export default function App() {
       name: data.name || 'Citizen User',
       fullName: data.name || 'Citizen User',
       email: data.email || 'citizen@aarogyadrishti.in',
+      phone: data.phone || '+91 98765 43210',
       role: 'citizen',
       avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'
     };
     setUser(newCitizen);
     setViewMode('patient');
-    showToast(`Welcome ${newCitizen.name}! Opening your Citizen Portal.`);
+    showToast(`Verification code sent via ${data.verificationMethod === 'sms' ? 'SMS' : 'Email'}! Welcome ${newCitizen.name}.`);
   };
 
   const handleLoginSubmit = (data) => {
