@@ -30,11 +30,22 @@ export default function LoginForm({
     <form className="auth-form login-form active" onSubmit={handleSubmit}>
       <div className="employee-login-header">
         <h1 className="employee-login-title">
-          WELCOME BACK<br />
-          <span>AAROGYA DRISTHTI</span>
+          {language === 'te' ? (
+            <>
+              స్వాగతం<br />
+              <span>ఆరోగ్య దృష్టి</span>
+            </>
+          ) : (
+            <>
+              WELCOME TO<br />
+              <span>AAROGYA DRISHTI</span>
+            </>
+          )}
         </h1>
         <p className="employee-login-subtitle">
-          Sign in to continue to your secure healthcare workspace.
+          {language === 'te'
+            ? 'మీ సురక్షిత ఆరోగ్య సంరక్షణ వర్క్‌స్పేస్‌లోకి కొనసాగడానికి సైన్ ఇన్ చేయండి.'
+            : 'Sign in to continue to your secure healthcare workspace.'}
         </p>
       </div>
 
