@@ -159,20 +159,20 @@ export default function App() {
   };
 
   const handleLoginSubmit = (data) => {
-    const extractedName = data.name || (data.email ? data.email.split('@')[0] : 'Dr. Sandeep Kumar');
-    const role = data.role || (data.email?.includes('doctor') ? 'doctor' : 'citizen');
-    const loggedUser = {
-      name: extractedName.charAt(0).toUpperCase() + extractedName.slice(1),
-      fullName: extractedName,
-      email: data.email || 'dr.sandeep@phc.aarogyadrishti.in',
-      role: role,
-      avatar: role === 'doctor'
-        ? 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80'
-        : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'
-    };
-    setUser(loggedUser);
-    setViewMode(role === 'doctor' ? 'phc_dashboard' : 'patient');
-    showToast(`Welcome back ${loggedUser.name}! Opening PHC Medical Officer Dashboard.`);
+    const designation = data.designation;
+    if (designation === 'specialist') {
+      handleSwitchDashboard('specialist_dashboard');
+    } else if (designation === 'district_admin') {
+      handleSwitchDashboard('district_admin_dashboard');
+    } else if (designation === 'system_admin') {
+      handleSwitchDashboard('system_admin_dashboard');
+    } else if (designation === 'anm') {
+      handleSwitchDashboard('anm_portal');
+    } else if (designation === 'citizen' || data.role === 'citizen') {
+      handleSwitchDashboard('patient');
+    } else {
+      handleSwitchDashboard('phc_dashboard');
+    }
   };
 
   const handleLogout = () => {

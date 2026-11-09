@@ -1,16 +1,13 @@
 import React, { useState } from 'react';
-import SocialAuth from './SocialAuth';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function LoginForm({
-  onSwitchMode,
   onSubmit,
-  onForgotPassword,
-  onSocialClick,
 }) {
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
   const [formData, setFormData] = useState({
-    email: '',
+    designation: '',
+    username: '',
     password: '',
     rememberMe: false,
   });
@@ -31,43 +28,53 @@ export default function LoginForm({
 
   return (
     <form className="auth-form login-form active" onSubmit={handleSubmit}>
-      <div className="mobile-brand">
-        <span className="brand-mark">
-          <span></span>
-          <i></i>
-        </span>
-        <b>AAROGYA DRISHTI</b>
+      <div className="employee-login-header">
+        <h1 className="employee-login-title">
+          WELCOME BACK<br />
+          <span>AAROGYA DRISTHTI</span>
+        </h1>
+        <p className="employee-login-subtitle">
+          Sign in to continue to your secure healthcare workspace.
+        </p>
       </div>
 
-      <div className="eyebrow">{t('welcomeBackEyebrow', 'WELCOME BACK')}</div>
-      <h1>
-        {language === 'te' ? (
-          <>
-            మిమ్మల్ని మళ్ళీ కలవడం<br />
-            <em>ఆనందంగా ఉంది.</em>
-          </>
-        ) : (
-          <>
-            Good to see<br />
-            <em>you again.</em>
-          </>
-        )}
-      </h1>
-      <p className="form-intro">
-        {t('signInIntro', 'Sign in to continue to your secure healthcare workspace.')}
-      </p>
-
       <div className="field">
-        <label htmlFor="loginEmail">{t('emailAddress', 'Email address')}</label>
+        <label htmlFor="loginDesignation">Designation</label>
         <div className="input-wrap">
           <span className="field-icon">✉</span>
+          <select
+            id="loginDesignation"
+            name="designation"
+            value={formData.designation}
+            onChange={handleChange}
+            className={!formData.designation ? 'placeholder-selected' : ''}
+            required
+          >
+            <option value="" disabled>Select your designation</option>
+            <option value="phc_officer">Primary Health Centre (PHC) Medical Officer</option>
+            <option value="specialist">Oral Oncology Specialist</option>
+            <option value="district_admin">District Health Officer (DMHO)</option>
+            <option value="anm">Village Health Worker (ANM / ASHA)</option>
+            <option value="system_admin">System Administrator</option>
+          </select>
+          <span className="select-chevron">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </span>
+        </div>
+      </div>
+
+      <div className="field">
+        <label htmlFor="loginUsername">Username</label>
+        <div className="input-wrap">
           <input
-            id="loginEmail"
-            name="email"
-            type="email"
-            placeholder={t('enterEmail', 'Enter your email')}
-            autoComplete="email"
-            value={formData.email}
+            id="loginUsername"
+            name="username"
+            type="text"
+            placeholder="Enter your username"
+            autoComplete="username"
+            value={formData.username}
             onChange={handleChange}
             required
           />
@@ -75,19 +82,14 @@ export default function LoginForm({
       </div>
 
       <div className="field">
-        <div className="label-line">
-          <label htmlFor="loginPassword">{t('password', 'Password')}</label>
-          <button type="button" onClick={onForgotPassword}>
-            {t('forgotPassword', 'Forgot password?')}
-          </button>
-        </div>
+        <label htmlFor="loginPassword">Password</label>
         <div className="input-wrap">
           <span className="field-icon">⌑</span>
           <input
             id="loginPassword"
             name="password"
             type={showPassword ? 'text' : 'password'}
-            placeholder={t('enterPassword', 'Enter your password')}
+            placeholder="Enter your password"
             autoComplete="current-password"
             value={formData.password}
             onChange={handleChange}
@@ -99,7 +101,7 @@ export default function LoginForm({
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
-            {showPassword ? t('hide', 'Hide') : t('show', 'Show')}
+            {showPassword ? 'Hide' : 'Show'}
           </button>
         </div>
       </div>
@@ -112,59 +114,12 @@ export default function LoginForm({
           checked={formData.rememberMe}
           onChange={handleChange}
         />
-        {t('rememberMe', 'Remember me')}
+        Remember me
       </label>
 
       <button className="primary-btn" type="submit">
-        {t('logInSecurely', 'Log in securely →')}
+        Log in securely →
       </button>
-
-      {/* Quick Demo Access Buttons for instant review */}
-      <div style={{ display: 'flex', gap: '8px', margin: '12px 0 6px' }}>
-        <button
-          type="button"
-          onClick={() => onSubmit({ email: 'rahul.citizen@aarogyadrishti.in', role: 'citizen', name: 'Citizen Rahul' })}
-          style={{
-            flex: 1,
-            padding: '8px 10px',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            borderRadius: '10px',
-            background: '#ecfdf5',
-            color: '#065f46',
-            border: '1px solid #a7f3d0',
-            cursor: 'pointer'
-          }}
-        >
-          {t('demoCitizenLogin', '⚡ Demo Citizen Login')}
-        </button>
-        <button
-          type="button"
-          onClick={() => onSubmit({ email: 'andrew.sharma@aarogyadrishti.in', role: 'doctor', name: 'Dr. Andrew' })}
-          style={{
-            flex: 1,
-            padding: '8px 10px',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            borderRadius: '10px',
-            background: '#f0fdfa',
-            color: '#0f766e',
-            border: '1px solid #99f6e4',
-            cursor: 'pointer'
-          }}
-        >
-          {t('demoDoctorLogin', '⚡ Demo Doctor Login')}
-        </button>
-      </div>
-
-      <SocialAuth onSocialClick={onSocialClick} />
-
-      <p className="mobile-switch">
-        Don't have an account?{' '}
-        <button type="button" onClick={() => onSwitchMode('register')}>
-          Create account
-        </button>
-      </p>
     </form>
   );
 }

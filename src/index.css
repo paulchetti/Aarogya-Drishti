@@ -260,6 +260,72 @@ h1 em {
   color: #b4bdc3;
 }
 
+/* Employee Login Specific Styles matching source reference */
+.employee-login-header {
+  margin-bottom: 22px;
+}
+
+.employee-login-title {
+  color: #ea580c;
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin: 0 0 10px 0;
+}
+
+.employee-login-title span {
+  color: #ea580c;
+  display: block;
+}
+
+.employee-login-subtitle {
+  color: #8b959d;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+  font-weight: 400;
+}
+
+.input-wrap select {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #1e293b;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
+.input-wrap select.placeholder-selected {
+  color: #94a3b8;
+}
+
+.input-wrap select option {
+  color: #1e293b;
+  background: #ffffff;
+}
+
+.input-wrap select option:disabled {
+  color: #94a3b8;
+}
+
+.select-chevron {
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
 .show-password {
   padding: 5px 0 5px 6px;
   border: 0;
