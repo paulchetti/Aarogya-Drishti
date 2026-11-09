@@ -146,17 +146,19 @@ export default function App() {
   };
 
   const handleRegisterSubmit = (data) => {
+    const citizenName = data.name || (data.identifier ? data.identifier.split('@')[0] : 'Citizen User');
     const newCitizen = {
-      name: data.name || 'Citizen User',
-      fullName: data.name || 'Citizen User',
-      email: data.email || 'citizen@aarogyadrishti.in',
-      phone: data.phone || '+91 98765 43210',
+      name: citizenName,
+      fullName: citizenName,
+      email: data.email || (data.identifier?.includes('@') ? data.identifier : 'citizen@aarogyadrishti.in'),
+      phone: data.phone || (!data.identifier?.includes('@') && data.identifier ? data.identifier : '+91 98765 43210'),
       role: 'citizen',
       avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'
     };
     setUser(newCitizen);
     setViewMode('patient');
-    showToast(`Verification code sent via ${data.verificationMethod === 'sms' ? 'SMS' : 'Email'}! Welcome ${newCitizen.name}.`);
+    const action = data.isOtpMode ? 'Sign-in code' : 'Verification code';
+    showToast(`${action} sent via ${data.verificationMethod === 'sms' ? 'SMS' : 'Email'}! Welcome ${newCitizen.name}.`);
   };
 
   const handleLoginSubmit = (data) => {
