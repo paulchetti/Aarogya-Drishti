@@ -6,6 +6,7 @@ import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
 import AIChatBot from './AIChatBot';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
+import PatientProfileView from '../clinical/PatientProfileView';
 import {
   getAllPatients,
   getSpecialistReferrals,
@@ -71,6 +72,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isEmrModalOpen, setIsEmrModalOpen] = useState(false);
   const [selectedEmrPatient, setSelectedEmrPatient] = useState(null);
+  const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
 
   // Emergency On-Call State
   const [isOnCallActive, setIsOnCallActive] = useState(true);
@@ -620,7 +622,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       setIsScheduleModalOpen(true);
     } else if (navName === 'Patient Medical Records' || navName === 'Longitudinal EMR Records') {
       setSelectedEmrPatient(longitudinalPatients[0]);
-      setIsEmrModalOpen(true);
+      setIsProfileViewOpen(true);
     } else if (onToast) {
       onToast(`Navigating to ${navName}`);
     }
@@ -1086,7 +1088,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                         className="view-all-link"
                         onClick={() => {
                           setSelectedEmrPatient(longitudinalPatients[0]);
-                          setIsEmrModalOpen(true);
+                          setIsProfileViewOpen(true);
                         }}
                         style={{
                           background: '#f1f5f9',
@@ -1205,6 +1207,43 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                               >
                                 <Microscope size={13} />
                                 <span>{language === 'te' ? 'ఆంకాలజీ సమీక్ష' : 'Tertiary Review'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedEmrPatient({
+                                    id: r.id,
+                                    name: r.name,
+                                    age: r.ageSex ? parseInt(r.ageSex) : 46,
+                                    gender: r.ageSex?.includes('F') ? 'Female' : 'Male',
+                                    location: `${r.phc || 'Paderu'}, ITDA Catchment`,
+                                    abhaId: r.abhaId || '3260-96304953',
+                                    phone: r.phone || '+91 98480 12345',
+                                    disorders: [
+                                      { category: 'Habits', tags: [r.habit || 'Tobacco Chewing', 'Reverse Smoking'] },
+                                      { category: 'Lesion', tags: [r.lesionSite || 'Right Buccal Mucosa', r.suspicion || 'High Suspicion'] },
+                                    ]
+                                  });
+                                  setIsProfileViewOpen(true);
+                                }}
+                                style={{
+                                  background: '#1e293b',
+                                  color: '#ffffff',
+                                  border: 'none',
+                                  borderRadius: '8px',
+                                  padding: '6px 11px',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  marginLeft: '6px',
+                                }}
+                                title="Inspect Patient Profile (Source Image 1 Design)"
+                              >
+                                <FileText size={13} />
+                                <span>EMR Profile →</span>
                               </button>
                             </td>
                           </tr>
@@ -1394,9 +1433,48 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
                   </p>
                 </div>
               </div>
-              <button type="button" className="close-modal-btn" onClick={() => setSelectedReviewCase(null)}>
-                ✕
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEmrPatient({
+                      id: selectedReviewCase.id,
+                      name: selectedReviewCase.name,
+                      age: selectedReviewCase.ageSex ? parseInt(selectedReviewCase.ageSex) : 46,
+                      gender: selectedReviewCase.ageSex?.includes('F') ? 'Female' : 'Male',
+                      location: `${selectedReviewCase.phc || 'Paderu'}, ITDA Catchment`,
+                      abhaId: selectedReviewCase.abhaId || '3260-96304953',
+                      phone: selectedReviewCase.phone || '+91 98480 12345',
+                      disorders: [
+                        { category: 'Habits', tags: [selectedReviewCase.habit || 'Tobacco Chewing', 'Reverse Smoking'] },
+                        { category: 'Lesion', tags: [selectedReviewCase.lesionSite || 'Right Buccal Mucosa', selectedReviewCase.suspicion || 'High Suspicion'] },
+                      ]
+                    });
+                    setSelectedReviewCase(null);
+                    setIsProfileViewOpen(true);
+                  }}
+                  style={{
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                  title="Open Source Image 1 Patient Profile"
+                >
+                  <FileText size={14} />
+                  <span>Open Full Patient Profile EMR →</span>
+                </button>
+                <button type="button" className="close-modal-btn" onClick={() => setSelectedReviewCase(null)}>
+                  ✕
+                </button>
+              </div>
             </div>
 
             {/* Modal Body Tabs */}
@@ -2656,6 +2734,24 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
             </div>
           </div>
         </div>
+      )}
+
+      {/* Patient Profile View (Matching Source Image 1) */}
+      {isProfileViewOpen && (
+        <PatientProfileView
+          patient={selectedEmrPatient || selectedReviewCase || demoPatient}
+          currentUser={{
+            name: 'Dr. Ananya Varma, MD',
+            role: 'Head of Oral Oncology & Tertiary Review',
+            avatar: 'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80',
+          }}
+          onBack={() => setIsProfileViewOpen(false)}
+          onScheduleVisit={() => setIsScheduleModalOpen(true)}
+          onStartTeleconsult={() => {
+            setIsProfileViewOpen(false);
+            setIsTelehealthOpen(true);
+          }}
+        />
       )}
 
       {/* AI Specialist Copilot Chatbot */}

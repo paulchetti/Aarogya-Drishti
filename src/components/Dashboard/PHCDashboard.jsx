@@ -16,6 +16,7 @@ import AppointmentSchedulingModal from './AppointmentSchedulingModal';
 import FacilityUtilizationReportModal from './FacilityUtilizationReportModal';
 import ClinicianProfileModal from './ClinicianProfileModal';
 import CareContinuityModal from './CareContinuityModal';
+import PatientProfileView from '../clinical/PatientProfileView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import { getAllPatients } from '../../services/referralRoutingService';
 
@@ -29,6 +30,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
   const [isFacilityReportModalOpen, setIsFacilityReportModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isNavigationModalOpen, setIsNavigationModalOpen] = useState(false);
+  const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
   const [isTelehealthOpen, setIsTelehealthOpen] = useState(() => {
     const p = new URLSearchParams(window.location.search);
     return p.get('teleconsult') === 'true' || !!p.get('room');
@@ -43,7 +45,10 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
       setIsPatientModalOpen(true);
     } else if (navName === 'Oral Checkup & AI Scan' || navName === 'Diagnostic & Triage Assessment') {
       setIsScreeningModalOpen(true);
-    } else if (navName === 'Patient Follow-Up & Care' || navName === 'Patient Medical Records' || navName === 'Care Continuity Tracking' || navName === 'EHR Clinical Documentation') {
+    } else if (navName === 'Patient Medical Records' || navName === 'EHR Clinical Documentation') {
+      setSelectedPatient(defaultDemoPatient);
+      setIsProfileViewOpen(true);
+    } else if (navName === 'Patient Follow-Up & Care' || navName === 'Care Continuity Tracking') {
       setSelectedPatient(defaultDemoPatient);
       setIsNavigationModalOpen(true);
     } else if (navName === 'Book Doctor Appointment' || navName === 'Appointment Scheduling & Slot Management') {
@@ -181,7 +186,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
                 <RecentPatientsTable
                   onViewPatient={(p) => {
                     setSelectedPatient(p || defaultDemoPatient);
-                    setIsReferralModalOpen(true);
+                    setIsProfileViewOpen(true);
                   }}
                 />
               </>
@@ -270,6 +275,24 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
         initialPatient={selectedPatient || defaultDemoPatient}
         onClose={() => setIsNavigationModalOpen(false)}
       />
+
+      {/* Patient Profile View (Matching Source Image 1) */}
+      {isProfileViewOpen && (
+        <PatientProfileView
+          patient={selectedPatient || defaultDemoPatient}
+          currentUser={{
+            name: 'Dr. Sandeep Kumar',
+            role: 'PHC Medical Officer',
+            avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+          }}
+          onBack={() => setIsProfileViewOpen(false)}
+          onScheduleVisit={() => setIsAppointmentModalOpen(true)}
+          onStartTeleconsult={() => {
+            setIsProfileViewOpen(false);
+            setIsTelehealthOpen(true);
+          }}
+        />
+      )}
 
       {/* AI Clinical Copilot Chatbot */}
       <AIChatBot dashboardType="phc_dashboard" />

@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
 import AIChatBot from './AIChatBot';
+import PatientProfileView from '../clinical/PatientProfileView';
 import '../../styles/dashboard.css';
 import {
   ReportsIcon,
@@ -48,6 +49,8 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
   const [isAshaModalOpen, setIsAshaModalOpen] = useState(false);
   const [isComplianceModalOpen, setIsComplianceModalOpen] = useState(false);
   const [isHeatmapModalOpen, setIsHeatmapModalOpen] = useState(false);
+  const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
+  const [selectedProfilePatient, setSelectedProfilePatient] = useState(null);
 
   // Dynamic Fleet State
   const [vans, setVans] = useState([
@@ -264,6 +267,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
   const adminMenuItems = [
     { name: 'District Health Summary', icon: <ReportsIcon /> },
+    { name: 'Patient Medical Records', icon: <HeartPulseIcon /> },
     { name: 'Screening Progress by Area', icon: <UserIcon /> },
     { name: 'Mandal & Clinic Performance', icon: <TargetIcon /> },
     { name: 'Habits & Tobacco Map', icon: <WarningIcon /> },
@@ -318,6 +322,10 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
+    if (navName === 'Patient Medical Records' || navName === 'Patient Records') {
+      setIsProfileViewOpen(true);
+      return;
+    }
     if (navName === 'Mobile Health Vans' || navName === 'Mobile Screening Van Fleet Deployment') {
       setIsVanFleetModalOpen(true);
     } else if (
@@ -752,7 +760,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                         <td>
                           <span className={`status-pill ${m.vanClass}`}>{m.vanStatus}</span>
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
                             onClick={(e) => {
@@ -764,13 +772,50 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                               color: '#ffffff',
                               border: 'none',
                               borderRadius: '8px',
-                              padding: '6px 12px',
+                              padding: '6px 10px',
                               fontSize: '0.78rem',
                               fontWeight: 700,
                               cursor: 'pointer',
+                              marginRight: '6px'
                             }}
                           >
                             <span>Inspect & Supply</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedProfilePatient({
+                                id: '3260-96304953',
+                                name: 'Jennifer Parkins',
+                                age: 76,
+                                gender: 'Female',
+                                dob: '15 May 1949',
+                                location: `${m.mandal} Tribal Mandal / ITDA Paderu`,
+                                abhaId: '3260-96304953',
+                                phone: '+91 94401 22891',
+                                disorders: [
+                                  { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
+                                  { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
+                                  { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
+                                  { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] }
+                                ]
+                              });
+                              setIsProfileViewOpen(true);
+                            }}
+                            style={{
+                              background: '#0f172a',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '8px',
+                              padding: '6px 10px',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                            title="Inspect Patient EMR Record (Source Image 1 Design)"
+                          >
+                            <span>Patient Profile →</span>
                           </button>
                         </td>
                       </tr>
@@ -1133,6 +1178,47 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                   <Truck size={17} />
                   <span>Schedule Van Camp</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProfilePatient({
+                      id: '3260-96304953',
+                      name: 'Jennifer Parkins',
+                      age: 76,
+                      gender: 'Female',
+                      dob: '15 May 1949',
+                      location: `${selectedMandalModal.mandal} Tribal Mandal / ITDA Paderu`,
+                      abhaId: '3260-96304953',
+                      phone: '+91 94401 22891',
+                      disorders: [
+                        { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
+                        { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
+                        { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
+                        { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] }
+                      ]
+                    });
+                    setSelectedMandalModal(null);
+                    setIsProfileViewOpen(true);
+                  }}
+                  style={{
+                    background: '#0f172a',
+                    color: '#fff',
+                    border: 'none',
+                    padding: '10px 16px',
+                    borderRadius: '8px',
+                    fontWeight: 800,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                  title="Open Patient Profile (Source Image 1 Design)"
+                >
+                  <Activity size={17} />
+                  <span>Inspect Patient EMR →</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1416,6 +1502,41 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+            {/* SOURCE IMAGE 1 PATIENT PROFILE VIEW MODAL */}
+      {isProfileViewOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: '#f8fafc', overflow: 'auto' }}>
+          <PatientProfileView
+            patient={selectedProfilePatient || {
+              id: '3260-96304953',
+              name: 'Jennifer Parkins',
+              age: 76,
+              gender: 'Female',
+              dob: '15 May 1949',
+              location: 'Budapest, Hungary / Paderu Catchment',
+              abhaId: '3260-96304953',
+              phone: '+91 94401 22891',
+              disorders: [
+                { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
+                { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
+                { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
+                { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] },
+              ],
+              recentDiagnoses: [
+                { title: 'Oral SCC (Early Invasive)', timeAgo: '1 month ago', type: 'cancer', icon: 'AlertTriangle' },
+                { title: 'Leukoplakia Verrucous', timeAgo: '3 months ago', type: 'lesion', icon: 'Activity' },
+                { title: 'High-Grade Dysplasia', timeAgo: '3.5 months ago', type: 'confirmed', icon: 'ShieldAlert' },
+              ]
+            }}
+            currentUser={{ name: 'Dr. K. Venkateswara Rao', role: 'District Medical Officer (DM&HO)' }}
+            onBack={() => {
+              setIsProfileViewOpen(false);
+              setSelectedProfilePatient(null);
+            }}
+            onScheduleVisit={() => alert('Referral inspection follow-up booked by District Health Office')}
+          />
         </div>
       )}
 

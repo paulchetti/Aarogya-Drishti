@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getAllPatients } from '../../services/referralRoutingService';
 import { useLanguage } from '../../context/LanguageContext';
+import PatientProfileView from '../clinical/PatientProfileView';
 
 export default function ANMPatientDirectoryView({ onStartTeleconsult }) {
   const { language, t } = useLanguage();
@@ -480,185 +481,33 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult }) {
         </div>
       </div>
 
-      {/* PATIENT DETAIL MODAL */}
+      {/* PATIENT DETAIL VIEW - Source Image 1 View */}
       {selectedPatientModal && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(3px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '16px'
-          }}
-        >
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '24px',
-              padding: '28px',
-              maxWidth: '620px',
-              width: '100%',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
-              maxHeight: '90vh',
-              overflowY: 'auto'
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-              <div>
-                <span style={{ fontSize: '0.75rem', color: '#0052cc', fontWeight: 800, textTransform: 'uppercase' }}>
-                  {language === 'te' ? 'ఐటీడీఏ పాడేరు క్లినికల్ రికార్డు' : 'ITDA Paderu Citizen Longitudinal Record'}
-                </span>
-                <h3 style={{ margin: '4px 0 0', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
-                  {selectedPatientModal.name}
-                </h3>
-                <div style={{ fontSize: '0.82rem', fontFamily: 'monospace', color: '#0284c7', fontWeight: 700 }}>
-                  ABHA ID: {selectedPatientModal.abhaId}
-                </div>
-              </div>
-
-              <span
-                style={{
-                  background: selectedPatientModal.risk === 'HIGH' ? '#fee2e2' : '#f0fdf4',
-                  color: selectedPatientModal.risk === 'HIGH' ? '#dc2626' : '#16a34a',
-                  padding: '4px 14px',
-                  borderRadius: '16px',
-                  fontSize: '0.78rem',
-                  fontWeight: 800
-                }}
-              >
-                ● {selectedPatientModal.risk} RISK
-              </span>
-            </div>
-
-            {/* Geo-Routing & Jurisdiction Box */}
-            <div style={{ background: '#f0fdfa', border: '1.5px solid #ccfbf1', padding: '14px', borderRadius: '16px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0d9488', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <MapPin size={14} />
-                <span>{language === 'te' ? 'కేటాయించిన సబ్-సెంటర్ & పీహెచ్‌సీ రౌటింగ్' : 'Designated Frontline & PHC Geo-Catchment'}</span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.82rem', color: '#134e4a' }}>
-                <div>
-                  <strong>Village / Mandal:</strong> {selectedPatientModal.hamlet}
-                </div>
-                <div>
-                  <strong>Sub-Centre ANM:</strong> {selectedPatientModal.assignedAnm?.name || 'Lakshmi Devi (GM Sub-Centre)'}
-                </div>
-                <div>
-                  <strong>Catchment PHC:</strong> {selectedPatientModal.assignedPhc?.name || 'G. Madugula PHC'}
-                </div>
-                <div>
-                  <strong>Tertiary Hospital:</strong> Area Hospital Paderu
-                </div>
-              </div>
-            </div>
-
-            {/* Demographics & Vitals */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: '#f8fafc', padding: '14px', borderRadius: '16px', marginBottom: '16px' }}>
-              <div>
-                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Demographics:</span>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>
-                  {selectedPatientModal.age} yrs • {selectedPatientModal.gender}
-                </div>
-              </div>
-              <div>
-                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Contact Phone:</span>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>
-                  {selectedPatientModal.phone}
-                </div>
-              </div>
-              <div>
-                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Vitals:</span>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>
-                  BP {selectedPatientModal.vitals?.bp} • Sugar {selectedPatientModal.vitals?.sugar} mg/dL
-                </div>
-              </div>
-              <div>
-                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Registered Date:</span>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#1e293b' }}>
-                  {selectedPatientModal.lastVisit}
-                </div>
-              </div>
-            </div>
-
-            {/* Exposure Habits & Symptoms */}
-            <div style={{ marginBottom: '18px' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
-                {language === 'te' ? 'అలవాట్లు & క్లినికల్ పరిశీలనలు:' : 'Exposure Habits & Clinical Assessment:'}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: '#334155', background: '#fff7ed', border: '1px solid #ffedd5', padding: '10px 14px', borderRadius: '12px', marginBottom: '8px' }}>
-                <strong>Habits / Reverse Smoking:</strong>{' '}
-                {selectedPatientModal.exposureHistory && selectedPatientModal.exposureHistory.length > 0
-                  ? selectedPatientModal.exposureHistory.map((h) => `${h.label} (${h.durationYears || 18} yrs)`).join(', ')
-                  : 'Tobacco chewing (18 yrs), Reverse chutta smoking (Adda Poga)'}
-              </div>
-              <div style={{ fontSize: '0.82rem', color: '#334155', background: '#f1f5f9', padding: '10px 14px', borderRadius: '12px' }}>
-                <strong>Oral Lesion & AI Concordance:</strong> {selectedPatientModal.oralScreening} • {selectedPatientModal.chronic}
-              </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button
-                onClick={() => setSelectedPatientModal(null)}
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: '16px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                Close
-              </button>
-
-              {onStartTeleconsult && (
-                <button
-                  onClick={() => {
-                    const ptToCall = selectedPatientModal;
-                    setSelectedPatientModal(null);
-                    onStartTeleconsult({
-                      id: ptToCall.id,
-                      name: ptToCall.name,
-                      age: ptToCall.age,
-                      gender: ptToCall.gender,
-                      ageSex: `${ptToCall.age} / ${ptToCall.gender.charAt(0)}`,
-                      abhaId: ptToCall.abhaId,
-                      complaint: ptToCall.chronic,
-                      vitals: ptToCall.vitals,
-                      assignedPhc: ptToCall.assignedPhc,
-                      assignedAnm: ptToCall.assignedAnm,
-                      referral: ptToCall.referral,
-                      raw: ptToCall.raw || ptToCall
-                    });
-                  }}
-                  style={{
-                    padding: '9px 18px',
-                    borderRadius: '16px',
-                    border: 'none',
-                    background: '#0d9488',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <Video size={14} />
-                  <span>{language === 'te' ? '3-వే వీడియో కాల్ ప్రారంభించండి' : 'Launch 3-Way Video Call'}</span>
-                </button>
-              )}
-            </div>
-          </div>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#f8fafc', overflow: 'auto' }}>
+          <PatientProfileView
+            patient={selectedPatientModal}
+            currentUser={{ name: 'ANM Lakshmi Devi', role: 'Village Health Worker (ANM)' }}
+            onBack={() => setSelectedPatientModal(null)}
+            onScheduleVisit={() => alert('Follow-up village visit scheduled for ' + selectedPatientModal.name)}
+            onStartTeleconsult={onStartTeleconsult ? () => {
+              const ptToCall = selectedPatientModal;
+              setSelectedPatientModal(null);
+              onStartTeleconsult({
+                id: ptToCall.id,
+                name: ptToCall.name,
+                age: ptToCall.age,
+                gender: ptToCall.gender,
+                ageSex: ptToCall.age + ' / ' + (ptToCall.gender ? ptToCall.gender.charAt(0) : 'M'),
+                abhaId: ptToCall.abhaId,
+                complaint: ptToCall.chronic,
+                vitals: ptToCall.vitals,
+                assignedPhc: ptToCall.assignedPhc,
+                assignedAnm: ptToCall.assignedAnm,
+                referral: ptToCall.referral,
+                raw: ptToCall.raw || ptToCall
+              });
+            } : undefined}
+          />
         </div>
       )}
     </div>

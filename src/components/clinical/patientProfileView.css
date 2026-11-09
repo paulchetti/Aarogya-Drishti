@@ -1,0 +1,835 @@
+/* ==========================================================================
+   Patient Profile View CSS - Source Image 1 Design Specification
+   Pixel-accurate reproduction of modern neurology/oncology patient profile
+   ========================================================================== */
+
+.patient-profile-root {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background-color: #f5f7fc;
+  display: flex;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
+}
+
+/* --------------------------------------------------------------------------
+   1. Left Vertical Dark Navigation Rail
+   -------------------------------------------------------------------------- */
+.pp-sidebar-rail {
+  width: 78px;
+  background-color: #16182c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 0;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.pp-rail-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fbcfe8 0%, #f472b6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #831843;
+  box-shadow: 0 4px 12px rgba(244, 114, 182, 0.3);
+  cursor: pointer;
+  margin-bottom: 24px;
+}
+
+.pp-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  width: 100%;
+}
+
+.pp-rail-btn {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pp-rail-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pp-rail-btn.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pp-rail-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background-color: #f472b6;
+}
+
+.pp-rail-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background-color: #ec4899;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-rail-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+}
+
+/* --------------------------------------------------------------------------
+   2. Main Scrollable Container
+   -------------------------------------------------------------------------- */
+.pp-main-viewport {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  height: 100vh;
+  padding: 24px 36px 36px 36px;
+  box-sizing: border-box;
+}
+
+/* Top App Bar */
+.pp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.pp-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: none;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.pp-back-btn:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.pp-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pp-doctor-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  padding: 5px 14px 5px 6px;
+  border-radius: 30px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+}
+
+.pp-doctor-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.pp-doctor-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-doctor-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.pp-doctor-role {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.pp-schedule-btn {
+  background-color: #2563eb;
+  color: #ffffff;
+  border: none;
+  padding: 10px 22px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-schedule-btn:hover {
+  background-color: #1d4ed8;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+  transform: translateY(-1px);
+}
+
+/* --------------------------------------------------------------------------
+   3. Content Two-Column Grid
+   -------------------------------------------------------------------------- */
+.pp-content-grid {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* --------------------------------------------------------------------------
+   4. Left Column: Patient Profile Card
+   -------------------------------------------------------------------------- */
+.pp-profile-card {
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 28px 24px;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+  border: 1px solid #edf2f7;
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-avatar-wrap {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  margin: 0 auto 16px auto;
+}
+
+.pp-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #f8fafc;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.pp-patient-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+  margin: 0 0 4px 0;
+}
+
+.pp-patient-gender {
+  font-size: 13px;
+  color: #64748b;
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+/* Patient Action Buttons */
+.pp-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.pp-action-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1.5px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pp-action-icon-btn:hover {
+  background: #ffffff;
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.pp-download-btn {
+  padding: 8px 16px;
+  border-radius: 20px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.pp-download-btn:hover {
+  border-color: #0f172a;
+  background: #f8fafc;
+}
+
+/* General Info Section */
+.pp-section-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 14px 0;
+}
+
+.pp-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+
+.pp-info-label {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.pp-info-val {
+  color: #0f172a;
+  font-weight: 700;
+  text-align: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pp-copy-icon {
+  cursor: pointer;
+  color: #94a3b8;
+  transition: color 0.15s;
+}
+
+.pp-copy-icon:hover {
+  color: #2563eb;
+}
+
+/* Disorders / Conditions section */
+.pp-disorders-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 20px 0 12px 0;
+}
+
+.pp-disorders-select {
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.pp-disorder-category {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.pp-disorder-cat-name {
+  color: #64748b;
+  width: 60px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.pp-tag-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pp-tag {
+  background: #f1f5f9;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+
+.pp-tag.alert {
+  background: #ffe4e6;
+  color: #e11d48;
+  font-weight: 700;
+}
+
+.pp-view-detailed-link {
+  margin-top: 18px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-view-detailed-link:hover {
+  color: #2563eb;
+}
+
+/* --------------------------------------------------------------------------
+   5. Right Column: Clinical Tabs & Cards Grid
+   -------------------------------------------------------------------------- */
+.pp-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Tabs */
+.pp-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  border-bottom: 2px solid #e2e8f0;
+  padding-bottom: 2px;
+  margin-bottom: 4px;
+}
+
+.pp-tab-btn {
+  background: none;
+  border: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  padding: 8px 4px 12px 4px;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s ease;
+}
+
+.pp-tab-btn:hover {
+  color: #0f172a;
+}
+
+.pp-tab-btn.active {
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.pp-tab-btn.active::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background-color: #ec4899;
+  border-radius: 3px 3px 0 0;
+}
+
+/* Top Dual Cards: Recent Diagnoses & Oral Cavity / Brain State */
+.pp-dual-cards-row {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.pp-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  border: 1px solid #edf2f7;
+  position: relative;
+}
+
+.pp-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.pp-card-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+.pp-card-dropdown {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+}
+
+/* Recent Diagnoses List */
+.pp-diagnoses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pp-diagnosis-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pp-diag-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eff6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.pp-diag-icon-box.rose {
+  background: #ffe4e6;
+  color: #e11d48;
+}
+
+.pp-diag-icon-box.amber {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.pp-diag-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.pp-diag-time {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.pp-card-view-all {
+  margin-top: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #64748b;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.pp-card-view-all:hover {
+  color: #0f172a;
+}
+
+/* Brain State / Oral Cavity State Card */
+.pp-brain-state-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-brain-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  min-height: 180px;
+}
+
+.pp-brain-visual-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+}
+
+.pp-zoom-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-weight: 800;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+.pp-brain-illustration {
+  max-width: 170px;
+  max-height: 140px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 15px rgba(244, 114, 182, 0.25));
+}
+
+.pp-rotation-ctrl {
+  position: absolute;
+  bottom: 0px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 2px 8px;
+}
+
+.pp-brain-filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 120px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #64748b;
+  border-left: 1px solid #f1f5f9;
+  padding-left: 16px;
+}
+
+.pp-brain-filter-item {
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.pp-brain-filter-item:hover {
+  color: #0f172a;
+}
+
+.pp-brain-filter-item.alert {
+  color: #e11d48;
+  font-weight: 700;
+  position: relative;
+}
+
+.pp-brain-filter-item.alert::before {
+  content: '● ';
+  color: #e11d48;
+}
+
+/* --------------------------------------------------------------------------
+   6. Bottom Dual Cards: Monthly Progress & Performance Line Chart
+   -------------------------------------------------------------------------- */
+.pp-bottom-cards-row {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 20px;
+}
+
+/* Monthly Progress Radial Ring Card */
+.pp-progress-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.pp-radial-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 0;
+}
+
+.pp-radial-svg {
+  width: 140px;
+  height: 140px;
+}
+
+.pp-gauge-center-text {
+  text-anchor: middle;
+  font-size: 26px;
+  font-weight: 800;
+  fill: #0f172a;
+}
+
+.pp-gauge-subtext {
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 6px;
+}
+
+/* Performance Line Chart Card */
+.pp-performance-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.pp-perf-chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 150px;
+  margin-top: 8px;
+}
+
+.pp-perf-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pp-chart-y-axis {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.pp-chart-x-axis {
+  position: absolute;
+  left: 36px;
+  right: 10px;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+/* Tooltip badge for Mar 9 68% */
+.pp-chart-tooltip {
+  position: absolute;
+  background: #1e293b;
+  color: #ffffff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pp-chart-tooltip::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid #1e293b;
+}
+
+/* --------------------------------------------------------------------------
+   7. Progress Milestones Card
+   -------------------------------------------------------------------------- */
+.pp-milestones-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  border: 1px solid #edf2f7;
+}
+
+.pp-milestones-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.pp-milestone-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pp-milestone-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  justify-content: space-between;
+}
+
+.pp-milestone-bar-bg {
+  height: 8px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.pp-milestone-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+
+.pp-milestone-bar-fill.pink {
+  background: linear-gradient(90deg, #ec4899, #f472b6);
+}
+
+.pp-milestone-bar-fill.amber {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
