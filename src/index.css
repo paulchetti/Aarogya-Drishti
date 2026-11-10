@@ -895,7 +895,8 @@ h1 em {
   position: fixed;
   left: 50%;
   bottom: 25px;
-  z-index: 100;
+  z-index: 13000;
+  max-width: calc(100vw - 24px);
   padding: 12px 18px;
   border-radius: 10px;
   color: white;
@@ -1074,6 +1075,9 @@ h1 em {
   [style*="grid-template-columns: 1fr 1fr 1fr"],
   [style*="grid-template-columns: 1fr 1fr 1fr 1fr"],
   [style*="grid-template-columns: 1fr 2fr auto"],
+  [style*="grid-template-columns: 1fr 2fr"],
+  [style*="grid-template-columns:1fr 2fr"],
+  .appt-date-slots-grid,
   [style*="repeat(3, 1fr)"],
   [style*="repeat(4, 1fr)"] {
     grid-template-columns: 1fr !important;

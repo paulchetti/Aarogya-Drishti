@@ -76,6 +76,9 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 
   const [isDraggingMascot, setIsDraggingMascot] = useState(false);
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 640
+  );
 
   const mascotPosRef = useRef(mascotPos);
   mascotPosRef.current = mascotPos;
@@ -98,6 +101,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
   // Keep elements clamped within viewport on window resize
   useEffect(() => {
     const handleResize = () => {
+      setIsMobileViewport(window.innerWidth <= 640);
       setMascotPos((prev) => ({
         x: Math.min(Math.max(12, prev.x), window.innerWidth - 120),
         y: Math.min(Math.max(12, prev.y), window.innerHeight - 145),
@@ -305,6 +309,15 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
               text: 'నమస్కారం ఏఎన్‌ఎం గారు! రోగి నమోదు, నోటి స్క్రీనింగ్, ఫాలో-అప్‌లు, పీహెచ్‌సీ రిఫరల్స్ మరియు వీడియో కన్సల్టేషన్ వర్క్‌ఫ్లోలో సహాయం చేయగలను. మీకు కావాల్సిన పని గురించి అడగండి. ప్రత్యక్ష రోగి రికార్డులను నేను చూడలేను.',
             },
           ];
+        case 'citizen_portal':
+          return [
+            {
+              sender: 'bot',
+              time: 'ఇప్పుడే',
+              text: 'నమస్కారం! ఆరోగ్య దృష్టి పౌర ఆరోగ్య సహాయకుడికి స్వాగతం. మీ నోటి పరీక్ష ఫలితాలు, అపాయింట్‌మెంట్లు, మందుల వివరాలు మరియు సమీప పీహెచ్‌సీ సమాచారంలో నేను సహాయపడగలను. నోటి ఫోటోను విశ్లేషించడానికి దిగువన ఉన్న 📷 బటన్ క్లిక్ చేయండి.',
+              citation: 'ఐటీడీఏ పాడేరు పౌర ఆరోగ్య సహాయకుడు',
+            },
+          ];
         default:
           return [
             {
@@ -349,6 +362,15 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             text: 'Hello, ANM. I can help with patient enrollment, oral screening, follow-ups, PHC referrals, and video consultation workflows. Ask about the task you want to complete. I cannot access live patient records.',
           },
         ];
+      case 'citizen_portal':
+        return [
+          {
+            sender: 'bot',
+            time: 'Just now',
+            text: 'Namaskaram! Welcome to your Aarogya Drishti Citizen Health Companion. I can explain your oral screening report, upcoming teleconsultations, prescriptions, or where to get free checkups in ASR District. Click 📷 below if you would like to screen an oral photo.',
+            citation: 'ITDA Paderu Citizen Care Companion',
+          },
+        ];
       default: // phc_dashboard
         return [
           {
@@ -384,6 +406,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             'ఏఐ మల్టీ-మోడల్ ఇన్ఫరెన్స్ వేగం',
             'WAF సెక్యూరిటీ లాగ్‌లు',
           ];
+        case 'citizen_portal':
+          return [
+            'నోటి పరీక్ష ఎక్కడ చేయించుకోవాలి?',
+            'నా అపాయింట్‌మెంట్లు & మందులు చూపించు',
+            'తెలుపు లేదా ఎరుపు మచ్చ ఉంటే ఏమి చేయాలి?',
+            'డాక్టర్‌తో వీడియో కాల్ ఎలా చేరాలి?',
+          ];
         default:
           return [
             'నోటి పరీక్ష ఎక్కడ చేయించుకోవాలి?',
@@ -415,6 +444,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           'Check ABHA Token RSA Key Status',
           'AI Multi-Model Ensemble Latency',
           'Inspect WAF Blocked IP Security Logs',
+        ];
+      case 'citizen_portal':
+        return [
+          'Where can I get an oral cancer checkup?',
+          'Explain my prescriptions & self-care steps',
+          'When should a mouth ulcer see a doctor?',
+          'How to join a doctor video call?',
         ];
       default: // phc_dashboard
         return [
@@ -529,13 +565,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 
       try {
         let result = null;
-        if (hasGeminiApiKey()) {
+        try {
           result = await analyzeOralLesionWithGemini(dataUrl, {
             site: 'Oral Cavity',
             habits: 'Habit history under review',
-            patientId: 'CHAT-UPLOAD',
+            patientId: activePatient?.id || 'CHAT-UPLOAD',
           });
-        } else {
+        } catch {
           result = getOfflineClinicalEvaluation('Buccal Mucosa (Cheek)', 'tobacco');
           result.isFallback = true;
         }
@@ -598,6 +634,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
     district_admin_dashboard: 'District Health Intelligence AI',
     system_admin_dashboard: 'Cloud Security & AI Ops Assistant',
     anm_portal: 'ANM Frontline Health AI',
+    citizen_portal: 'Citizen Care Companion AI',
   }[dashboardType] || 'Clinical AI Assistant';
   const aiStatus = responseMode === 'gemini'
     ? (language === 'te' ? 'లైవ్ ఏఐ కనెక్ట్ అయింది' : 'Live AI connected')
@@ -612,6 +649,22 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
 
   const quickChips = getQuickChips(dashboardType);
 
+  const formatSafeChatHtml = (rawText) => {
+    const escaped = String(rawText || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+    return escaped
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/•/g, '&bull;')
+      .replace(
+        /`([^`]+)`/g,
+        '<code style="background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 4px; font-weight: 600;">$1</code>'
+      );
+  };
+
   return (
     <>
       <div className="ai-chatbot-wrapper">
@@ -619,10 +672,14 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
         {!isOpen && (
           <div
             className={`ai-robot-mascot-trigger ${isDraggingMascot ? 'is-dragging' : ''}`}
-            style={{
-              left: `${mascotPos.x}px`,
-              top: `${mascotPos.y}px`,
-            }}
+            style={
+              isMobileViewport
+                ? undefined
+                : {
+                    left: `${mascotPos.x}px`,
+                    top: `${mascotPos.y}px`,
+                  }
+            }
             onPointerDown={handleMascotPointerDown}
             onClick={handleMascotClick}
             role="button"
@@ -674,10 +731,14 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
         {isOpen && (
           <div
             className={`ai-chat-window ${isDraggingWindow ? 'is-dragging' : ''}`}
-            style={{
-              left: `${windowPos.x}px`,
-              top: `${windowPos.y}px`,
-            }}
+            style={
+              isMobileViewport
+                ? undefined
+                : {
+                    left: `${windowPos.x}px`,
+                    top: `${windowPos.y}px`,
+                  }
+            }
           >
             {/* Header (Acts as Drag Handle for the Chat Window) */}
             <div

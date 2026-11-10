@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import {
   db,
@@ -162,6 +163,12 @@ router.post('/auth/complete-first-login', (req, res) => {
   if (!empRow || !verifyPassword(cleanCur, empRow.password_hash)) {
     return res.status(401).json({ success: false, message: 'Temporary password verification failed.' });
   }
+  if (empRow.status !== 'Active') {
+    return res.status(403).json({
+      success: false,
+      message: `Account is currently ${empRow.status}. Contact System Administrator.`,
+    });
+  }
   if (verifyPassword(cleanNew, empRow.password_hash)) {
     return res.status(400).json({ success: false, message: 'New password cannot match temporary password.' });
   }
@@ -236,6 +243,14 @@ router.post('/auth/change-password', requireAuth, (req, res) => {
     WHERE id = ?
   `).run(hashPassword(cleanNew), new Date().toISOString(), empRow.id);
 
+  if (req.auth?.session?.token) {
+    db.prepare('DELETE FROM sessions WHERE user_type = ? AND user_id = ? AND token != ?').run(
+      'employee',
+      empRow.id,
+      req.auth.session.token
+    );
+  }
+
   writeAuditEvent({
     actor: `${empRow.name} (${empRow.reg_id})`,
     role: empRow.role,
@@ -266,7 +281,7 @@ router.post('/auth/forgot-password/request', (req, res) => {
     return res.status(403).json({ success: false, message: `Account is currently ${empRow.status}.` });
   }
 
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const otp = String(crypto.randomInt(100000, 1000000));
   const deliveryEmail = empRow.email || `${empRow.username}@aarogyadrishti.in`;
   const expiresAt = Date.now() + 5 * 60 * 1000;
   const challengeKey = `emp:${empRow.username}`;
@@ -332,6 +347,8 @@ router.post('/auth/forgot-password/verify', (req, res) => {
     WHERE id = ?
   `).run(hashPassword(cleanNew), new Date().toISOString(), empRow.id);
 
+  db.prepare('DELETE FROM sessions WHERE user_type = ? AND user_id = ?').run('employee', empRow.id);
+
   db.prepare('DELETE FROM otp_challenges WHERE key = ?').run(challengeKey);
 
   writeAuditEvent({
@@ -382,6 +399,9 @@ router.post('/auth/logout', (req, res) => {
 });
 
 router.post('/auth/demo-session', (req, res) => {
+  if (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_MODE !== 'true') {
+    return res.status(403).json({ success: false, message: 'Quick demo sessions are disabled in production.' });
+  }
   if (req.headers['x-demo-mode'] !== 'true') {
     return res.status(403).json({ success: false, message: 'Demo mode header is required.' });
   }
@@ -438,7 +458,7 @@ router.post('/citizen/request-otp', (req, res) => {
     }
   }
 
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const otp = String(crypto.randomInt(100000, 1000000));
   const expiresAt = Date.now() + 5 * 60 * 1000;
   const key = `cit:${cleanEmail}`;
 
@@ -493,7 +513,7 @@ router.post('/citizen/verify-otp', (req, res) => {
     db.prepare('UPDATE citizens SET last_login = ? WHERE id = ?').run('Just now', citizenRow.id);
     citizenRow = db.prepare('SELECT * FROM citizens WHERE id = ?').get(citizenRow.id);
   } else {
-    const citId = `CIT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const citId = `CIT-2026-${crypto.randomInt(1000, 10000)}`;
     const hydratedTemp = hydrateCitizenProfile({ phone: payload.phone, email: payload.email, mandal: payload.mandal });
     const abhaId = hydratedTemp?.abhaId || null;
     const avatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';

@@ -50,8 +50,9 @@ export default function ANMCatchmentView() {
 
   const totalTargetPop = districtMandals.reduce((s, m) => s + (m.targetPopulation || 0), 0);
   const totalAbhaEnrolled = patients.filter((p) => p.abhaId).length + families.reduce((s, f) => s + (f.abhaLinkedCount || 0), 0);
-  const ancCount = maternalRecords.filter((r) => r.recordType === 'ANC').length;
-  const childCount = maternalRecords.filter((r) => r.recordType !== 'ANC').length;
+  const isAnc = (r) => String(r?.recordType || '').toUpperCase() === 'ANC';
+  const ancCount = maternalRecords.filter(isAnc).length;
+  const childCount = maternalRecords.filter((r) => !isAnc(r)).length;
   const highRiskCount = patients.filter((p) => p.status === 'referred_to_specialist' || p.aiAssessment?.finding === 'suspicious_finding').length;
 
   const catchmentSummary = {
@@ -86,8 +87,8 @@ export default function ANMCatchmentView() {
       households: matchedFamilies.length,
       population: distInfo?.targetPopulation || screened,
       screened,
-      pregnant: matchedMch.filter((r) => r.recordType === 'ANC').length,
-      underFive: matchedMch.filter((r) => r.recordType !== 'ANC').length,
+      pregnant: matchedMch.filter(isAnc).length,
+      underFive: matchedMch.filter((r) => !isAnc(r)).length,
       abhaCoverage: abhaPct,
       redFlags,
       kitsAvailable: (distInfo?.cytologyKits || 0) + (distInfo?.biopsyKits || 0),

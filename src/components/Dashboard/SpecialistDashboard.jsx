@@ -422,17 +422,19 @@ export default function SpecialistDashboard({
       onToast(
         created
           ? `Lab order ${created.id} saved to SQLite for ${newLabOrder.patient}!`
-          : `Could not create lab order.`
+          : `Could not create lab order. Verify permissions or backend connection.`
       );
     }
-    setNewLabOrder({
-      patient: '',
-      phc: 'G. Madugula PHC',
-      specimen: '4mm Punch Biopsy (Buccal Mucosa)',
-      lab: 'Area Hospital Paderu Histopathology Unit',
-      priority: 'Within 48 Hours',
-      notes: '',
-    });
+    if (created) {
+      setNewLabOrder({
+        patient: '',
+        phc: 'G. Madugula PHC',
+        specimen: '4mm Punch Biopsy (Buccal Mucosa)',
+        lab: 'Area Hospital Paderu Histopathology Unit',
+        priority: 'Within 48 Hours',
+        notes: '',
+      });
+    }
   };
 
   // 3. Submit Inter-Provider Feedback (Persisted to SQLite)
@@ -442,7 +444,7 @@ export default function SpecialistDashboard({
 
     const ptLabel = newFeedback.patient || referralQueue[0]?.name || 'Referred Patient';
     const matchedPt = livePatients.find((p) => ptLabel.toLowerCase().includes(p.name.toLowerCase()));
-    await sendProviderFeedback({
+    const saved = await sendProviderFeedback({
       patientId: matchedPt?.id || '',
       patientName: matchedPt?.name || ptLabel,
       recipientFacility: newFeedback.toPhc,
@@ -452,9 +454,15 @@ export default function SpecialistDashboard({
 
     await refreshAllSpecialistData();
     if (onToast) {
-      onToast(`Clinical Feedback saved to SQLite EMR for ${newFeedback.toPhc}!`);
+      onToast(
+        saved
+          ? `Clinical Feedback saved to SQLite EMR for ${newFeedback.toPhc}!`
+          : `Could not send clinical feedback. Please check session permissions.`
+      );
     }
-    setNewFeedback((prev) => ({ ...prev, message: '' }));
+    if (saved) {
+      setNewFeedback((prev) => ({ ...prev, message: '' }));
+    }
   };
 
   // 4. Export Diagnostic Orders CSV
@@ -1292,24 +1300,26 @@ export default function SpecialistDashboard({
                       </span>
                     </div>
 
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                      <thead>
-                        <tr style={{ background: '#f1f5f9', textAlign: 'left' }}>
-                          <th style={{ padding: '6px 8px' }}>Medication Name</th>
-                          <th style={{ padding: '6px 8px' }}>Dosage & Route</th>
-                          <th style={{ padding: '6px 8px' }}>Duration</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reviewFormData.prescriptions.map((rx, idx) => (
-                          <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                            <td style={{ padding: '8px', fontWeight: 700, color: '#1e293b' }}>{rx.med}</td>
-                            <td style={{ padding: '8px', color: '#475569' }}>{rx.dose}</td>
-                            <td style={{ padding: '8px', color: '#0d9488', fontWeight: 700 }}>{rx.duration}</td>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', minWidth: '460px', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                        <thead>
+                          <tr style={{ background: '#f1f5f9', textAlign: 'left' }}>
+                            <th style={{ padding: '6px 8px' }}>Medication Name</th>
+                            <th style={{ padding: '6px 8px' }}>Dosage & Route</th>
+                            <th style={{ padding: '6px 8px' }}>Duration</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {reviewFormData.prescriptions.map((rx, idx) => (
+                            <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                              <td style={{ padding: '8px', fontWeight: 700, color: '#1e293b' }}>{rx.med}</td>
+                              <td style={{ padding: '8px', color: '#475569' }}>{rx.dose}</td>
+                              <td style={{ padding: '8px', color: '#0d9488', fontWeight: 700 }}>{rx.duration}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
 
                   <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '12px' }}>
@@ -1953,8 +1963,13 @@ export default function SpecialistDashboard({
                   onClick={async () => {
                     const nextVal = !isOnCallActive;
                     setIsOnCallActive(nextVal);
-                    await updateSpecialistOnCall(nextVal);
-                    if (onToast) onToast(`Emergency On-Call Pager saved as ${nextVal ? 'ACTIVE' : 'STANDBY'}`);
+                    const saved = await updateSpecialistOnCall(nextVal);
+                    if (saved === null) {
+                      setIsOnCallActive(!nextVal);
+                      if (onToast) onToast('Failed to update Emergency On-Call Pager status.');
+                    } else if (onToast) {
+                      onToast(`Emergency On-Call Pager saved as ${saved ? 'ACTIVE' : 'STANDBY'}`);
+                    }
                   }}
                   style={{
                     background: isOnCallActive ? '#16a34a' : '#dc2626',
@@ -2107,19 +2122,19 @@ export default function SpecialistDashboard({
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px', fontSize: '0.8rem' }}>
                   <div>
                     <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>PATIENT NAME</span>
-                    <strong style={{ color: '#0f172a' }}>{selectedEmrPatient.name}</strong> ({selectedEmrPatient.age}/{selectedEmrPatient.gender})
+                    <strong style={{ color: '#0f172a' }}>{selectedEmrPatient.name}</strong> ({selectedEmrPatient.age || '--'}/{selectedEmrPatient.gender || 'Adult'})
                   </div>
                   <div>
                     <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>ABHA HEALTH ID</span>
-                    <strong style={{ color: '#2563eb' }}>{selectedEmrPatient.abha}</strong>
+                    <strong style={{ color: '#2563eb' }}>{selectedEmrPatient.abha || selectedEmrPatient.abhaId || 'Pending'}</strong>
                   </div>
                   <div>
                     <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>JURISDICTION</span>
-                    <span>{selectedEmrPatient.mandal} • {selectedEmrPatient.village}</span>
+                    <span>{selectedEmrPatient.mandal || 'ASR District'} • {selectedEmrPatient.village || 'Catchment'}</span>
                   </div>
                   <div>
                     <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>CHRONIC EXPOSURE</span>
-                    <span style={{ color: '#dc2626', fontWeight: 700 }}>{selectedEmrPatient.primaryRisk}</span>
+                    <span style={{ color: '#dc2626', fontWeight: 700 }}>{selectedEmrPatient.primaryRisk || selectedEmrPatient.exposureHistory?.[0]?.label || 'Oral Risk Screening'}</span>
                   </div>
                 </div>
               </div>
@@ -2134,7 +2149,7 @@ export default function SpecialistDashboard({
                   {/* Vertical Line */}
                   <div style={{ position: 'absolute', left: '7px', top: '8px', bottom: '8px', width: '2px', background: '#cbd5e1' }} />
 
-                  {selectedEmrPatient.timeline.map((event, idx) => (
+                  {(selectedEmrPatient.timeline || []).map((event, idx) => (
                     <div key={idx} style={{ position: 'relative' }}>
                       {/* Node Bullet */}
                       <div

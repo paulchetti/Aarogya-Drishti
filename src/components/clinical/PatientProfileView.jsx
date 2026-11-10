@@ -401,7 +401,7 @@ export default function PatientProfileView({
               <button
                 type="button"
                 className="pp-action-icon-btn"
-                onClick={onStartTeleconsult}
+                onClick={() => onStartTeleconsult(patient || srcPatient)}
                 title="Direct Telehealth Video/Audio Call"
               >
                 <Phone size={17} />
@@ -790,7 +790,13 @@ export default function PatientProfileView({
                           style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer' }}
                           onClick={() => setActiveTab('Documents')}
                         >
-                          Oral photos ({srcPatient.oralPhotos?.length || 0})
+                          Oral photos (
+                          {photoRangeFilter === 'month'
+                            ? (srcPatient.oralPhotos || []).filter((ph) =>
+                                /today|just now|min|hr|am|pm|2026/i.test(String(ph?.capturedAt || 'today'))
+                              ).length
+                            : srcPatient.oralPhotos?.length || 0}
+                          )
                         </button>
                         <button
                           type="button"
@@ -974,23 +980,31 @@ export default function PatientProfileView({
 
                         {/* Smooth Area Gradient */}
                         <path
-                          d="M 20,125 C 60,125 75,100 120,95 C 160,90 200,88 240,88 C 280,88 290,45 320,45 C 345,45 370,60 400,40 C 430,25 450,20 460,18 L 460,135 L 20,135 Z"
+                          d={
+                            chartWindow === '12m'
+                              ? 'M 20,128 C 70,122 110,112 160,104 C 210,96 260,82 320,50 C 365,32 415,24 460,16 L 460,135 L 20,135 Z'
+                              : 'M 20,125 C 60,125 75,100 120,95 C 160,90 200,88 240,88 C 280,88 290,45 320,45 C 345,45 370,60 400,40 C 430,25 450,20 460,18 L 460,135 L 20,135 Z'
+                          }
                           fill="url(#perfAreaGrad)"
                         />
 
                         {/* Smooth Blue Line */}
                         <path
-                          d="M 20,125 C 60,125 75,100 120,95 C 160,90 200,88 240,88 C 280,88 290,45 320,45 C 345,45 370,60 400,40 C 430,25 450,20 460,18"
+                          d={
+                            chartWindow === '12m'
+                              ? 'M 20,128 C 70,122 110,112 160,104 C 210,96 260,82 320,50 C 365,32 415,24 460,16'
+                              : 'M 20,125 C 60,125 75,100 120,95 C 160,90 200,88 240,88 C 280,88 290,45 320,45 C 345,45 370,60 400,40 C 430,25 450,20 460,18'
+                          }
                           fill="none"
                           stroke="#2563eb"
                           strokeWidth="3.2"
                           strokeLinecap="round"
                         />
 
-                        {/* Mar 9 Marker Dashed Vertical Line */}
+                        {/* Marker Dashed Vertical Line */}
                         <line
                           x1="320"
-                          y1="45"
+                          y1={chartWindow === '12m' ? '50' : '45'}
                           x2="320"
                           y2="135"
                           stroke="#2563eb"
@@ -998,10 +1012,10 @@ export default function PatientProfileView({
                           strokeDasharray="3 3"
                         />
 
-                        {/* Dot at Mar 9 */}
+                        {/* Dot */}
                         <circle
                           cx="320"
-                          cy="45"
+                          cy={chartWindow === '12m' ? '50' : '45'}
                           r="5.5"
                           fill="#1e293b"
                           stroke="#ffffff"
@@ -1009,25 +1023,38 @@ export default function PatientProfileView({
                         />
                       </svg>
 
-                      {/* Tooltip Badge above Mar 9 Marker */}
+                      {/* Tooltip Badge above Marker */}
                       <div
                         className="pp-chart-tooltip"
-                        style={{ left: '72%', top: '38%' }}
+                        style={{ left: '72%', top: chartWindow === '12m' ? '42%' : '38%' }}
                       >
                         <span style={{ fontSize: '9px', color: '#94a3b8' }}>
-                          Mar 9
+                          {chartWindow === '12m' ? '12M Index' : 'Latest'}
                         </span>
                         <span>{p.performancePercent}%</span>
                       </div>
 
                       {/* X-Axis Month Labels */}
                       <div className="pp-chart-x-axis">
-                        <span>Dec</span>
-                        <span>Jan</span>
-                        <span>Feb</span>
-                        <span>Mar</span>
-                        <span>Apr</span>
-                        <span>May</span>
+                        {chartWindow === '12m' ? (
+                          <>
+                            <span>Jun</span>
+                            <span>Aug</span>
+                            <span>Oct</span>
+                            <span>Dec</span>
+                            <span>Feb</span>
+                            <span>May</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Dec</span>
+                            <span>Jan</span>
+                            <span>Feb</span>
+                            <span>Mar</span>
+                            <span>Apr</span>
+                            <span>May</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

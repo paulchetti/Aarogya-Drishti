@@ -32,6 +32,7 @@ export default function AuthCard({
             onSwitchMode={onSwitchMode}
             onSubmit={onRegisterSubmit}
             onSocialClick={onSocialClick}
+            teleconsultNotice={teleconsultNotice}
           />
         )}
       </div>

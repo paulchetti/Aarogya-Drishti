@@ -345,8 +345,8 @@ export default function FacilityUtilizationReportModal({ isOpen, onClose }) {
             <h4 style={{ margin: '0 0 10px 0', fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
               {language === 'te' ? 'గ్రామ ఉప-కేంద్రాల వారీగా స్క్రీనింగ్ విభజన' : 'Sub-Centre / Gram Panchayat Live Census'}
             </h4>
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflowX: 'auto' }}>
+              <table style={{ width: '100%', minWidth: '540px', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
                 <thead>
                   <tr style={{ background: '#f1f5f9', color: '#475569', fontWeight: 700 }}>
                     <th style={{ padding: '8px 12px' }}>Sub-Centre / Facility</th>

@@ -31,13 +31,40 @@ function actorSignature(auth) {
    LONGITUDINAL PATIENT REGISTRY & CARE PIPELINE (MODULES A–J)
    ========================================================================== */
 
+const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin'];
+
+function callerDesignation(req) {
+  return String(
+    req.auth?.designation ||
+    req.auth?.session?.designation ||
+    req.auth?.user?.designation ||
+    (req.auth?.userType === 'citizen' ? 'citizen' : '')
+  ).toLowerCase();
+}
+
+function getCitizenMatchedIds(req) {
+  return new Set((req.auth?.user?.matchedPatientRecords || []).map((p) => p.id).filter(Boolean));
+}
+
+function enforceRoles(req, res, allowedRoles = STAFF_ROLES) {
+  const role = callerDesignation(req);
+  if (req.auth?.userType === 'citizen' || !allowedRoles.includes(role)) {
+    res.status(403).json({
+      success: false,
+      message: `Access denied for role (${role || req.auth?.userType || 'unknown'}).`,
+    });
+    return false;
+  }
+  return true;
+}
+
 router.get('/patients', requireAuth, (req, res) => {
   const all = getAllPatientObjects();
-  // Citizen portal sees their matched records + optional filtered self view
+  // Citizen portal strictly receives only their own matched patient records
   if (req.auth.userType === 'citizen') {
-    const matchedIds = new Set((req.auth.user?.matchedPatientRecords || []).map((p) => p.id));
+    const matchedIds = getCitizenMatchedIds(req);
     const filtered = matchedIds.size > 0 ? all.filter((p) => matchedIds.has(p.id)) : [];
-    return res.json({ success: true, patients: filtered.length ? filtered : all });
+    return res.json({ success: true, patients: filtered });
   }
   return res.json({ success: true, patients: all });
 });
@@ -45,19 +72,26 @@ router.get('/patients', requireAuth, (req, res) => {
 router.get('/patients/:id', requireAuth, (req, res) => {
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient record not found' });
+  if (req.auth.userType === 'citizen' && !getCitizenMatchedIds(req).has(patient.id)) {
+    return res.status(403).json({ success: false, message: 'Access denied to other patients records.' });
+  }
   return res.json({ success: true, patient });
 });
 
 router.post('/patients', requireAuth, (req, res) => {
   const form = req.body || {};
-  const all = getAllPatientObjects();
-  const nextSeq = String(all.length + 46).padStart(4, '0');
-  const newId = form.id || `ADP-2026-${nextSeq}`;
+  const isCitizen = req.auth.userType === 'citizen';
+  if (!isCitizen && !STAFF_ROLES.includes(callerDesignation(req))) {
+    return res.status(403).json({ success: false, message: 'Unauthorized to register patients.' });
+  }
+  const uniqueTag = globalThis.crypto.randomUUID().slice(0, 6).toUpperCase();
+  const requestedId = !isCitizen && form.id && typeof form.id === 'string' && !getPatientObjectById(form.id) ? form.id : null;
+  const newId = requestedId || `ADP-2026-${uniqueTag}`;
   const routing = resolveGeoRouting(form.mandal, form.village);
-  const signer = form.actor || actorSignature(req.auth);
+  const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
-  const storedPhotos = (form.oralPhotos || []).map((ph) => {
+  const storedPhotos = (Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map((ph) => {
     if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
     if (ph && typeof ph === 'object') {
       return {
@@ -68,26 +102,31 @@ router.post('/patients', requireAuth, (req, res) => {
     return ph;
   });
 
+  const rawAge = parseInt(form.age, 10);
+  const safeAge = Number.isFinite(rawAge) && rawAge >= 0 && rawAge <= 120 ? rawAge : 40;
+  const rnd = new Uint32Array(3);
+  globalThis.crypto.getRandomValues(rnd);
+
   const newPatient = {
     id: newId,
-    name: form.name || 'Citizen Patient',
+    name: String(form.name || '').trim() || 'Citizen Patient',
     nameTe: form.nameTe || form.name || 'పౌరుడు',
-    ageSex: form.ageSex || `${form.age || 40} / ${form.gender === 'Female' || form.sex === 'Female' ? 'F' : 'M'}`,
-    age: parseInt(form.age || 40, 10),
+    ageSex: form.ageSex || `${safeAge} / ${form.gender === 'Female' || form.sex === 'Female' ? 'F' : 'M'}`,
+    age: safeAge,
     gender: form.gender || form.sex || 'Male',
     contact: form.contact || '+91 90000 00000',
     guardian: form.guardian || form.guardianName || 'Family Head',
     abhaId:
       form.abhaId ||
-      `14-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
+      `14-${1000 + (rnd[0] % 9000)}-${1000 + (rnd[1] % 9000)}-${1000 + (rnd[2] % 9000)}`,
     mandal: form.mandal || 'G. Madugula',
     village: form.village || 'G. Madugula',
     habitation: form.habitation || '',
     panchayat: routing.panchayat,
     assignedAnm: routing.anm,
     assignedPhc: routing.phc,
-    exposureHistory: form.exposureHistory || [],
-    symptoms: form.symptoms || [],
+    exposureHistory: Array.isArray(form.exposureHistory) ? form.exposureHistory : [],
+    symptoms: Array.isArray(form.symptoms) ? form.symptoms : [],
     consents: form.consents || {
       examinationConsent: true,
       imagingConsent: true,
@@ -95,11 +134,11 @@ router.post('/patients', requireAuth, (req, res) => {
       dataProcessingConsent: true,
       timestamp: new Date().toISOString(),
     },
-    status: form.status || 'phc_triage',
+    status: !isCitizen && form.status ? form.status : 'phc_triage',
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
-    aiAssessment: form.aiAssessment || null,
+    aiAssessment: !isCitizen ? form.aiAssessment || null : null,
     referral: null,
     teleconsult: null,
     investigations: [],
@@ -138,6 +177,7 @@ router.post('/patients', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/screening', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
@@ -156,13 +196,14 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
   }
 
   if (aiResult) {
+    const scoreVal = aiResult.confidenceScore ?? aiResult.concordanceScore ?? 0;
     patient.aiAssessment = {
       ...aiResult,
       finding: (aiResult.classification || '').toLowerCase().includes('low') || (aiResult.classification || '').toLowerCase().includes('normal') || (aiResult.classification || '').toLowerCase().includes('benign')
         ? 'no_suspicious_finding'
         : 'suspicious_finding',
       classification: aiResult.classification,
-      concordanceScore: aiResult.confidenceScore,
+      concordanceScore: scoreVal,
       modelUsed: aiResult.modelUsed,
       notForClinicalUseDisclaimer: '⚠️ AI CLINICAL DECISION SUPPORT — PHYSICIAN VERIFICATION REQUIRED.',
       doctorAgreement: {
@@ -179,7 +220,7 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: signer,
     action: `Oral Cavity Screening (${site || 'Buccal Mucosa'})`,
-    details: `${aiResult?.classification || 'Visual Exam'} (${aiResult?.confidenceScore || '--'}%). E-Signed by ${signer}.`,
+    details: `${aiResult?.classification || 'Visual Exam'} (${aiResult?.confidenceScore ?? aiResult?.concordanceScore ?? '--'}%). E-Signed by ${signer}.`,
   });
 
   savePatientObject(patient);
@@ -197,13 +238,15 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/referrals', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
   const details = req.body || {};
-  const signer = details.referringDoctor || actorSignature(req.auth);
-  const regId = details.referringRegId || req.auth.user?.regId || 'APMC-VERIFIED';
-  const referralId = `REF-ITDA-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const signer = actorSignature(req.auth);
+  const regId = req.auth.user?.regId || 'APMC-VERIFIED';
+  const refSuffix = globalThis.crypto.randomUUID().slice(0, 4).toUpperCase();
+  const referralId = `REF-ITDA-2026-${refSuffix}`;
 
   const updatedReferral = {
     referralId,
@@ -228,8 +271,8 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
   patient.statusTe = 'స్పెషలిస్ట్‌కు రెఫర్ చేయబడింది (అత్యవసరం)';
   patient.referral = updatedReferral;
   patient.teleconsult = {
-    sessionId: `paderu-telemed-${Math.floor(100 + Math.random() * 900)}`,
-    sessionPin: `${Math.floor(100000 + Math.random() * 900000)}`,
+    sessionId: `paderu-telemed-${globalThis.crypto.randomUUID().slice(0, 6)}`,
+    sessionPin: String(100000 + (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % 900000)),
     scheduledTime: updatedReferral.appointmentDate,
     mode: '3-way',
     status: 'scheduled',
@@ -272,12 +315,13 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, ['specialist', 'district_admin', 'system_admin'])) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
   const reviewData = req.body || {};
-  const signedSpecialistName = reviewData.specialistName || actorSignature(req.auth);
-  const signedSpecialistReg = reviewData.specialistRegId || req.auth.user?.regId || TERTIARY_SPECIALIST_CENTER.specialistReg;
+  const signedSpecialistName = actorSignature(req.auth);
+  const signedSpecialistReg = req.auth.user?.regId || TERTIARY_SPECIALIST_CENTER.specialistReg;
 
   patient.status = 'biopsy_endorsed';
   patient.statusTe = 'బయాప్సీ సిఫార్సు ఆమోదించబడింది';
@@ -290,7 +334,7 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   }
 
   const now = new Date().toISOString();
-  const labId = `LAB-2026-${Math.floor(100 + Math.random() * 900)}`;
+  const labId = `LAB-2026-${globalThis.crypto.randomUUID().slice(0, 4).toUpperCase()}`;
   const newInvestigation = {
     id: labId,
     type: reviewData.biopsyType || '4mm Punch Biopsy',
@@ -328,15 +372,15 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
       INSERT INTO prescriptions (id, patient_id, patient_name, medication_name, dosage, frequency, duration, instructions, prescribed_by, prescriber_reg_id, status, refills_remaining, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', 2, ?)
     `);
-    reviewData.prescriptions.forEach((rx, idx) => {
-      const medName = typeof rx === 'string' ? rx : rx?.name || rx?.medicationName;
+    reviewData.prescriptions.forEach((rx) => {
+      const medName = typeof rx === 'string' ? rx : rx?.med || rx?.name || rx?.medicationName;
       if (medName && String(medName).trim()) {
         insRx.run(
-          `RX-2026-${Date.now().toString().slice(-4)}${idx}`,
+          `RX-2026-${globalThis.crypto.randomUUID().slice(0, 6).toUpperCase()}`,
           patient.id,
           patient.name,
           String(medName).trim(),
-          typeof rx === 'object' ? rx.dosage || '' : '',
+          typeof rx === 'object' ? rx.dose || rx.dosage || '' : '',
           typeof rx === 'object' ? rx.frequency || 'As directed' : 'As directed',
           typeof rx === 'object' ? rx.duration || '14 Days' : '14 Days',
           reviewData.phcAdvice || 'Follow specialist oral oncology protocol.',
@@ -380,16 +424,17 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/notes', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
-  const { note, clinicianName, clinicianRegId, clinicianFacility, mode = 'Teleconsultation' } = req.body || {};
+  const { note, mode = 'Teleconsultation' } = req.body || {};
   const cleanNote = String(note || '').trim();
   if (!cleanNote) return res.status(400).json({ success: false, message: 'Consultation note cannot be blank.' });
 
-  const signer = clinicianName || req.auth.user?.name || 'Attending Clinician';
-  const regId = clinicianRegId || req.auth.user?.regId || '';
-  const facility = clinicianFacility || req.auth.user?.facility || '';
+  const signer = req.auth.user?.name || req.auth.user?.fullName || 'Attending Clinician';
+  const regId = req.auth.user?.regId || '';
+  const facility = req.auth.user?.facility || '';
 
   patient.clinicalNotes = patient.clinicalNotes || [];
   patient.clinicalNotes.unshift({
@@ -425,6 +470,9 @@ router.post('/patients/:id/notes', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/appointments', requireAuth, (req, res) => {
+  if (req.auth.userType === 'citizen' && !getCitizenMatchedIds(req).has(req.params.id)) {
+    return res.status(403).json({ success: false, message: 'Citizens can only book appointments on their own record.' });
+  }
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
@@ -462,6 +510,7 @@ router.post('/patients/:id/appointments', requireAuth, (req, res) => {
 });
 
 router.post('/patients/:id/navigation', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
@@ -497,6 +546,7 @@ router.post('/patients/:id/navigation', requireAuth, (req, res) => {
 });
 
 router.get('/analytics/district', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const mandalFilter = String(req.query.mandal || 'all').toLowerCase();
   const all = getAllPatientObjects();
   const filtered =

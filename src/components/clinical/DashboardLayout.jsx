@@ -154,12 +154,14 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
           <ClinicalQuestionnaireView
             onStartTeleconsult={handleStartTeleconsult}
             onNavigate={setCurrentView}
+            currentUser={currentUser}
           />
         )}
 
         {currentView === 'teleconsult' && (
           <TeleconsultationSuite
             patientData={activePatientForTeleconsult}
+            currentUser={currentUser}
             onEndCall={() => setCurrentView('overview')}
             onOpenRx={(rx) => setSelectedReportForModal(rx)}
           />
@@ -196,7 +198,7 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
                       fontWeight: 700
                     }}
                   >
-                    Verified Role: {currentUser.role.toUpperCase()}
+                    Verified Role: {(currentUser?.roleLabel || currentUser?.role || 'citizen').toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -260,7 +262,16 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
       {/* Prescription / Report Modal */}
       {selectedReportForModal && (
         <PrescriptionModal
-          patient={selectedReportForModal}
+          rx={
+            selectedReportForModal?.medicine || selectedReportForModal?.medicationName
+              ? selectedReportForModal
+              : null
+          }
+          patient={
+            selectedReportForModal?.medicine || selectedReportForModal?.medicationName
+              ? activePatientForTeleconsult || currentUser
+              : selectedReportForModal
+          }
           currentUser={currentUser}
           onClose={() => setSelectedReportForModal(null)}
         />

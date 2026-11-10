@@ -1,10 +1,13 @@
-import express from 'express';
 import crypto from 'node:crypto';
+import express from 'express';
 import fs from 'node:fs';
+import path from 'node:path';
 import { db, writeAuditEvent } from '../db.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
 
 const router = express.Router();
+const ALLOWED_RASTER_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
+const SAFE_SERVE_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 
 /* ==========================================================================
    ORAL IMAGE & MEDIA FILE STORAGE (/api/media)
@@ -12,11 +15,14 @@ const router = express.Router();
 
 router.post('/media/upload', requireAuth, (req, res) => {
   const { dataUrl, patientId = '' } = req.body || {};
-  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
-    return res.status(400).json({ success: false, message: 'Valid image dataUrl is required.' });
+  if (!dataUrl || typeof dataUrl !== 'string' || !ALLOWED_RASTER_RE.test(dataUrl)) {
+    return res.status(400).json({ success: false, message: 'Valid raster image dataUrl (JPEG, PNG, WebP, GIF) is required.' });
   }
   const uploadedBy = req.auth.user?.name || req.auth.user?.id || 'clinician';
   const url = persistImageIfDataUrl(dataUrl, { patientId, uploadedBy });
+  if (!url || url === dataUrl) {
+    return res.status(500).json({ success: false, message: 'Failed to store uploaded image.' });
+  }
 
   writeAuditEvent({
     actor: `${uploadedBy}`,
@@ -33,12 +39,18 @@ router.post('/media/upload', requireAuth, (req, res) => {
 
 router.get('/media/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM media_files WHERE id = ?').get(req.params.id);
-  if (!row || !fs.existsSync(row.file_path)) {
+  const resolvedPath = row?.file_path ? path.resolve(row.file_path) : '';
+  if (!row || !resolvedPath || !fs.existsSync(resolvedPath)) {
     return res.status(404).json({ success: false, message: 'Media file not found' });
   }
-  res.setHeader('Content-Type', row.mime_type || 'image/jpeg');
+  const safeMime = SAFE_SERVE_MIME.has(String(row.mime_type || '').toLowerCase())
+    ? row.mime_type
+    : 'application/octet-stream';
+  res.setHeader('Content-Type', safeMime);
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.sendFile(row.file_path);
+  return res.sendFile(resolvedPath);
 });
 
 /* ==========================================================================
@@ -51,11 +63,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     return res.status(400).json({ success: false, message: 'imageBase64 is required.' });
   }
 
-  const serverKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
-    req.headers['x-gemini-key'] ||
-    '';
+  const serverKey = process.env.GEMINI_API_KEY || '';
 
   if (!serverKey || !String(serverKey).trim()) {
     return res.status(503).json({
@@ -104,27 +112,35 @@ Return strictly valid JSON matching this exact structure (no markdown code fence
   for (const model of modelsToTry) {
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: clinicalSystemPrompt },
-                { inline_data: { mime_type: mimeType, data: rawBase64 } },
-              ],
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 15_000);
+      let response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: clinicalSystemPrompt },
+                  { inline_data: { mime_type: mimeType, data: rawBase64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.15,
+              topK: 32,
+              topP: 0.9,
+              maxOutputTokens: 2048,
+              responseMimeType: 'application/json',
             },
-          ],
-          generationConfig: {
-            temperature: 0.15,
-            topK: 32,
-            topP: 0.9,
-            maxOutputTokens: 2048,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
+          }),
+        });
+      } finally {
+        clearTimeout(tid);
+      }
 
       if (!response.ok) continue;
       const data = await response.json();
@@ -200,11 +216,7 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
   const safePatientContext = patientContext && typeof patientContext === 'object' ? patientContext : null;
   const patientId = String(safePatientContext?.id || '');
 
-  const serverKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
-    req.headers['x-gemini-key'] ||
-    '';
+  const serverKey = process.env.GEMINI_API_KEY || '';
 
   const roleContext = {
     anm_portal: 'The user is an ANM/frontline health worker.',

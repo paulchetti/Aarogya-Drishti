@@ -38,11 +38,11 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
 
       const rawContacts = Array.isArray(dirRes) ? dirRes : (dirRes?.contacts || dirRes?.users || []);
       const clinicians = rawContacts
-        .filter((u) => ['phc_officer', 'specialist'].includes(u.role))
+        .filter((u) => ['phc_officer', 'specialist'].includes(u.designation || u.role))
         .map((u) => ({
           id: u.id,
           name: u.name,
-          title: u.roleLabel,
+          title: u.roleLabel || u.role,
           specialty: u.facility || 'ITDA Paderu Clinical Hub',
           facility: u.facility || 'G. Madugula PHC',
           slots: ['09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM'],
@@ -164,7 +164,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
       </div>
 
       {/* Consultations Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '20px' }}>
         {filteredConsultations.map((c) => {
           const isVideo = c.mode.includes('Video') || c.mode.includes('Teleconsult');
           return (

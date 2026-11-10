@@ -12,8 +12,65 @@ const titleTranslations = {
   'this month': 'ఈ నెలలో',
 };
 
-export default function StatCards({ cards = null }) {
+export default function StatCards({ cards = null, patients = null }) {
   const { language } = useLanguage();
+
+  const livePatientCards = Array.isArray(patients)
+    ? (() => {
+        const total = patients.length;
+        const referrals = patients.filter(
+          (p) => p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed' || Boolean(p.referral)
+        ).length;
+        const pending = patients.filter(
+          (p) => p.status === 'phc_triage' || p.aiAssessment?.finding === 'suspicious_finding'
+        ).length;
+        const completed = patients.filter(
+          (p) => p.status === 'biopsy_endorsed' || (p.appointments && p.appointments.length > 0) || p.status === 'closed'
+        ).length;
+        return [
+          {
+            title: 'Recent Admissions / Registrations',
+            value: String(total),
+            trend: `${total > 0 ? 'Live DB' : '0'}`,
+            trendColor: 'green',
+            subtext: 'active registry',
+            icon: <UserIcon className="w-5 h-5" />,
+            colorClass: 'orange',
+            cardBorder: 'orange-bottom',
+          },
+          {
+            title: 'Total Outbound Referrals',
+            value: String(referrals),
+            trend: `${total ? Math.round((referrals / total) * 100) : 0}%`,
+            trendColor: 'green',
+            subtext: 'of screened',
+            icon: <TargetIcon className="w-5 h-5" />,
+            colorClass: 'teal',
+            cardBorder: 'teal-bottom',
+          },
+          {
+            title: 'Pending Follow-ups',
+            value: String(pending),
+            trend: pending > 0 ? 'Needs Review' : 'Clear',
+            trendColor: 'amber',
+            subtext: 'triage queue',
+            icon: <WarningIcon className="w-5 h-5" />,
+            colorClass: 'amber',
+            cardBorder: 'amber-bottom',
+          },
+          {
+            title: 'Completed Follow-ups',
+            value: String(completed),
+            trend: `${total ? Math.round((completed / total) * 100) : 0}%`,
+            trendColor: 'green',
+            subtext: 'actioned cases',
+            icon: <CalendarIcon className="w-5 h-5" />,
+            colorClass: 'blue',
+            cardBorder: 'blue-bottom',
+          },
+        ];
+      })()
+    : null;
 
   const defaultCards = [
     {
@@ -58,7 +115,7 @@ export default function StatCards({ cards = null }) {
     },
   ];
 
-  const items = cards || defaultCards;
+  const items = cards || livePatientCards || defaultCards;
 
   const translate = (text) => {
     if (language === 'te' && titleTranslations[text]) {

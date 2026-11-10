@@ -65,18 +65,20 @@ export default function App() {
       return;
     }
     if (user && getStoredSession()) {
-      verifySessionWithServer().then((res) => {
-        if (!res.valid) {
-          setUser(null);
-          setViewMode('phc_dashboard');
-        } else {
-          if (res.user) {
-            setUser(res.user);
-            if (res.viewMode) setViewMode(res.viewMode);
+      verifySessionWithServer()
+        .then((res) => {
+          if (!res.valid) {
+            setUser(null);
+            setViewMode('phc_dashboard');
+          } else {
+            if (res.user) {
+              setUser(res.user);
+              if (res.viewMode) setViewMode(res.viewMode);
+            }
+            syncPatientsFromServer().catch(() => {});
           }
-          syncPatientsFromServer().catch(() => {});
-        }
-      });
+        })
+        .catch(() => {});
     }
   }, []);
 
@@ -387,12 +389,13 @@ export default function App() {
 
     return (
       <div
+        className="demo-floating-switcher"
         style={{
           position: 'fixed',
           bottom: '12px',
           left: '12px',
-          right: '12px',
-          maxWidth: 'fit-content',
+          maxWidth: 'calc(100vw - 96px)',
+          overflowX: 'auto',
           zIndex: 999,
           display: 'flex',
           alignItems: 'center',
@@ -679,6 +682,8 @@ export default function App() {
           <ANMPortalLayout
             user={user}
             onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
+            onToast={showToast}
           />
           <Toast message={toast.message} visible={toast.visible} />
         </>
@@ -692,6 +697,7 @@ export default function App() {
           <CitizenPortalLayout
             user={user}
             onLogout={handleLogout}
+            onToast={showToast}
           />
           <Toast message={toast.message} visible={toast.visible} />
         </>
@@ -723,6 +729,11 @@ export default function App() {
           <div style={{ position: 'fixed', inset: 0, zIndex: 9998, overflowY: 'auto', background: '#090d16' }}>
             <TeleconsultationSuite
               prejoinedCall={activeCallSession}
+              patientData={
+                activeCallSession?.call?.patientId
+                  ? { id: activeCallSession.call.patientId, name: activeCallSession.call.patientName }
+                  : null
+              }
               currentUser={user}
               currentUserRole={user?.designation || user?.role}
               onEndCall={() => setActiveCallSession(null)}

@@ -816,10 +816,11 @@
 
 .tab-filter-pill-group {
   display: flex;
+  flex-wrap: wrap;
   background: #f1f5f9;
   padding: 4px;
   border-radius: 24px;
-  gap: 2px;
+  gap: 4px;
 }
 
 .tab-pill {
@@ -1135,8 +1136,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
   background: #ffffff;
-  padding: 24px 28px;
+  padding: 20px 24px;
   border-radius: 20px;
   border: 1px solid #eef2f6;
   box-shadow: var(--card-shadow);
@@ -1302,6 +1305,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-bottom: 28px;
   position: relative;
 }
@@ -1625,10 +1630,20 @@
     display: none;
   }
   .dashboard-content-area {
-    padding: 20px 16px;
+    padding: 16px 12px 88px;
   }
   .stats-grid {
     grid-template-columns: 1fr;
+  }
+  .feature-header {
+    padding: 16px;
+  }
+  .top-navbar {
+    height: auto;
+    min-height: 60px;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 

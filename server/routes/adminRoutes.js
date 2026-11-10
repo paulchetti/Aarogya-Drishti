@@ -73,11 +73,11 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
   }
 
   const deptCfg = DEPARTMENT_CONFIGS[designation];
-  const newId = `EMP-${deptCfg.shortLabel.replace(/[^A-Z]/g, '') || 'STF'}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const newId = `EMP-${deptCfg.shortLabel.replace(/[^A-Z]/g, '') || 'STF'}-${crypto.randomInt(1000, 10000)}`;
   const cleanPwd = password.trim();
   const passwordHash = hashPassword(cleanPwd);
   const finalFacility = facility?.trim() || `${mandal} ${deptCfg.defaultFacilitySuffix}`;
-  const finalRegId = regId?.trim() || `${deptCfg.regPrefix}2026-${Math.floor(10000 + Math.random() * 90000)}`;
+  const finalRegId = regId?.trim() || `${deptCfg.regPrefix}2026-${crypto.randomInt(10000, 100000)}`;
   const finalPhone = phone?.trim() || '+91 94912 00000';
   const finalEmail = email?.trim() || `${cleanUsername}@gmail.com`;
   const avatar =
@@ -276,7 +276,7 @@ router.get('/admin/system-state', requireRole('system_admin', 'district_admin'),
     lastBackup,
     lastBenchmark,
     dbSizeKb: Math.round((dbSizeBytes / 1024) * 10) / 10,
-    geminiConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY),
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     activeSessions: db.prepare('SELECT COUNT(*) AS cnt FROM sessions').get().cnt,
     auditCount: db.prepare('SELECT COUNT(*) AS cnt FROM audit_logs').get().cnt,
   });
@@ -332,7 +332,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
   const docCnt = db.prepare('SELECT COUNT(*) AS cnt FROM ehr_documents').get().cnt;
   const dbQueryMs = Math.max(1, Math.round(Number(process.hrtime.bigint() - startNs) / 1e5) / 10);
   const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
-  const geminiReady = Boolean(process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY);
+  const geminiReady = Boolean(process.env.GEMINI_API_KEY);
 
   const benchmark = {
     runAt: new Date().toISOString(),
@@ -359,7 +359,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
   return res.json({ success: true, benchmark });
 });
 
-router.get('/admin/edge-nodes', requireAuth, (req, res) => {
+router.get('/admin/edge-nodes', requireRole('district_admin', 'system_admin', 'phc_officer', 'specialist', 'anm'), (req, res) => {
   return res.json({ success: true, edgeNodes: getTelemetryState('edge_nodes', []) });
 });
 
@@ -385,7 +385,7 @@ router.post('/admin/edge-nodes/sync', requireRole('system_admin'), (req, res) =>
   return res.json({ success: true, edgeNodes: nodes });
 });
 
-router.get('/fleet/vans', requireAuth, (req, res) => {
+router.get('/fleet/vans', requireRole('district_admin', 'system_admin', 'phc_officer', 'specialist', 'anm'), (req, res) => {
   return res.json({ success: true, vans: getTelemetryState('van_fleet', []) });
 });
 
@@ -394,7 +394,12 @@ router.patch('/fleet/vans/:id', requireRole('district_admin', 'system_admin'), (
   const idx = vans.findIndex((v) => v.id === req.params.id);
   if (idx === -1) return res.status(404).json({ success: false, message: 'Mobile van not found' });
 
-  vans[idx] = { ...vans[idx], ...(req.body || {}) };
+  const body = req.body || {};
+  const allowedUpdates = {};
+  ['status', 'mandal', 'driver', 'location', 'screenedToday', 'nextCamp', 'notes', 'lastDispatch'].forEach((k) => {
+    if (body[k] !== undefined) allowedUpdates[k] = body[k];
+  });
+  vans[idx] = { ...vans[idx], ...allowedUpdates, updatedAt: new Date().toISOString() };
   saveTelemetryState('van_fleet', vans);
 
   writeAuditEvent({

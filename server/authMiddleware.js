@@ -10,6 +10,9 @@ import {
 } from './db.js';
 
 const AUTH_SECRET = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
+if (!process.env.AUTH_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn('[Security] AUTH_SECRET environment variable is not set; using fallback secret.');
+}
 
 export function getClientIp(req) {
   const fwd = req.headers['x-forwarded-for'];
@@ -114,8 +117,10 @@ export function resolveRequestSession(req) {
     return {
       session,
       userType: 'employee',
+      designation: emp.designation,
       user: {
         ...emp,
+        designation: emp.designation,
         fullName: emp.name,
         roleLabel: emp.role,
         role: emp.designation === 'phc_officer' ? 'doctor' : emp.designation,
@@ -180,21 +185,26 @@ export function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy =
   if (!imageInput || typeof imageInput !== 'string') return imageInput;
   if (!imageInput.startsWith('data:image/')) return imageInput;
 
-  const match = imageInput.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  const match = imageInput.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,(.+)$/i);
   if (!match) return imageInput;
 
-  const mimeType = match[1];
+  const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
   const base64Data = match[2];
-  const ext = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'jpg';
+  const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'png';
   const id = `MED-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const filename = `${id}.${ext}`;
-  const filePath = path.join(UPLOADS_DIR, filename);
+  const filePath = path.resolve(UPLOADS_DIR, filename);
 
-  fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-  db.prepare(`
-    INSERT INTO media_files (id, filename, mime_type, file_path, patient_id, uploaded_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, filename, mimeType, filePath, patientId, uploadedBy, new Date().toISOString());
-
-  return `/api/media/${id}`;
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+    db.prepare(`
+      INSERT INTO media_files (id, filename, mime_type, file_path, patient_id, uploaded_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, filename, mimeType, filePath, patientId, uploadedBy, new Date().toISOString());
+    return `/api/media/${id}`;
+  } catch (err) {
+    console.warn('[Media] Failed to persist uploaded image:', err.message);
+    return imageInput;
+  }
 }

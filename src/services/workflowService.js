@@ -199,7 +199,7 @@ export async function updateSpecialistOnCall(active) {
     method: 'PATCH',
     body: { active: Boolean(active) },
   });
-  return res.ok && res.data?.success ? Boolean(res.data.onCall) : Boolean(active);
+  return res.ok && res.data?.success ? Boolean(res.data.onCall) : null;
 }
 
 /* ==========================================================================

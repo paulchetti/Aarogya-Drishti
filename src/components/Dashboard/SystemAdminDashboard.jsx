@@ -481,8 +481,12 @@ export default function SystemAdminDashboard({
     if (onToast) onToast('⚡ Generated strong temporary credential password!');
   };
 
+  const [pendingRevokeEmp, setPendingRevokeEmp] = useState(null);
+
   const handleCopy = (text, id, label = 'Copied') => {
-    navigator.clipboard.writeText(text);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
     setCopiedId(id);
     if (onToast) onToast(`📋 ${label}: ${text}`);
     setTimeout(() => setCopiedId(''), 2500);
@@ -491,7 +495,9 @@ export default function SystemAdminDashboard({
   const handleCopyCredentials = (emp, plainPwd = '') => {
     const pwdLine = plainPwd ? `\nTemporary Password: ${plainPwd}` : '\nPassword: [SHA-256 Encrypted — Use Reset Password to issue a one-time temp code]';
     const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}${pwdLine}\nGmail (OTP Recovery): ${emp.email || 'N/A'}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
-    navigator.clipboard.writeText(text);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
     setCopiedId(`full-${emp.id}`);
     if (onToast) onToast(`📋 Copied account summary for ${emp.name}`);
     setTimeout(() => setCopiedId(''), 2500);
@@ -530,15 +536,18 @@ export default function SystemAdminDashboard({
   };
 
   const handleDeleteEmployee = async (id, name) => {
-    if (window.confirm(`Are you sure you want to revoke and delete login credentials for ${name}?`)) {
-      const res = await deleteEmployeeAsync(id);
-      if (res.success) {
-        setEmployees(getEmployees());
-        await refreshAuditLogsFromServer();
-        if (onToast) onToast(`Revoked credentials for ${name}`);
-      } else if (onToast) {
-        onToast(res.message || 'Unable to revoke credentials.');
-      }
+    if (pendingRevokeEmp?.id !== id) {
+      setPendingRevokeEmp({ id, name });
+      return;
+    }
+    setPendingRevokeEmp(null);
+    const res = await deleteEmployeeAsync(id);
+    if (res.success) {
+      setEmployees(getEmployees());
+      await refreshAuditLogsFromServer();
+      if (onToast) onToast(`Revoked credentials for ${name}`);
+    } else if (onToast) {
+      onToast(res.message || 'Unable to revoke credentials.');
     }
   };
 
@@ -869,27 +878,40 @@ export default function SystemAdminDashboard({
                   </div>
 
                   <div className="donut-legend-col">
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#8b5cf6' }} />
-                        <span className="d-label">Gemini 1.5 Flash Vision</span>
-                      </div>
-                      <span className="d-percent">52%</span>
-                    </div>
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#06b6d4' }} />
-                        <span className="d-label">YOLOv8 Edge Quantized</span>
-                      </div>
-                      <span className="d-percent">32%</span>
-                    </div>
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#10b981' }} />
-                        <span className="d-label">Local Cache Hits</span>
-                      </div>
-                      <span className="d-percent">16%</span>
-                    </div>
+                    {(() => {
+                      const aiEvs = auditEvents.filter((e) => /ai|scan|vision|gemini/i.test(`${e.event} ${e.resource}`)).length;
+                      const syncEvs = auditEvents.filter((e) => /sync|edge|backup|node/i.test(`${e.event} ${e.resource}`)).length;
+                      const totalEvs = Math.max(1, auditEvents.length);
+                      const otherEvs = Math.max(0, auditEvents.length - aiEvs - syncEvs);
+                      const pctAi = Math.round((aiEvs / totalEvs) * 100) || 40;
+                      const pctSync = Math.round((syncEvs / totalEvs) * 100) || 30;
+                      const pctCache = Math.max(0, 100 - pctAi - pctSync) || (otherEvs ? Math.round((otherEvs / totalEvs) * 100) : 30);
+                      return (
+                        <>
+                          <div className="donut-legend-row">
+                            <div className="donut-legend-left">
+                              <span className="d-dot" style={{ backgroundColor: '#8b5cf6' }} />
+                              <span className="d-label">Gemini AI &amp; Auth Operations</span>
+                            </div>
+                            <span className="d-percent">{pctAi}%</span>
+                          </div>
+                          <div className="donut-legend-row">
+                            <div className="donut-legend-left">
+                              <span className="d-dot" style={{ backgroundColor: '#06b6d4' }} />
+                              <span className="d-label">Edge Nodes &amp; DB Backups</span>
+                            </div>
+                            <span className="d-percent">{pctSync}%</span>
+                          </div>
+                          <div className="donut-legend-row">
+                            <div className="donut-legend-left">
+                              <span className="d-dot" style={{ backgroundColor: '#10b981' }} />
+                              <span className="d-label">System Audit Events</span>
+                            </div>
+                            <span className="d-percent">{pctCache}%</span>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1014,8 +1036,16 @@ export default function SystemAdminDashboard({
                                 onClick={async () => {
                                   const resetRes = await resetEmployeePasswordAsync(emp.id);
                                   if (resetRes?.success) {
+                                    setEmployees(getEmployees());
+                                    setRecentlyCreated({
+                                      ...(resetRes.employee || emp),
+                                      temporaryPassword: resetRes.temporaryPassword,
+                                      bannerTitle: 'Temporary Password Reset Issued!',
+                                    });
                                     await refreshAuditLogsFromServer();
                                     if (onToast) onToast(`Temporary password issued for ${emp.username}: ${resetRes.temporaryPassword}`);
+                                  } else if (onToast) {
+                                    onToast(resetRes?.message || 'Unable to reset temporary password.');
                                   }
                                 }}
                                 style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: '6px', cursor: 'pointer', color: '#92400e', padding: '2px 7px', fontSize: '0.7rem', fontWeight: 700 }}
@@ -1422,6 +1452,14 @@ export default function SystemAdminDashboard({
                       Stored hashed in SHA-256! Copy this temporary password before dismissing.
                     </span>
                   </div>
+                </div>
+              )}
+
+              {/* Success Alert */}
+              {empFormSuccess && (
+                <div style={{ background: '#ecfdf5', border: '1px solid #86efac', borderRadius: '8px', padding: '10px 14px', color: '#166534', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+                  <CheckCircle2 size={16} />
+                  <span>{empFormSuccess}</span>
                 </div>
               )}
 
@@ -2031,23 +2069,60 @@ export default function SystemAdminDashboard({
                                     <span>{isFullCopied ? '✓ Copied' : 'Summary'}</span>
                                   </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteEmployee(emp.id, emp.name)}
-                                    style={{
-                                      background: '#fff1f2',
-                                      border: '1px solid #fecdd3',
-                                      borderRadius: '6px',
-                                      padding: '4px 8px',
-                                      fontSize: '0.72rem',
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                      color: '#e11d48',
-                                    }}
-                                    title="Revoke & Delete Credentials"
-                                  >
-                                    <Trash2 size={12} />
-                                  </button>
+                                  {pendingRevokeEmp?.id === emp.id ? (
+                                    <span style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteEmployee(emp.id, emp.name)}
+                                        style={{
+                                          background: '#dc2626',
+                                          color: '#fff',
+                                          border: 'none',
+                                          borderRadius: '6px',
+                                          padding: '4px 8px',
+                                          fontSize: '0.7rem',
+                                          fontWeight: 700,
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        Confirm
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPendingRevokeEmp(null)}
+                                        style={{
+                                          background: '#f1f5f9',
+                                          color: '#334155',
+                                          border: '1px solid #cbd5e1',
+                                          borderRadius: '6px',
+                                          padding: '4px 7px',
+                                          fontSize: '0.7rem',
+                                          fontWeight: 700,
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        Cancel
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteEmployee(emp.id, emp.name)}
+                                      style={{
+                                        background: '#fff1f2',
+                                        border: '1px solid #fecdd3',
+                                        borderRadius: '6px',
+                                        padding: '4px 8px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        color: '#e11d48',
+                                      }}
+                                      title="Revoke & Delete Credentials"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>

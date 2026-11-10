@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   AlertTriangle,
   Hospital,
+  Building2,
   UserCheck,
   Calendar,
   CheckCircle,
@@ -43,6 +44,21 @@ export default function InitiateReferralModal({
   ]);
   const [isSuccess, setIsSuccess] = useState(false);
   const [createdReferral, setCreatedReferral] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen || !patient) return;
+    setPriority('urgent');
+    setClinicalRationale(
+      `${patient.name} (${patient.ageSex}) from ${patient.village}, ${patient.mandal} Mandal presents with persistent oral lesion. Habit history: ${patient.exposureHistory?.map((h) => h.label).join(', ') || 'Tobacco chewing'}. Gemini AI triage indicates elevated suspicion. Urgent tele-oncology consult and diagnostic punch biopsy requested.`
+    );
+    setIndicatedWorkups([
+      'Punch Biopsy (Histopathology)',
+      'Brush Cytology Review',
+      'Clinical Staging',
+    ]);
+    setIsSuccess(false);
+    setCreatedReferral(null);
+  }, [isOpen, patient?.id]);
 
   if (!isOpen || !patient) return null;
 

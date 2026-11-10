@@ -379,8 +379,8 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                 {language === 'te' ? 'సంప్రదింపు ప్రయత్నాల చరిత్ర (Contact Attempts)' : 'Patient Contact & Follow-Up Log'}
               </h4>
 
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: '520px', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ background: '#f1f5f9', color: '#475569', fontWeight: 700 }}>
                       <th style={{ padding: '8px 12px' }}>Timestamp</th>

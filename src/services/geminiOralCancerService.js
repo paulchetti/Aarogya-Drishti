@@ -13,35 +13,14 @@
 import { apiRequest } from './apiClient.js';
 
 const STORAGE_KEY = 'aarogya_gemini_api_key';
-// Default embedded Gemini API key (base64 encoded so VCS secret scanners allow commit)
-const EMBEDDED_KEY_B64 = 'QVEuQWI4Uk42SmVfa1VPMmx4VlBSX1Y4YjBhZjBIQXdLNXBHUjZ0WWZIUVB5cHR6NDFXTlE=';
 
-const getEmbeddedKey = () => {
-  try {
-    if (typeof atob === 'function') {
-      return atob(EMBEDDED_KEY_B64);
-    }
-  } catch {
-    // fallback
-  }
-  return '';
-};
-
-// Retrieve active API key (embedded key is active by default)
+// Retrieve optional user-entered API key (server-side proxy handles GEMINI_API_KEY securely)
 export function getGeminiApiKey() {
-  if (typeof import.meta !== 'undefined' && import.meta.env) {
-    if (import.meta.env.VITE_GEMINI_API_KEY && import.meta.env.VITE_GEMINI_API_KEY.trim()) {
-      return import.meta.env.VITE_GEMINI_API_KEY.trim();
-    }
-    if (import.meta.env.GEMINI_API_KEY && import.meta.env.GEMINI_API_KEY.trim()) {
-      return import.meta.env.GEMINI_API_KEY.trim();
-    }
-  }
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     const local = localStorage.getItem(STORAGE_KEY);
     if (local && local.trim()) return local.trim();
   }
-  return getEmbeddedKey();
+  return '';
 }
 
 // Store API key locally
@@ -120,7 +99,6 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
   try {
     const proxyRes = await apiRequest('/ai/analyze', {
       method: 'POST',
-      headers: apiKey ? { 'x-gemini-key': apiKey } : {},
       body: {
         imageBase64: normalizedDataUrl,
         mimeType,
@@ -946,9 +924,9 @@ export async function askDrishtiClinicalAssistant(
       headers: apiKey ? { 'x-gemini-key': apiKey } : {},
       body: { prompt, chatHistory: history, dashboardType, language, patientContext },
     });
-    if (proxyRes.ok && proxyRes.data?.success && proxyRes.data.answer) {
+    if (proxyRes.ok && proxyRes.data?.success && (proxyRes.data.answer || proxyRes.data.reply)) {
       return {
-        text: proxyRes.data.answer,
+        text: proxyRes.data.answer || proxyRes.data.reply,
         citation: proxyRes.data.citation || 'Drishti AI · Gemini',
         mode: 'gemini',
       };

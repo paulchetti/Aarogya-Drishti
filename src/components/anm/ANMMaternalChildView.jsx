@@ -31,7 +31,7 @@ export default function ANMMaternalChildView({ onStartTeleconsult }) {
     try {
       const rows = await fetchMaternalChildRecords();
       const anc = (rows || [])
-        .filter((r) => r.recordType === 'ANC')
+        .filter((r) => String(r.recordType || '').toUpperCase() === 'ANC')
         .map((r) => ({
           id: r.id,
           name: r.patientName,
@@ -53,7 +53,7 @@ export default function ANMMaternalChildView({ onStartTeleconsult }) {
         }));
 
       const imm = (rows || [])
-        .filter((r) => r.recordType !== 'ANC')
+        .filter((r) => String(r.recordType || '').toUpperCase() !== 'ANC')
         .map((r) => ({
           id: r.id,
           childName: r.patientName,

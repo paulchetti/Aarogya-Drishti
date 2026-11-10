@@ -1074,28 +1074,57 @@ html, body {
   z-index: 2;
 }
 
-.hero-content {
+.hero-content,
+.hero-content-layer {
   position: relative;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.hero-content h3 {
+.hero-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: rgba(249, 115, 22, 0.22);
+  border: 1px solid rgba(251, 146, 60, 0.45);
+  color: #fed7aa;
+}
+
+.hero-content h3,
+.hero-title {
   margin: 0 0 3px 0;
   font-family: var(--font-heading);
   font-size: 17px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
+  color: #ffffff;
 }
 
-.hero-content h3 span {
+.hero-content h3 span,
+.hero-title span {
   color: #f97316;
 }
 
-.hero-content p {
+.hero-content p,
+.hero-desc {
   margin: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: #e2e8f0;
-  line-height: 1.35;
+  line-height: 1.4;
+}
+
+.dash-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
 }
 
 /* 4 ACTION BUTTONS (NO WRAP, CLEAN ALIGNMENT) */
@@ -1544,5 +1573,8 @@ html, body {
   }
   .welcome-photo-bg {
     display: none;
+  }
+  .dash-quick-actions {
+    grid-template-columns: 1fr;
   }
 }

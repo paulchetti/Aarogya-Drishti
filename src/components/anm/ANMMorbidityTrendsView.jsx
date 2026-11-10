@@ -46,7 +46,7 @@ export default function ANMMorbidityTrendsView() {
     patients.filter((p) => p.aiAssessment?.finding === 'suspicious_finding' || p.oralLesionSite || (p.suspicionScore && parseInt(p.suspicionScore, 10) >= 60)).length +
     ncdScreenings.filter((s) => s.oralLesionFlag).length;
   const tobaccoHabitCases = patients.filter((p) => Array.isArray(p.exposureHistory) && p.exposureHistory.some((e) => e.active)).length;
-  const ancHighRisk = mchRecords.filter((m) => m.recordType === 'ANC' && m.riskFlag && m.riskFlag !== 'Normal').length;
+  const ancHighRisk = mchRecords.filter((m) => String(m.recordType || '').toUpperCase() === 'ANC' && m.riskFlag && m.riskFlag !== 'Normal').length;
   const totalEvaluated = Math.max(1, patients.length + ncdScreenings.length);
 
   const monthlyTrends = ITDA_PADERU_MANDALS.slice(0, 6).map((m) => {

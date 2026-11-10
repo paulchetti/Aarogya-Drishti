@@ -119,6 +119,7 @@ function listCallInvites(callId) {
 router.get('/calls/directory', requireAuth, (req, res) => {
   const actor = getCurrentActor(req);
   const q = String(req.query.q || '').trim().toLowerCase();
+  const isCitizenCaller = req.auth?.userType === 'citizen';
 
   const employees = db
     .prepare("SELECT * FROM employees WHERE status = 'Active' ORDER BY name ASC")
@@ -128,29 +129,32 @@ router.get('/calls/directory', requireAuth, (req, res) => {
       userType: 'employee',
       name: e.name,
       role: e.role,
+      roleLabel: e.role,
       designation: e.designation,
       facility: e.facility,
       mandal: e.mandal,
-      username: e.username,
-      email: e.email,
+      ...(isCitizenCaller ? {} : { username: e.username, email: e.email }),
       avatar: e.avatar,
     }));
 
-  const citizens = db
-    .prepare('SELECT * FROM citizens ORDER BY name ASC')
-    .all()
-    .map((c) => ({
-      id: c.id,
-      userType: 'citizen',
-      name: c.name,
-      role: 'Citizen / Patient',
-      designation: 'citizen',
-      facility: `${c.mandal || 'Paderu'} Village`,
-      mandal: c.mandal || 'Paderu',
-      username: c.email,
-      email: c.email,
-      avatar: c.avatar,
-    }));
+  const citizens = isCitizenCaller
+    ? []
+    : db
+        .prepare('SELECT * FROM citizens ORDER BY name ASC')
+        .all()
+        .map((c) => ({
+          id: c.id,
+          userType: 'citizen',
+          name: c.name,
+          role: 'Citizen / Patient',
+          roleLabel: 'Citizen / Patient',
+          designation: 'citizen',
+          facility: `${c.mandal || 'Paderu'} Village`,
+          mandal: c.mandal || 'Paderu',
+          username: c.email,
+          email: c.email,
+          avatar: c.avatar,
+        }));
 
   const combined = [...employees, ...citizens].filter((person) => {
     if (person.id === actor.id) return false;
@@ -173,7 +177,7 @@ router.post('/calls/host', requireAuth, (req, res) => {
   const randomTag = crypto.randomBytes(2).toString('hex');
   const roomCode = requestedRoom
     ? cleanSlug(`${requestedRoom}-${randomTag}`)
-    : `call-${cleanSlug(actor.name.split(' ')[0], 'ad')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    : `call-${cleanSlug(actor.name.split(' ')[0], 'ad')}-${crypto.randomInt(1000, 10000)}-${randomTag}`;
 
   const callId = `CALL-${Date.now()}-${randomTag}`;
   const hostPeerId = buildParticipantPeerId(roomCode, actor.id);
@@ -507,8 +511,16 @@ router.post('/calls/:callId/end', requireAuth, (req, res) => {
     return res.status(404).json({ success: false, message: 'Call not found.' });
   }
 
+  const isHost = call.host_user_id === actor.id;
+  const invite = db
+    .prepare('SELECT * FROM video_call_invites WHERE call_id = ? AND invited_user_id = ?')
+    .get(call.id, actor.id);
+  if (!isHost && !invite) {
+    return res.status(403).json({ success: false, message: 'Not authorized to end or leave this call.' });
+  }
+
   const nowIso = new Date().toISOString();
-  if (call.host_user_id === actor.id) {
+  if (isHost) {
     db.prepare(`
       UPDATE video_calls SET status = 'ended', ended_at = ? WHERE id = ?
     `).run(nowIso, call.id);

@@ -718,6 +718,12 @@
     bottom: 12px;
     right: 12px;
   }
+  .ai-robot-mascot-trigger {
+    left: auto !important;
+    top: auto !important;
+    right: 12px !important;
+    bottom: 16px !important;
+  }
   .ai-robot-speech-bubble {
     display: none;
   }
@@ -726,10 +732,11 @@
     height: 66px;
   }
   .ai-chat-window {
-    bottom: 10px;
-    right: 10px;
-    left: 10px;
-    width: auto;
+    top: auto !important;
+    bottom: 10px !important;
+    right: 10px !important;
+    left: 10px !important;
+    width: auto !important;
     height: min(540px, calc(100dvh - 80px));
     border-radius: 16px;
   }

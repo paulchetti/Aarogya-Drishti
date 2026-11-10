@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -573,7 +574,7 @@ seedIfEmpty();
 seedWorkflowTablesIfEmpty();
 
 export function pushNotification({ recipientRole = 'all', recipientUserId = '', title, message, category = 'clinical', severity = 'info', linkTarget = '' }) {
-  const id = `NOTIF-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const id = `NOTIF-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const now = new Date().toISOString();
   db.prepare(`
     INSERT INTO notifications (id, recipient_role, recipient_user_id, title, message, category, severity, link_target, is_read, created_at)
@@ -628,14 +629,22 @@ export function mapCitizenRow(row) {
   };
 }
 
+function safeJsonParse(raw, fallback) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
 export function getAllPatientObjects() {
   const rows = db.prepare('SELECT data_json FROM patients ORDER BY updated_at DESC').all();
-  return rows.map((r) => JSON.parse(r.data_json));
+  return rows.map((r) => safeJsonParse(r.data_json, null)).filter(Boolean);
 }
 
 export function getPatientObjectById(id) {
   const row = db.prepare('SELECT data_json FROM patients WHERE id = ?').get(id);
-  return row ? JSON.parse(row.data_json) : null;
+  return row ? safeJsonParse(row.data_json, null) : null;
 }
 
 export function savePatientObject(patientObj, explicitUpdatedAt = null) {
@@ -681,7 +690,7 @@ export function savePatientObject(patientObj, explicitUpdatedAt = null) {
 }
 
 export function writeAuditEvent({ actor, role, event, resource, ip = 'Web Client', status = 'SUCCESS', statusClass = 'normal' }) {
-  const id = `AUD-${Math.floor(100000 + Math.random() * 899999)}`;
+  const id = `AUD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   const now = new Date();
   const timeDisplay = now.toLocaleString('en-IN', {
     day: '2-digit',

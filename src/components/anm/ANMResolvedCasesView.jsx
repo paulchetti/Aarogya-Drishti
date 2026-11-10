@@ -68,7 +68,7 @@ export default function ANMResolvedCasesView() {
           id: r.id,
           citizenName: r.patientName,
           age: r.ageOrDob || 'Child/ANC',
-          gender: r.recordType === 'ANC' ? 'Female' : 'Child',
+          gender: String(r.recordType || '').toUpperCase() === 'ANC' ? 'Female' : 'Child',
           hamlet: `${r.village || 'G. Madugula'} (${r.mandal || 'Paderu'})`,
           abhaId: r.id,
           categoryTag: 'Maternal',

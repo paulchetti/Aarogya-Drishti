@@ -115,7 +115,7 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
     }
 
     const doc = await uploadEhrDocument({
-      patientId: patientId || 'ADP-2026-0046',
+      patientId: patientId || currentUser?.matchedPatientId || '',
       patientName: patient?.name || currentUser?.name || 'Citizen Patient',
       docType: uploadType,
       title: uploadTitle || uploadFile?.name || 'Clinical Document',
@@ -232,6 +232,11 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
       {/* Tab 1: Active Prescriptions */}
       {activeTab === 'prescriptions' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '20px' }}>
+          {prescriptions.length === 0 && (
+            <div className="form-card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '32px', color: '#64748b' }}>
+              No active prescriptions recorded for this profile yet. Prescriptions issued during consultations appear here automatically.
+            </div>
+          )}
           {prescriptions.map((rx) => {
             const coursePercent = Math.min(
               100,

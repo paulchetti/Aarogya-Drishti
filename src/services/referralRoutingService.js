@@ -1163,10 +1163,12 @@ export async function flushOfflineSyncQueue() {
 
   for (const item of queue) {
     const res = await apiRequest(item.path, { method: 'POST', body: item.body });
-    if (res.networkOffline) {
+    if (res.networkOffline || res.status === 401 || res.status >= 500) {
       remaining.push(item);
-    } else {
+    } else if (res.ok) {
       flushed++;
+    } else {
+      console.warn('Dropped non-retryable queued mutation:', item.path, res.status, res.data?.message);
     }
   }
 
@@ -1669,19 +1671,26 @@ export function getDistrictAggregateIndicators(mandalFilter = 'all') {
 
   return {
     mandalFilter,
+    totalPatientsInDb: totalScreened,
     totalScreened,
     moReviewed,
+    phcReviewsCompleted: moReviewed,
     moReviewRate,
     suspiciousCount,
+    suspiciousAbnormalities: suspiciousCount,
     suspiciousRate,
     specialistReferrals,
+    specialistReferralsIssued: specialistReferrals,
     referralRate,
     biopsiesScheduled,
+    biopsiesPending: Math.max(0, biopsiesScheduled - biopsiesCompleted),
     biopsiesCompleted,
     confirmedPrecancer,
     confirmedMalignancy,
+    clinicianConfirmedCancers: confirmedMalignancy,
     treatmentLinked,
     treatmentLinkageRate,
+    followUpCompletionPct: treatmentLinkageRate,
     lossToFollowUpRate: `${lossToFollowUp}%`,
     averageDaysToReview: '1.8 Days',
     averageDaysToSpecialist: '3.2 Days',

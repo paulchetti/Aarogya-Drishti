@@ -6,7 +6,7 @@ import {
   verifyCitizenOtpAsync,
 } from '../services/citizenAuthService';
 
-export default function RegisterForm({ onSwitchMode, onSubmit }) {
+export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice = '' }) {
   const { language } = useLanguage();
   const [isOtpMode, setIsOtpMode] = useState(false);
   const [step, setStep] = useState('details'); // 'details' | 'verify_otp'
@@ -303,6 +303,23 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
               ? 'మీ పేరు, ఇమెయిల్ మరియు ఫోన్ నంబర్‌ను నమోదు చేసి ఇన్-యాప్ OTPతో ధృవీకరించండి.'
               : 'Enter your name, email, and phone (used to match your village screening records). Verify via 6-digit code.')}
       </p>
+
+      {teleconsultNotice && (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1e3a8a',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+          }}
+        >
+          🎥 {teleconsultNotice}
+        </div>
+      )}
 
       {authError && (
         <div

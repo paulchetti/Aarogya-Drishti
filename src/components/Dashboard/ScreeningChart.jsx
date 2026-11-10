@@ -1,19 +1,56 @@
 import React, { useState } from 'react';
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const completedFollowUps = [19, 24, 23, 27, 30, 35, 34, 29, 31, 30, 32, 36];
-const pendingFollowUps = [6, 9, 8, 11, 13, 15, 14, 11, 13, 11, 14, 16];
+const defaultMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const defaultCompleted = [19, 24, 23, 27, 30, 35, 34, 29, 31, 30, 32, 36];
+const defaultPending = [6, 9, 8, 11, 13, 15, 14, 11, 13, 11, 14, 16];
 
-export default function ScreeningChart() {
+export default function ScreeningChart({ patients = null, followups = null }) {
   const [hoverIndex, setHoverIndex] = useState(null);
+
+  // Derive live mandal-by-mandal or cohort breakdown from DB records when supplied
+  let months = defaultMonths;
+  let completedFollowUps = defaultCompleted;
+  let pendingFollowUps = defaultPending;
+
+  if (Array.isArray(patients) && patients.length > 0) {
+    const bucketMap = new Map();
+    patients.forEach((p) => {
+      const label = (p.mandal || 'Paderu').split(' ')[0].slice(0, 7);
+      if (!bucketMap.has(label)) bucketMap.set(label, { completed: 0, pending: 0 });
+      const b = bucketMap.get(label);
+      if (p.status === 'biopsy_endorsed' || p.status === 'closed' || (p.appointments && p.appointments.length > 0)) {
+        b.completed += 1;
+      } else {
+        b.pending += 1;
+      }
+    });
+    if (Array.isArray(followups)) {
+      followups.forEach((f) => {
+        const label = (f.mandal || 'Paderu').split(' ')[0].slice(0, 7);
+        if (!bucketMap.has(label)) bucketMap.set(label, { completed: 0, pending: 0 });
+        const b = bucketMap.get(label);
+        if (f.status === 'completed') b.completed += 1;
+        else b.pending += 1;
+      });
+    }
+    const keys = Array.from(bucketMap.keys()).slice(0, 12);
+    if (keys.length >= 2) {
+      months = keys;
+      completedFollowUps = keys.map((k) => bucketMap.get(k).completed);
+      pendingFollowUps = keys.map((k) => bucketMap.get(k).pending);
+    }
+  }
 
   const width = 480;
   const height = 190;
   const paddingX = 30;
   const paddingY = 20;
-  const maxY = 50;
+  const peakVal = Math.max(5, ...completedFollowUps, ...pendingFollowUps);
+  const maxY = Math.ceil(peakVal * 1.25 / 5) * 5;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxY * r));
 
-  const getX = (i) => paddingX + (i * (width - 2 * paddingX)) / (months.length - 1);
+  const getX = (i) =>
+    months.length <= 1 ? width / 2 : paddingX + (i * (width - 2 * paddingX)) / (months.length - 1);
   const getY = (val) => height - paddingY - (val * (height - 2 * paddingY)) / maxY;
 
   const makeSmoothCurve = (data) => {
@@ -64,7 +101,7 @@ export default function ScreeningChart() {
           </defs>
 
           {/* Grid lines */}
-          {[0, 10, 20, 30, 40, 50].map((tick) => (
+          {ticks.map((tick) => (
             <g key={tick}>
               <line
                 x1={paddingX}

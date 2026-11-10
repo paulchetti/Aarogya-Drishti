@@ -1511,6 +1511,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     type="button"
                     onClick={() => {
                       const printWindow = window.open('', '_blank');
+                      if (!printWindow) return;
                       printWindow.document.write(`
                         <html>
                           <head>

@@ -394,29 +394,23 @@ export default function TeleconsultationSuite({
 
   const pData = patientData || {};
   const patient = {
-    id: pData.id || pData.abhaId || 'AD-2025-1047',
+    id: pData.id || pData.abhaId || activeCall?.patientId || '',
     name: pData.name || activeCall?.patientName || 'Patient Record',
     nameTe: pData.nameTe || activeCall?.patientName || 'రోగి',
-    age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0], 10) : 62),
+    age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0], 10) : '--'),
     gender: pData.gender || (typeof pData.ageSex === 'string' && pData.ageSex.includes('M') ? 'Male' : 'Female'),
-    ageSex: typeof pData.ageSex === 'string' ? pData.ageSex : `${pData.age || 62} / ${pData.gender === 'Male' ? 'M' : 'F'}`,
-    phone: pData.phone || '+91 98765 43210',
+    ageSex: typeof pData.ageSex === 'string' ? pData.ageSex : `${pData.age || '--'} / ${pData.gender === 'Male' ? 'M' : 'F'}`,
+    phone: pData.phone || pData.contact || '',
     avatar: pData.avatar || (pData.gender === 'Male' ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80' : 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'),
-    village: pData.village || pData.location || 'G. Madugula',
-    mandal: pData.mandal || 'Paderu Catchment',
-    assignedPhc: pData.assignedPhc || { name: 'G. Madugula Primary Health Centre' },
-    assignedAnm: pData.assignedAnm || { name: 'Lakshmi Devi, GNM' },
-    exposureHistory: pData.exposureHistory || [
-      { label: 'Tobacco Habit: Yes (Adda Poga / Gutkha)' },
-      { label: 'Reverse Smoking (10 yrs)' },
-    ],
-    symptoms: pData.symptoms || [
-      { label: 'White patch on right buccal mucosa' },
-      { label: 'Burning sensation on spicy foods' },
-    ],
+    village: pData.village || pData.location || 'Paderu Catchment',
+    mandal: pData.mandal || 'ASR District',
+    assignedPhc: pData.assignedPhc || { name: 'Catchment PHC' },
+    assignedAnm: pData.assignedAnm || { name: 'Sub-Centre ANM' },
+    exposureHistory: pData.exposureHistory || [],
+    symptoms: pData.symptoms || [],
     aiAssessment: pData.aiAssessment || {
-      triageClassification: 'High Suspicion - Potentially Malignant',
-      concordanceScore: 89,
+      triageClassification: 'Pending Visual Assessment',
+      concordanceScore: null,
     },
   };
 
@@ -1058,13 +1052,20 @@ export default function TeleconsultationSuite({
       setCapturedOralPhoto(capturedUrl);
       setActiveSideTab('clinical');
       broadcastWebRTCData({ type: 'snapshot', photoUrl: capturedUrl });
-      saveScreeningAssessment(patient.id, {
-        site: 'Teleconsultation Snapshot',
-        image: capturedUrl,
-        aiResult: patient.aiAssessment,
-        action: 'teleconsult_snapshot',
-        clinicianSignature: `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`,
-      });
+      if (patient.id) {
+        saveScreeningAssessment(patient.id, {
+          site: 'Teleconsultation Snapshot',
+          image: capturedUrl,
+          aiResult: patient.aiAssessment
+            ? {
+                ...patient.aiAssessment,
+                confidenceScore: patient.aiAssessment.confidenceScore ?? patient.aiAssessment.concordanceScore ?? 0,
+              }
+            : null,
+          action: 'teleconsult_snapshot',
+          clinicianSignature: `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`,
+        });
+      }
     } catch (e) {
       console.warn('Snapshot capture fallback:', e);
     }
@@ -2428,13 +2429,13 @@ export default function TeleconsultationSuite({
               <div>
                 <h4 className="telemed-patient-name">{patient.name || 'Lakshmi Devi'}</h4>
                 <div className="telemed-patient-meta">
-                  Age: {patient.age || 62} | {patient.gender || (typeof patient.ageSex === 'string' && patient.ageSex.includes('F') ? 'Female' : 'Male')}
+                  Age: {patient.age || '--'} | {patient.gender || (typeof patient.ageSex === 'string' && patient.ageSex.includes('F') ? 'Female' : 'Male')}
                 </div>
                 <div className="telemed-patient-field">
-                  <strong>Patient ID:</strong> {patient.id || 'AD-2025-1047'}
+                  <strong>Patient ID:</strong> {patient.id || 'General Session'}
                 </div>
                 <div className="telemed-patient-field">
-                  <strong>Mobile:</strong> {patient.phone || '+91 98765 43210'}
+                  <strong>Mobile:</strong> {patient.phone || 'Not provided'}
                 </div>
               </div>
 
@@ -2493,17 +2494,17 @@ export default function TeleconsultationSuite({
                 <Sparkles size={16} color="#4f46e5" />
                 <span>AI Screening Result</span>
               </h3>
-              <span className={`telemed-ai-result-badge ${(patient.aiAssessment?.concordanceScore || 85) > 50 ? 'high-risk' : ''}`}>
-                {(patient.aiAssessment?.concordanceScore || 85) > 50 ? '● High Suspicion' : '✔ Low Risk'}
+              <span className={`telemed-ai-result-badge ${(patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? 0) > 50 ? 'high-risk' : ''}`}>
+                {(patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? 0) > 50 ? '● High Suspicion' : (patient.aiAssessment?.concordanceScore ? '✔ Low Risk' : 'Pending Review')}
               </span>
             </div>
 
             <div className="telemed-ai-desc">
               {patient.aiAssessment?.doctorAgreement?.notes ||
                 patient.aiAssessment?.classification ||
-                ((patient.aiAssessment?.concordanceScore || 85) > 50
+                ((patient.aiAssessment?.concordanceScore ?? 0) > 50
                   ? 'AI vision detects localized mucosal thickening with irregular margins on right buccal mucosa.'
-                  : 'No suspicious oral lesions identified. Routine surveillance recommended.')}
+                  : 'No suspicious oral lesions recorded yet. Capture a snapshot during the call to log visual evaluation.')}
             </div>
 
             <span
@@ -2608,7 +2609,7 @@ export default function TeleconsultationSuite({
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                 <strong style={{ fontSize: '13px', color: '#0f172a' }}>Triage Classification:</strong>
                 <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>
-                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'Potentially Malignant'} ({patient.aiAssessment?.concordanceScore || 89}% Concordance)
+                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'Visual Review Pending'} ({patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? '--'}% Concordance)
                 </span>
               </div>
               <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>

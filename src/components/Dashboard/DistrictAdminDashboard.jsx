@@ -1490,7 +1490,7 @@ export default function DistrictAdminDashboard({
                         </td>
                         <td style={{ fontWeight: 800, color: '#16a34a', fontSize: '0.95rem' }}>₹{w.earnedIncentive.toLocaleString()}</td>
                         <td>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: dbtDisbursed ? '#16a34a' : '#ea580c' }}>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: (w.rawStatus === 'disbursed' || dbtDisbursed) ? '#16a34a' : '#ea580c' }}>
                             {w.status}
                           </span>
                         </td>

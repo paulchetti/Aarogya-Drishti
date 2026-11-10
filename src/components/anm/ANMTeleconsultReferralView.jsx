@@ -35,7 +35,7 @@ export default function ANMTeleconsultReferralView({ onStartTeleconsult }) {
       setSpecialistOnCall(Boolean(schedRes?.onCall));
       const allUsers = Array.isArray(dirRes) ? dirRes : (dirRes?.contacts || dirRes?.users || []);
       setDoctors(
-        allUsers.filter((u) => ['phc_officer', 'specialist'].includes(u.role)).slice(0, 4)
+        allUsers.filter((u) => ['phc_officer', 'specialist'].includes(u.designation || u.role)).slice(0, 4)
       );
 
       const specRefs = getSpecialistReferrals();

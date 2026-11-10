@@ -43,7 +43,7 @@ export default function AppointmentSchedulingModal({
 
   const [consultType, setConsultType] = useState('teleconsult');
   const [specialty, setSpecialty] = useState('Head & Neck Surgical Oncology');
-  const [facility, setFacility] = useState(TERTIARY_SPECIALIST_CENTER.name);
+  const [facility, setFacility] = useState(TERTIARY_SPECIALIST_CENTER.hospitalName);
   const [selectedDoctor, setSelectedDoctor] = useState('Dr. Ananya Varma, MD (Surgical Oncology)');
   const [slotDate, setSlotDate] = useState(() => {
     const tomorrow = new Date();
@@ -63,12 +63,18 @@ export default function AppointmentSchedulingModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setIsBooked(false);
+    setBookingConfirmation(null);
+    setSelectedSlotId('');
+    if (initialPatient?.id) {
+      setSelectedPatientId(initialPatient.id);
+    }
     fetchSchedules()
       .then((res) => setServerSlots(res.slots || []))
       .catch(() => {});
-  }, [isOpen]);
+  }, [isOpen, initialPatient?.id]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !currentPatient) return null;
 
   const availableSlots =
     serverSlots.filter((s) => s.status === 'available').length > 0
@@ -371,7 +377,7 @@ export default function AppointmentSchedulingModal({
                     fontWeight: 600,
                   }}
                 >
-                  <option value={TERTIARY_SPECIALIST_CENTER.name}>Area Hospital Paderu (Tribal Oncology Hub)</option>
+                  <option value={TERTIARY_SPECIALIST_CENTER.hospitalName}>Area Hospital Paderu (Tribal Oncology Hub)</option>
                   <option value="King George Hospital (KGH) - Visakhapatnam">King George Hospital (KGH) Visakhapatnam</option>
                   <option value="Mahatma Gandhi Cancer Hospital (MGCHRI) - Vizag">MGCHRI Comprehensive Cancer Centre</option>
                 </select>
@@ -402,7 +408,7 @@ export default function AppointmentSchedulingModal({
 
             {/* Step 4: Date & Available Slots */}
             <div style={{ marginBottom: '18px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '14px', alignItems: 'end' }}>
+              <div className="appt-date-slots-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '14px', alignItems: 'end' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '6px' }}>
                     {language === 'te' ? 'తేదీ' : 'Select Date'}
@@ -426,25 +432,31 @@ export default function AppointmentSchedulingModal({
                     {language === 'te' ? 'లభ్యత ఉన్న స్లాట్లు' : 'Available Time Slots'}
                   </label>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {availableSlots.map((slot) => (
+                    {availableSlots.map((slot) => {
+                      const isSelected = slot.id ? selectedSlotId === slot.id : (!selectedSlotId && slotTime === slot.time);
+                      return (
                       <button
                         type="button"
-                        key={slot.time}
-                        onClick={() => setSlotTime(slot.time)}
+                        key={slot.id || slot.time}
+                        onClick={() => {
+                          setSlotTime(slot.time);
+                          setSelectedSlotId(slot.id || '');
+                        }}
                         style={{
                           padding: '6px 12px',
                           borderRadius: '8px',
                           fontSize: '12px',
                           fontWeight: 700,
                           cursor: 'pointer',
-                          border: slotTime === slot.time ? '2px solid #ea580c' : '1px solid #cbd5e1',
-                          background: slotTime === slot.time ? '#ffedd5' : '#ffffff',
-                          color: slotTime === slot.time ? '#c2410c' : '#334155',
+                          border: isSelected ? '2px solid #ea580c' : '1px solid #cbd5e1',
+                          background: isSelected ? '#ffedd5' : '#ffffff',
+                          color: isSelected ? '#c2410c' : '#334155',
                         }}
                       >
                         {slot.time}
                       </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
