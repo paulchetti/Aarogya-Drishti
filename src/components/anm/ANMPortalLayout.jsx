@@ -91,6 +91,11 @@ export default function ANMPortalLayout({
     setActiveModule('live_teleconsult');
   };
 
+  const handleOpenTeleconsultLobby = () => {
+    setTeleconsultPatient(null);
+    setActiveModule('live_teleconsult');
+  };
+
   return (
     <div className="patient-portal-root">
       {/* --------------------------------------------------------------------
@@ -348,7 +353,7 @@ export default function ANMPortalLayout({
             </div>
           </div>
 
-          {/* 4. THE 8 FRONT-LINE SERVICE ACTION CARDS GRID */}
+          {/* 4. THE FRONT-LINE SERVICE ACTION CARDS GRID */}
           <div className="anm-services-grid">
             {/* CARD 1: Patient Enrollment & Demographics Intake */}
             <div
@@ -527,6 +532,29 @@ export default function ANMPortalLayout({
                 </div>
                 <div className="patient-card-subtitle">
                   {language === 'te' ? 'నెలవారీ తనిఖీలు, లక్ష్యాలు & నివేదిక' : 'Monthly screenings, targets & reports'}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
+
+            {/* CARD 9: Live Video Consultation */}
+            <div
+              className="patient-feature-card"
+              onClick={handleOpenTeleconsultLobby}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-blue">
+                <Video size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>వీడియో సంప్రదింపు</> : <>Video Consultation</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te' ? 'వైద్యుడితో సురక్షిత వీడియో కాల్ ప్రారంభించండి లేదా చేరండి' : 'Start or join a secure video call with a clinician'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">

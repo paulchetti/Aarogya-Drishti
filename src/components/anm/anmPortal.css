@@ -6,7 +6,7 @@
 
 @import '../citizen/citizenPortal.css';
 
-/* 8-Card Responsive Grid for ANM Frontline Services */
+/* Responsive Grid for ANM Frontline Services */
 .anm-services-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -107,4 +107,3 @@
   border: 1.5px solid #fde68a;
   box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18), inset 0 1px 2px #ffffff;
 }
-
