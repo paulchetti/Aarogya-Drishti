@@ -38,7 +38,13 @@ export default function ANMPortalLayout({
   onLogout
 }) {
   const { language, toggleLanguage, t } = useLanguage();
-  const [activeModule, setActiveModule] = useState(null);
+  const [activeModule, setActiveModule] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('teleconsult') === 'true' || p.get('room')) return 'live_teleconsult';
+    }
+    return null;
+  });
   // null = main dashboard grid, or:
   // 'enrollment' | 'directory' | 'catchment' | 'schedule' | 'followups' | 'resolved' | 'morbidity' | 'analytics' | 'live_teleconsult'
 

@@ -28,7 +28,13 @@ export default function CitizenPortalLayout({
   onLogout
 }) {
   const { language, toggleLanguage, t } = useLanguage();
-  const [activeModule, setActiveModule] = useState(null); // null = dashboard, or 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'profile_record'
+  const [activeModule, setActiveModule] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('teleconsult') === 'true' || p.get('room')) return 'teleconsult';
+    }
+    return null;
+  }); // null = dashboard, or 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'profile_record'
   const [, setPatientSyncTick] = useState(0);
 
   useEffect(() => {

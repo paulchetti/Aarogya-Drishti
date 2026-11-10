@@ -38,42 +38,87 @@ import {
 } from 'lucide-react';
 import Peer from 'peerjs';
 import { useLanguage } from '../../context/LanguageContext';
-import { TERTIARY_SPECIALIST_CENTER, appendConsultationNote } from '../../services/referralRoutingService';
+import {
+  TERTIARY_SPECIALIST_CENTER,
+  appendConsultationNote,
+  initiateSpecialistReferral,
+  schedulePatientAppointment,
+  updateSpecialistReview,
+  saveScreeningAssessment,
+} from '../../services/referralRoutingService';
 import { getActiveClinicianContext } from '../../services/sessionService';
 
-// Sub-component for playing remote video streams with robust autoplay handling
+// Sub-component for playing remote video streams with robust autoplay + mobile audio unlock handling
 function RemoteStreamPlayer({ stream, roleName }) {
   const videoRef = useRef(null);
+  const [isAutoplayMuted, setIsAutoplayMuted] = useState(false);
 
   useEffect(() => {
+    setIsAutoplayMuted(false);
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
+      videoRef.current.muted = false;
       const playPromise = videoRef.current.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
-          console.warn('[RemoteStreamPlayer] Autoplay prevented, retrying muted:', err);
+          console.warn(`[RemoteStreamPlayer:${roleName}] Autoplay prevented, retrying muted:`, err);
           if (videoRef.current) {
             videoRef.current.muted = true;
+            setIsAutoplayMuted(true);
             videoRef.current.play().catch((e) => console.warn(e));
           }
         });
       }
     }
-  }, [stream]);
+  }, [stream, roleName]);
+
+  const handleEnableAudio = () => {
+    if (videoRef.current) {
+      videoRef.current.muted = false;
+      videoRef.current.play().catch(() => {});
+      setIsAutoplayMuted(false);
+    }
+  };
 
   return (
-    <video
-      ref={videoRef}
-      autoPlay
-      playsInline
-      style={{
-        position: 'absolute',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-      }}
-    />
+    <>
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+        }}
+      />
+      {isAutoplayMuted && (
+        <button
+          type="button"
+          onClick={handleEnableAudio}
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            zIndex: 8,
+            background: 'rgba(15, 23, 42, 0.88)',
+            color: '#ffffff',
+            border: '1.5px solid #38bdf8',
+            borderRadius: '20px',
+            padding: '7px 14px',
+            fontSize: '11.5px',
+            fontWeight: 800,
+            cursor: 'pointer',
+            boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
+          }}
+        >
+          🔊 Tap to Enable Audio
+        </button>
+      )}
+    </>
   );
 }
 
@@ -213,7 +258,14 @@ export default function TeleconsultationSuite({
   const clinicianCtx = getActiveClinicianContext(currentUser);
 
   const urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-  const initialRoom = urlParams.get('room') || 'paderu-telemed-101';
+  const fallbackPatientSuffix = String(patientData?.id || patientData?.abhaId || '0046')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(-4)
+    .toLowerCase();
+  const initialRoom =
+    urlParams.get('room') ||
+    patientData?.teleconsult?.sessionId ||
+    `paderu-telemed-${fallbackPatientSuffix || '101'}`;
   const roleFromUrl = urlParams.get('role');
 
   const resolveRole = (r) => {
@@ -230,10 +282,11 @@ export default function TeleconsultationSuite({
   // Call Settings & Media State
   const [micOn, setMicOn] = useState(true);
   const [videoOn, setVideoOn] = useState(true);
+  const [facingMode, setFacingMode] = useState('user');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [callMode, setCallMode] = useState('3-way');
   const [activeSideTab, setActiveSideTab] = useState('clinical');
-  const [callDuration, setCallDuration] = useState(145);
+  const [callDuration, setCallDuration] = useState(0);
   const [cameraMode, setCameraMode] = useState('physical');
   const [showCameraHelpModal, setShowCameraHelpModal] = useState(false);
   const [isCapturingSnapshot, setIsCapturingSnapshot] = useState(false);
@@ -252,7 +305,7 @@ export default function TeleconsultationSuite({
   const [connectedRoles, setConnectedRoles] = useState([]);
   const [copiedLinkRole, setCopiedLinkRole] = useState(null);
 
-  // Refs
+  // Refs (also mirror reactive state so retry intervals never read stale closures)
   const localVideoRef = useRef(null);
   const screenVideoRef = useRef(null);
   const localStreamRef = useRef(null);
@@ -261,6 +314,27 @@ export default function TeleconsultationSuite({
   const peerRef = useRef(null);
   const activeCallsRef = useRef({});
   const activeConnsRef = useRef({});
+  const remoteStreamsRef = useRef({ specialist: null, phc: null, patient: null });
+  const myRoleRef = useRef(myRole);
+  const roomCodeRef = useRef(roomCode);
+
+  useEffect(() => {
+    remoteStreamsRef.current = remoteStreams;
+  }, [remoteStreams]);
+
+  useEffect(() => {
+    myRoleRef.current = myRole;
+  }, [myRole]);
+
+  useEffect(() => {
+    roomCodeRef.current = roomCode;
+  }, [roomCode]);
+
+  useEffect(() => {
+    if (isScreenSharing && screenVideoRef.current && screenStreamRef.current) {
+      screenVideoRef.current.srcObject = screenStreamRef.current;
+    }
+  }, [isScreenSharing]);
 
   // Simulated Speaking Participant
   const [speakingParty, setSpeakingParty] = useState('specialist');
@@ -342,8 +416,22 @@ export default function TeleconsultationSuite({
     return `${patient.name} & ANM (Village Kiosk)`;
   };
 
-  // 1. Initialize Media Stream (Webcam or Virtual Stream)
-  const initializeMediaStream = async (roleToUse = myRole) => {
+  // Helper to replace outgoing video track across all connected PeerJS calls (for camera switch / screen share)
+  const replaceOutgoingVideoTrack = (newTrack) => {
+    if (!newTrack) return;
+    Object.values(activeCallsRef.current).forEach((call) => {
+      try {
+        const senders = call?.peerConnection?.getSenders ? call.peerConnection.getSenders() : [];
+        const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
+        if (videoSender) {
+          videoSender.replaceTrack(newTrack).catch(() => {});
+        }
+      } catch {}
+    });
+  };
+
+  // 1. Initialize Media Stream (Webcam with front/back camera support or Virtual Stream)
+  const initializeMediaStream = async (roleToUse = myRole, requestedFacing = facingMode) => {
     if (virtualCleanupRef.current) {
       virtualCleanupRef.current();
       virtualCleanupRef.current = null;
@@ -352,14 +440,19 @@ export default function TeleconsultationSuite({
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: requestedFacing },
           audio: true,
         });
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop());
+        }
         localStreamRef.current = stream;
         setCameraMode('physical');
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
         }
+        const newVideoTrack = stream.getVideoTracks()[0];
+        if (newVideoTrack) replaceOutgoingVideoTrack(newVideoTrack);
         setVideoOn(true);
         setMicOn(true);
         return stream;
@@ -479,6 +572,8 @@ export default function TeleconsultationSuite({
         config: {
           iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
             { urls: 'stun:global.stun.twilio.com:3478' },
           ],
         },
@@ -627,18 +722,20 @@ export default function TeleconsultationSuite({
       setSpeakingParty((prev) => (prev === 'specialist' ? 'phc' : prev === 'phc' ? 'patient' : 'specialist'));
     }, 4500);
 
-    // Auto-retry dialing remote peers every 3 seconds until connected
+    // Auto-retry dialing ONLY unconnected remote peers using fresh refs (no stale closures)
     const dialInterval = setInterval(() => {
-      if (peerRef.current && !peerRef.current.destroyed) {
-        const cleanRoom = (roomCode || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      if (peerRef.current && peerRef.current.open && !peerRef.current.destroyed) {
+        const cleanRoom = (roomCodeRef.current || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        const activeRole = myRoleRef.current;
+        const currentStreams = remoteStreamsRef.current;
         const otherRoles = ['specialist', 'phc', 'patient'].filter(
-          (r) => r !== myRole && !remoteStreams[r]
+          (r) => r !== activeRole && !currentStreams[r]
         );
         otherRoles.forEach((targetRole) => {
-          dialRemoteRole(peerRef.current, cleanRoom, targetRole, myRole, localStreamRef.current);
+          dialRemoteRole(peerRef.current, cleanRoom, targetRole, activeRole, localStreamRef.current);
         });
       }
-    }, 3000);
+    }, 3500);
 
     return () => {
       clearInterval(timer);
@@ -669,11 +766,26 @@ export default function TeleconsultationSuite({
     }
   }, [activeCameraTile, videoOn, cameraMode]);
 
+  // Reset active remote peer map before role or room switch
+  const clearRemotePeers = () => {
+    Object.values(activeCallsRef.current).forEach((c) => {
+      try { c.close(); } catch {}
+    });
+    Object.values(activeConnsRef.current).forEach((c) => {
+      try { c.close(); } catch {}
+    });
+    activeCallsRef.current = {};
+    activeConnsRef.current = {};
+    setRemoteStreams({ specialist: null, phc: null, patient: null });
+    setConnectedRoles([]);
+  };
+
   // Handle Role Change
   const handleChangeRole = (newRole) => {
+    clearRemotePeers();
     setMyRole(newRole);
     setActiveCameraTile(newRole);
-    initializeMediaStream(newRole);
+    initializeMediaStream(newRole, facingMode);
     setupPeerConnection(roomCode, newRole);
   };
 
@@ -682,28 +794,36 @@ export default function TeleconsultationSuite({
     e.preventDefault();
     if (!inputRoomCode.trim()) return;
     const clean = inputRoomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    clearRemotePeers();
     setRoomCode(clean);
+    setInputRoomCode(clean);
     setIsEditingRoom(false);
     setupPeerConnection(clean, myRole);
   };
 
-  // Copy Invite Link for Other Laptop
+  // Flip Mobile Front / Back Camera (macro intra-oral capture)
+  const handleSwitchCamera = async () => {
+    const nextFacing = facingMode === 'user' ? 'environment' : 'user';
+    setFacingMode(nextFacing);
+    await initializeMediaStream(myRole, nextFacing);
+  };
+
+  // Copy Invite Link for 2nd Device (Phone / Laptop)
   const handleCopyInviteLink = (targetRole) => {
     const clean = (roomCode || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const host = isLocal ? '192.168.1.67' : window.location.hostname;
-    const port = window.location.port ? `:${window.location.port}` : '';
-    const inviteUrl = `${window.location.protocol}//${host}${port}/?teleconsult=true&room=${clean}&role=${targetRole}`;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://aarogya-drishti-maqv.onrender.com';
+    const inviteUrl = `${origin}/?teleconsult=true&room=${clean}&role=${targetRole}`;
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(inviteUrl).then(() => {
         setCopiedLinkRole(targetRole);
         setTimeout(() => setCopiedLinkRole(null), 3500);
       }).catch(() => {
-        prompt('Copy this invite link to open on second laptop:', inviteUrl);
+        prompt('Copy this invite link to open on another device:', inviteUrl);
       });
     } else {
-      prompt('Copy this invite link to open on second laptop:', inviteUrl);
+      prompt('Copy this invite link to open on another device:', inviteUrl);
     }
   };
 
@@ -728,17 +848,25 @@ export default function TeleconsultationSuite({
     setVideoOn(!videoOn);
   };
 
+  const stopScreenShareClean = () => {
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current = null;
+    }
+    const camTrack = localStreamRef.current?.getVideoTracks()?.[0];
+    if (camTrack) {
+      replaceOutgoingVideoTrack(camTrack);
+    }
+    setIsScreenSharing(false);
+  };
+
   const handleToggleScreenShare = async () => {
     if (isScreenSharing) {
-      if (screenStreamRef.current) {
-        screenStreamRef.current.getTracks().forEach((track) => track.stop());
-        screenStreamRef.current = null;
-      }
-      setIsScreenSharing(false);
+      stopScreenShareClean();
     } else {
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-          alert('Screen sharing is not supported in this browser.');
+          setWebrtcNotice('Screen sharing is not supported on this mobile browser — share freeze-frame photos instead.');
           return;
         }
         const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
@@ -746,37 +874,48 @@ export default function TeleconsultationSuite({
         if (screenVideoRef.current) {
           screenVideoRef.current.srcObject = stream;
         }
+        const screenTrack = stream.getVideoTracks()[0];
+        if (screenTrack) {
+          replaceOutgoingVideoTrack(screenTrack);
+          screenTrack.onended = () => {
+            stopScreenShareClean();
+          };
+        }
         setIsScreenSharing(true);
-        stream.getVideoTracks()[0].onended = () => {
-          setIsScreenSharing(false);
-        };
       } catch (err) {
         console.warn('Screen share cancelled or failed:', err);
       }
     }
   };
 
-  // Oral Freeze-Frame Capture Tool
+  // Oral Freeze-Frame Capture Tool (Broadcasts over WebRTC + Persists to Patient EHR/SQLite)
   const handleCaptureOralFreezeFrame = () => {
     setIsCapturingSnapshot(true);
     try {
       const videoEl = localVideoRef.current;
+      let capturedUrl = '';
       if (videoEl && videoEl.videoWidth) {
         const canvas = document.createElement('canvas');
         canvas.width = videoEl.videoWidth || 640;
         canvas.height = videoEl.videoHeight || 480;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        setCapturedOralPhoto(dataUrl);
-        setActiveSideTab('clinical');
-        broadcastWebRTCData({ type: 'snapshot', photoUrl: dataUrl });
+        capturedUrl = canvas.toDataURL('image/jpeg', 0.9);
       } else {
-        const fallback = 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80';
-        setCapturedOralPhoto(fallback);
-        setActiveSideTab('clinical');
-        broadcastWebRTCData({ type: 'snapshot', photoUrl: fallback });
+        capturedUrl =
+          resolveMediaUrl(patientData?.oralPhotos?.[0]?.url) ||
+          'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80';
       }
+      setCapturedOralPhoto(capturedUrl);
+      setActiveSideTab('clinical');
+      broadcastWebRTCData({ type: 'snapshot', photoUrl: capturedUrl });
+      saveScreeningAssessment(patient.id, {
+        site: 'Teleconsultation Snapshot',
+        image: capturedUrl,
+        aiResult: patient.aiAssessment,
+        action: 'teleconsult_snapshot',
+        clinicianSignature: `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`,
+      });
     } catch (e) {
       console.warn('Snapshot capture fallback:', e);
     }
@@ -834,10 +973,18 @@ export default function TeleconsultationSuite({
     }
   };
 
-  // Issue Biopsy Order
+  // Issue Biopsy Order (Syncs via WebRTC + Persists to Patient Record & SQLite)
   const handleOrderBiopsy = () => {
     setBiopsyOrdered(true);
     setActiveSideTab('biopsy');
+
+    updateSpecialistReview(patient.id, {
+      tnmStage: 'cT2 N0 M0 (Teleconsult)',
+      biopsyType,
+      impression: biopsyNotes,
+      specialistName: specialistDoctorLabel,
+      specialistRegId: clinicianCtx.regId,
+    });
 
     broadcastWebRTCData({
       type: 'biopsy',
@@ -850,7 +997,7 @@ export default function TeleconsultationSuite({
     const sysMsg = {
       id: Date.now(),
       sender: 'SYSTEM CLINICAL AUDIT',
-      text: `✅ OFFICIAL BIOPSY REQUISITION ISSUED: ${biopsyType} (${biopsyUrgency}). Referral order dispatched to Area Hospital Paderu Histopathology Lab.`,
+      text: `✅ OFFICIAL BIOPSY REQUISITION SAVED: ${biopsyType} (${biopsyUrgency}). Referral order synced to Area Hospital Paderu Histopathology Lab.`,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
     setChatMessages((prev) => [...prev, sysMsg]);
@@ -867,6 +1014,71 @@ export default function TeleconsultationSuite({
   const [showFollowupModal, setShowFollowupModal] = useState(false);
   const [showParticipantsModal, setShowParticipantsModal] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [referralRationale, setReferralRationale] = useState(
+    'Suspicious oral mucosal plaque observed on live teleconsultation. Advised tertiary oncology biopsy.'
+  );
+  const [followupDate, setFollowupDate] = useState('Next Tuesday');
+  const [followupTime, setFollowupTime] = useState('10:30 AM');
+  const [actionToast, setActionToast] = useState('');
+
+  const handleSafeEndCall = () => {
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('teleconsult');
+      url.searchParams.delete('room');
+      url.searchParams.delete('role');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+    if (onEndCall) onEndCall();
+  };
+
+  const handleConfirmTeleReferral = () => {
+    initiateSpecialistReferral(patient.id, {
+      priority: 'urgent',
+      referringDoctor: clinicianCtx.name,
+      referringRegId: clinicianCtx.regId,
+      clinicalRationale: referralRationale,
+      appointmentDate: `${followupDate}, ${followupTime}`,
+    });
+    const sysMsg = {
+      id: Date.now(),
+      sender: 'SYSTEM CLINICAL AUDIT',
+      text: `🚨 Urgent Specialist Referral created for ${patient.name} → Area Hospital Paderu (${clinicianCtx.name}).`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setChatMessages((prev) => [...prev, sysMsg]);
+    broadcastWebRTCData({ type: 'chat', message: sysMsg });
+    setShowReferralModal(false);
+    setActionToast('Urgent specialist referral saved to patient EHR & queued for Oncology Review.');
+    setTimeout(() => setActionToast(''), 3500);
+  };
+
+  const handleConfirmTeleFollowup = () => {
+    schedulePatientAppointment(
+      patient.id,
+      {
+        tokenNumber: `TC-${Math.floor(100 + Math.random() * 900)}`,
+        doctor: phcDoctorLabel,
+        slotDate: followupDate,
+        slotTime: followupTime,
+        facility: patient.assignedPhc?.name || 'Village Sub-Centre',
+        consultType: 'teleconsult',
+        priority: 'Priority',
+      },
+      `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`
+    );
+    const sysMsg = {
+      id: Date.now(),
+      sender: 'SYSTEM CLINICAL AUDIT',
+      text: `📅 Follow-up Teleconsultation booked for ${followupDate} at ${followupTime} (${patient.assignedAnm?.name || 'ANM Sub-Centre'}).`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setChatMessages((prev) => [...prev, sysMsg]);
+    broadcastWebRTCData({ type: 'chat', message: sysMsg });
+    setShowFollowupModal(false);
+    setActionToast(`Follow-up slot (${followupDate}, ${followupTime}) saved to patient timeline.`);
+    setTimeout(() => setActionToast(''), 3500);
+  };
 
   const phcDoctorLabel =
     myRole === 'phc' ? `${clinicianCtx.name}` : (patientData?.assignedPhc?.medicalOfficer || 'Dr. Sandeep Kumar');
@@ -996,7 +1208,7 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className="telemed-head-btn"
-              onClick={onEndCall}
+              onClick={handleSafeEndCall}
               title="Exit Video Call"
               style={{
                 background: 'rgba(239, 68, 68, 0.2)',
@@ -1010,6 +1222,31 @@ export default function TeleconsultationSuite({
         </div>
       </header>
 
+      {actionToast && (
+        <div
+          style={{
+            background: '#065f46',
+            color: '#ecfdf5',
+            padding: '8px 20px',
+            fontSize: '12px',
+            fontWeight: 700,
+            borderBottom: '1px solid #10b981',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>✅ {actionToast}</span>
+          <button
+            type="button"
+            onClick={() => setActionToast('')}
+            style={{ background: 'none', border: 'none', color: '#a7f3d0', cursor: 'pointer', fontWeight: 800 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Helpful notification bar if Chrome blocked camera due to HTTP origin */}
       {cameraMode === 'virtual' && (
         <div
@@ -1018,15 +1255,17 @@ export default function TeleconsultationSuite({
             borderBottom: '1px solid rgba(59, 130, 246, 0.4)',
             padding: '6px 20px',
             display: 'flex',
+            flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '8px',
             fontSize: '11.5px',
             color: '#93c5fd',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ High-Fidelity Clinical Stream Active:</span>
-            <span>Chrome blocked physical webcam because origin is HTTP. Live animated clinical stream running.</span>
+            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ Clinical Stream Active:</span>
+            <span>Physical camera unavailable/blocked; animated diagnostic feed active.</span>
           </div>
           <button
             type="button"
@@ -1042,27 +1281,131 @@ export default function TeleconsultationSuite({
               cursor: 'pointer',
             }}
           >
-            Enable Physical Camera on 2nd Laptop
+            Camera Setup Help
           </button>
         </div>
       )}
 
-      {/* Multi-Device Role & 2nd Laptop Link Strip */}
+      {/* Multi-Device Room, Peer Status & Invite Strip */}
       <div
         style={{
-          background: 'rgba(15, 23, 42, 0.65)',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-          padding: '6px 24px',
+          background: 'rgba(15, 23, 42, 0.72)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          padding: '8px 20px',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           fontSize: '11px',
-          gap: '8px',
+          gap: '10px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ color: '#94a3b8', fontWeight: 600 }}>This Laptop's Role:</span>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <span
+            style={{
+              background: webrtcStatus === 'connected' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
+              color: webrtcStatus === 'connected' ? '#34d399' : '#fbbf24',
+              border: `1px solid ${webrtcStatus === 'connected' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(245, 158, 11, 0.4)'}`,
+              padding: '3px 9px',
+              borderRadius: '14px',
+              fontWeight: 800,
+            }}
+            title={webrtcNotice}
+          >
+            ● Room: {roomCode} ({connectedRoles.length} Peer{connectedRoles.length === 1 ? '' : 's'})
+          </span>
+
+          {isEditingRoom ? (
+            <form onSubmit={handleApplyRoom} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <input
+                type="text"
+                value={inputRoomCode}
+                onChange={(e) => setInputRoomCode(e.target.value)}
+                placeholder="Room code"
+                style={{
+                  background: '#0f172a',
+                  color: '#fff',
+                  border: '1px solid #4f46e5',
+                  borderRadius: '6px',
+                  padding: '3px 8px',
+                  fontSize: '11px',
+                  width: '135px',
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  background: '#4f46e5',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '3px 8px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Join
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingRoom(false)}
+                style={{
+                  background: 'transparent',
+                  color: '#94a3b8',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                }}
+              >
+                ✕
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setInputRoomCode(roomCode);
+                setIsEditingRoom(true);
+              }}
+              style={{
+                background: 'rgba(255,255,255,0.08)',
+                color: '#cbd5e1',
+                border: '1px solid rgba(255,255,255,0.12)',
+                borderRadius: '6px',
+                padding: '3px 8px',
+                fontSize: '10.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Change Room
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleManualReconnect}
+            title="Reconnect PeerJS WebRTC session"
+            style={{
+              background: 'rgba(255,255,255,0.08)',
+              color: '#38bdf8',
+              border: '1px solid rgba(56,189,248,0.25)',
+              borderRadius: '6px',
+              padding: '3px 8px',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <RefreshCw size={11} />
+            <span>Reconnect</span>
+          </button>
+
+          <span style={{ color: '#94a3b8', fontWeight: 600, marginLeft: '4px' }}>My Role:</span>
           {['phc', 'specialist', 'patient'].map((r) => (
             <button
               key={r}
@@ -1084,8 +1427,8 @@ export default function TeleconsultationSuite({
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ color: '#94a3b8' }}>🔗 Open on 2nd Device:</span>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+          <span style={{ color: '#94a3b8' }}>🔗 Copy Join Link:</span>
           {['specialist', 'phc', 'patient'].map((targetRole) => (
             <button
               key={targetRole}
@@ -1095,7 +1438,7 @@ export default function TeleconsultationSuite({
                 background: 'rgba(255, 255, 255, 0.08)',
                 color: copiedLinkRole === targetRole ? '#22c55e' : '#cbd5e1',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
-                padding: '2px 8px',
+                padding: '3px 8px',
                 borderRadius: '6px',
                 fontSize: '10.5px',
                 fontWeight: 600,
@@ -1118,6 +1461,47 @@ export default function TeleconsultationSuite({
       <main className="telemed-main-content">
         {/* Left Column: Video Feeds + Floating Controls + Notes/Actions */}
         <section className="telemed-video-col">
+          {/* Active Screen Share Preview Banner Stage */}
+          {isScreenSharing && (
+            <div
+              style={{
+                background: '#090d16',
+                border: '2px solid #38bdf8',
+                borderRadius: '16px',
+                padding: '10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#38bdf8', fontWeight: 800 }}>
+                <span>🖥️ You are sharing your screen with connected participants</span>
+                <button
+                  type="button"
+                  onClick={stopScreenShareClean}
+                  style={{
+                    background: '#dc2626',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Stop Sharing
+                </button>
+              </div>
+              <video
+                ref={screenVideoRef}
+                autoPlay
+                playsInline
+                muted
+                style={{ width: '100%', maxHeight: '260px', borderRadius: '10px', background: '#000', objectFit: 'contain' }}
+              />
+            </div>
+          )}
           {/* Video Grid Area */}
           <div className={`telemed-video-grid ${callMode === '3-way' ? 'three-way' : ''}`}>
             {/* TILE 1: DOCTOR FEED */}
@@ -1229,8 +1613,7 @@ export default function TeleconsultationSuite({
             {/* TILE 3: SPECIALIST ONCOLOGIST FEED (Rendered in 3-Way Mode) */}
             {callMode === '3-way' && (
               <div
-                className={`telemed-video-tile specialist-tile ${speakingParty === 'specialist' ? 'active-speaking' : ''}`}
-                style={{ gridColumn: 'span 2' }}
+                className={`telemed-video-tile telemed-video-tile-span specialist-tile ${speakingParty === 'specialist' ? 'active-speaking' : ''}`}
               >
                 <div className="telemed-tile-top">
                   <span className="telemed-role-pill">
@@ -1308,6 +1691,19 @@ export default function TeleconsultationSuite({
               <span>{videoOn ? 'Stop Video' : 'Start Video'}</span>
             </button>
 
+            {/* Flip Front/Back Camera (Oral Macro on Phones) */}
+            <button
+              type="button"
+              className="telemed-ctrl-btn"
+              onClick={handleSwitchCamera}
+              title="Switch between Front and Rear Camera"
+            >
+              <div className="telemed-ctrl-icon-wrap">
+                <RefreshCw size={17} />
+              </div>
+              <span>{facingMode === 'user' ? 'Rear Cam' : 'Front Cam'}</span>
+            </button>
+
             {/* Share Screen */}
             <button
               type="button"
@@ -1317,7 +1713,7 @@ export default function TeleconsultationSuite({
               <div className="telemed-ctrl-icon-wrap">
                 <Monitor size={18} />
               </div>
-              <span>Share Screen</span>
+              <span>{isScreenSharing ? 'Stop Share' : 'Share Screen'}</span>
             </button>
 
             {/* Oral Freeze-Frame Capture (Aarogya Drishti Superpower) */}
@@ -1377,7 +1773,7 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className="telemed-end-call-btn"
-              onClick={onEndCall}
+              onClick={handleSafeEndCall}
             >
               <PhoneOff size={16} />
               <span>End Call</span>
@@ -1513,7 +1909,7 @@ export default function TeleconsultationSuite({
                   <Calendar size={13} color="#6366f1" />
                   <span>Oral Lesion Screening</span>
                 </span>
-                <span className="telemed-history-val">: 2 months ago</span>
+                <span className="telemed-history-val">: {pData.registeredDate || 'Recent Camp'}</span>
               </div>
 
               <div className="telemed-history-item">
@@ -1521,15 +1917,19 @@ export default function TeleconsultationSuite({
                   <AlertTriangle size={13} color="#ea580c" />
                   <span>Tobacco Habit</span>
                 </span>
-                <span className="telemed-history-val">: Yes (Adda Poga)</span>
+                <span className="telemed-history-val">
+                  : {patient.exposureHistory?.[0]?.label || 'Tobacco / Betel Habit'}
+                </span>
               </div>
 
               <div className="telemed-history-item">
                 <span className="telemed-history-label">
                   <Activity size={13} color="#ef4444" />
-                  <span>Diabetes</span>
+                  <span>Primary Finding</span>
                 </span>
-                <span className="telemed-history-val">: No</span>
+                <span className="telemed-history-val">
+                  : {patient.symptoms?.[0]?.label || 'Buccal Mucosal Plaque'}
+                </span>
               </div>
             </div>
           </div>
@@ -1541,15 +1941,17 @@ export default function TeleconsultationSuite({
                 <Sparkles size={16} color="#4f46e5" />
                 <span>AI Screening Result</span>
               </h3>
-              <span className={`telemed-ai-result-badge ${patient.aiAssessment?.concordanceScore > 50 ? 'high-risk' : ''}`}>
-                {patient.aiAssessment?.concordanceScore > 50 ? '● High Suspicion' : '✔ Low Risk'}
+              <span className={`telemed-ai-result-badge ${(patient.aiAssessment?.concordanceScore || 85) > 50 ? 'high-risk' : ''}`}>
+                {(patient.aiAssessment?.concordanceScore || 85) > 50 ? '● High Suspicion' : '✔ Low Risk'}
               </span>
             </div>
 
             <div className="telemed-ai-desc">
-              {patient.aiAssessment?.concordanceScore > 50
-                ? 'AI vision detects localized mucosal thickening with irregular margins on right buccal mucosa.'
-                : 'No suspicious oral lesions identified. Routine surveillance recommended.'}
+              {patient.aiAssessment?.doctorAgreement?.notes ||
+                patient.aiAssessment?.classification ||
+                ((patient.aiAssessment?.concordanceScore || 85) > 50
+                  ? 'AI vision detects localized mucosal thickening with irregular margins on right buccal mucosa.'
+                  : 'No suspicious oral lesions identified. Routine surveillance recommended.')}
             </div>
 
             <span
@@ -1651,12 +2053,15 @@ export default function TeleconsultationSuite({
             </div>
 
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                 <strong style={{ fontSize: '13px', color: '#0f172a' }}>Triage Classification:</strong>
-                <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>Potentially Malignant (89% Concordance)</span>
+                <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>
+                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'Potentially Malignant'} ({patient.aiAssessment?.concordanceScore || 89}% Concordance)
+                </span>
               </div>
               <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
-                AI visual inspection identified localized mucosal thickening with irregular margins. Concordant with clinical presentation of Adda Poga reverse smoker palate keratosis.
+                {patient.aiAssessment?.doctorAgreement?.notes ||
+                  'AI visual inspection identified localized mucosal thickening with irregular margins. Correlate with teleconsult oral evaluation.'}
               </div>
             </div>
 
@@ -1712,16 +2117,25 @@ export default function TeleconsultationSuite({
             display: 'grid',
             placeItems: 'center',
             zIndex: 99999,
-            padding: '20px',
+            padding: '16px',
           }}
         >
           <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '500px', width: '100%', padding: '24px', color: '#0f172a' }}>
-            <h3 style={{ margin: '0 0 10px 0', fontSize: '16px', fontWeight: 800 }}>
-              Refer {patient.name || 'Lakshmi Devi'} to Specialist
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 800 }}>
+              Refer {patient.name || 'Patient'} to Specialist
             </h3>
-            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
-              Designated Center: <strong>Area Hospital Paderu (Oral Oncology Unit)</strong> under Dr. Ananya Varma.
+            <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 12px 0' }}>
+              Designated Center: <strong>{TERTIARY_SPECIALIST_CENTER.hospitalName}</strong> under {TERTIARY_SPECIALIST_CENTER.specialistName}.
             </p>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '6px' }}>
+              Clinical Rationale / Observations
+            </label>
+            <textarea
+              rows={3}
+              value={referralRationale}
+              onChange={(e) => setReferralRationale(e.target.value)}
+              style={{ width: '100%', padding: '8px 10px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '12.5px', marginBottom: '14px' }}
+            />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
@@ -1732,10 +2146,7 @@ export default function TeleconsultationSuite({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  alert('Referral successfully booked to Area Hospital Paderu!');
-                  setShowReferralModal(false);
-                }}
+                onClick={handleConfirmTeleReferral}
                 style={{ background: '#4f46e5', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
               >
                 Confirm Specialist Referral
@@ -1756,16 +2167,36 @@ export default function TeleconsultationSuite({
             display: 'grid',
             placeItems: 'center',
             zIndex: 99999,
-            padding: '20px',
+            padding: '16px',
           }}
         >
           <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '500px', width: '100%', padding: '24px', color: '#0f172a' }}>
-            <h3 style={{ margin: '0 0 10px 0', fontSize: '16px', fontWeight: 800 }}>
+            <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 800 }}>
               Schedule Clinical Follow-Up Visit
             </h3>
-            <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
-              Follow-up scheduled with <strong>{patient.assignedAnm?.name || 'ANM Lakshmi Devi'}</strong> at Village Sub-Centre.
+            <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 12px 0' }}>
+              With <strong>{patient.assignedAnm?.name || 'ANM Lakshmi Devi'}</strong> at {patient.assignedPhc?.name || 'PHC Sub-Centre'}.
             </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px' }}>Date / Day</label>
+                <input
+                  type="text"
+                  value={followupDate}
+                  onChange={(e) => setFollowupDate(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px' }}>Slot Time</label>
+                <input
+                  type="text"
+                  value={followupTime}
+                  onChange={(e) => setFollowupTime(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                />
+              </div>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
@@ -1776,10 +2207,7 @@ export default function TeleconsultationSuite({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  alert('Follow-up appointment scheduled for next Tuesday at Sub-Centre!');
-                  setShowFollowupModal(false);
-                }}
+                onClick={handleConfirmTeleFollowup}
                 style={{ background: '#0d9488', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
               >
                 Confirm Follow-Up
@@ -1829,30 +2257,23 @@ export default function TeleconsultationSuite({
                 <Camera size={20} color="#fff" />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>How to Enable Real Webcam on 2nd Laptop</h3>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>Camera & Multi-Device Connection Guide</h3>
                 <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94a3b8' }}>
-                  Chrome blocks cameras on HTTP (Not Secure) origins by default. Here is the 10-second fix:
+                  Cameras require HTTPS (works automatically on Netlify) or browser permission if testing over LAN HTTP.
                 </p>
               </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '12.5px', lineHeight: 1.5, color: '#cbd5e1' }}>
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>Step 1:</strong> In Chrome on your second laptop, open a new tab and paste:
-                <div style={{ background: '#090d16', padding: '6px 10px', borderRadius: '6px', color: '#38bdf8', fontFamily: 'monospace', margin: '6px 0', fontSize: '12px' }}>
-                  chrome://flags/#unsafely-treat-insecure-origin-as-secure
-                </div>
+                <strong>1. Multi-Device Joining:</strong> Use the <em>Invite Doctor / Specialist / Patient</em> buttons in the top bar so all devices join the same Room ID (<code>{roomCode}</code>) with different roles.
               </div>
-
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>Step 2:</strong> In the text box, paste your laptop's URL:
-                <div style={{ background: '#090d16', padding: '6px 10px', borderRadius: '6px', color: '#f97316', fontFamily: 'monospace', margin: '6px 0', fontSize: '12px' }}>
-                  http://192.168.1.67:5173
+                <strong>2. HTTP LAN Flag (if not using HTTPS):</strong> In Chrome, open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add:
+                <div style={{ background: '#090d16', padding: '6px 10px', borderRadius: '6px', color: '#f97316', fontFamily: 'monospace', margin: '6px 0', fontSize: '12px', wordBreak: 'break-all' }}>
+                  {typeof window !== 'undefined' ? window.location.origin : 'https://aarogya-drishti-maqv.onrender.com'}
                 </div>
-              </div>
-
-              <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>Step 3:</strong> Change the dropdown to <strong>Enabled</strong>, then click <strong>Relaunch</strong>.
+                Set to <strong>Enabled</strong> and click <strong>Relaunch</strong>.
               </div>
             </div>
 
