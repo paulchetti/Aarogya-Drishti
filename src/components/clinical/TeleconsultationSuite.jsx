@@ -67,32 +67,50 @@ import {
 // Sub-component for playing remote video streams with robust autoplay + mobile audio unlock handling
 function RemoteStreamPlayer({ stream, roleName }) {
   const videoRef = useRef(null);
-  const [isAutoplayMuted, setIsAutoplayMuted] = useState(false);
+  const audioRef = useRef(null);
+  const [needsAudioGesture, setNeedsAudioGesture] = useState(false);
 
   useEffect(() => {
-    setIsAutoplayMuted(false);
+    let active = true;
+    setNeedsAudioGesture(false);
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
-      videoRef.current.muted = false;
-      const playPromise = videoRef.current.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn(`[RemoteStreamPlayer:${roleName}] Autoplay prevented, retrying muted:`, err);
-          if (videoRef.current) {
-            videoRef.current.muted = true;
-            setIsAutoplayMuted(true);
-            videoRef.current.play().catch((e) => console.warn(e));
-          }
-        });
-      }
+      videoRef.current.play().catch((error) => {
+        console.warn(`[RemoteStreamPlayer:${roleName}] Remote video autoplay failed:`, error);
+      });
     }
+    const playRemoteAudio = () => {
+      if (!audioRef.current || !stream?.getAudioTracks().some((track) => track.readyState === 'live')) return;
+      audioRef.current.srcObject = stream;
+      audioRef.current.play().catch((error) => {
+        console.warn(`[RemoteStreamPlayer:${roleName}] Remote audio needs a user gesture:`, error);
+        if (active) setNeedsAudioGesture(true);
+      });
+    };
+    if (stream) stream.addEventListener('addtrack', playRemoteAudio);
+    if (stream?.getAudioTracks().some((track) => track.readyState === 'live')) {
+      playRemoteAudio();
+    } else if (audioRef.current) {
+      audioRef.current.srcObject = null;
+      setNeedsAudioGesture(false);
+    }
+    return () => {
+      active = false;
+      if (stream) stream.removeEventListener('addtrack', playRemoteAudio);
+      if (audioRef.current) audioRef.current.srcObject = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
+    };
   }, [stream, roleName]);
 
-  const handleEnableAudio = () => {
-    if (videoRef.current) {
-      videoRef.current.muted = false;
-      videoRef.current.play().catch(() => {});
-      setIsAutoplayMuted(false);
+  const handleEnableAudio = async () => {
+    if (!audioRef.current || !stream) return;
+    audioRef.current.srcObject = stream;
+    try {
+      await audioRef.current.play();
+      setNeedsAudioGesture(false);
+    } catch (error) {
+      console.error(`[RemoteStreamPlayer:${roleName}] Unable to play remote audio:`, error);
+      setNeedsAudioGesture(true);
     }
   };
 
@@ -102,6 +120,7 @@ function RemoteStreamPlayer({ stream, roleName }) {
         ref={videoRef}
         autoPlay
         playsInline
+        muted
         style={{
           position: 'absolute',
           inset: 0,
@@ -110,7 +129,8 @@ function RemoteStreamPlayer({ stream, roleName }) {
           objectFit: 'cover',
         }}
       />
-      {isAutoplayMuted && (
+      <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />
+      {needsAudioGesture && (
         <button
           type="button"
           onClick={handleEnableAudio}
@@ -248,20 +268,41 @@ function createVirtualClinicianStream(role, displayName) {
 
   const stream = canvas.captureStream ? canvas.captureStream(20) : null;
 
-  try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const dst = audioCtx.createMediaStreamDestination();
-    osc.connect(dst);
-    osc.start();
-    const audioTrack = dst.stream.getAudioTracks()[0];
-    if (audioTrack && stream) {
-      audioTrack.enabled = false;
-      stream.addTrack(audioTrack);
-    }
-  } catch (e) {}
-
   return { stream, cleanup: () => clearInterval(timer) };
+}
+
+function createSilentAudioTrack() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  try {
+    const audioContext = new AudioContextClass();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const destination = audioContext.createMediaStreamDestination();
+    gain.gain.value = 0;
+    oscillator.connect(gain);
+    gain.connect(destination);
+    oscillator.start();
+    const track = destination.stream.getAudioTracks()[0];
+    if (!track) {
+      oscillator.stop();
+      audioContext.close();
+      return null;
+    }
+    track.enabled = false;
+    return {
+      track,
+      cleanup: () => {
+        oscillator.stop();
+        audioContext.close().catch((error) => {
+          console.warn('Unable to close silent audio track context:', error);
+        });
+      },
+    };
+  } catch (error) {
+    console.warn('Unable to create a silent audio placeholder track:', error);
+    return null;
+  }
 }
 
 export default function TeleconsultationSuite({
@@ -309,6 +350,8 @@ export default function TeleconsultationSuite({
 
   // Call Settings & Media State
   const [micOn, setMicOn] = useState(true);
+  const [microphoneAvailable, setMicrophoneAvailable] = useState(true);
+  const [mediaNotice, setMediaNotice] = useState('');
   const [videoOn, setVideoOn] = useState(true);
   const [facingMode, setFacingMode] = useState('user');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -330,6 +373,8 @@ export default function TeleconsultationSuite({
   const screenVideoRef = useRef(null);
   const localStreamRef = useRef(null);
   const virtualCleanupRef = useRef(null);
+  const silentAudioTrackRef = useRef(null);
+  const silentAudioCleanupRef = useRef(null);
   const screenStreamRef = useRef(null);
   const peerRef = useRef(null);
   const activeCallsRef = useRef({});
@@ -417,24 +462,41 @@ export default function TeleconsultationSuite({
 
   const getRoleDisplayName = () => localDisplayName;
 
-  // Helper to replace outgoing video track across all connected PeerJS calls (for camera switch / screen share)
-  const replaceOutgoingVideoTrack = (newTrack) => {
+  // Replace a media track on existing calls after the local capture stream changes.
+  const replaceOutgoingTrack = async (newTrack) => {
     if (!newTrack) return;
+    const replacements = [];
     Object.values(activeCallsRef.current).forEach((call) => {
       try {
         const senders = call?.peerConnection?.getSenders ? call.peerConnection.getSenders() : [];
-        const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
-        if (videoSender) {
-          videoSender.replaceTrack(newTrack).catch(() => {});
-        }
-      } catch {}
+        const sender = senders.find((item) => item.track && item.track.kind === newTrack.kind);
+        if (sender) replacements.push(sender.replaceTrack(newTrack));
+      } catch (error) {
+        console.error(`Unable to update outgoing ${newTrack.kind} track:`, error);
+      }
     });
+    const results = await Promise.allSettled(replacements);
+    results.filter((result) => result.status === 'rejected').forEach((result) => {
+      console.error(`Unable to replace outgoing ${newTrack.kind} track:`, result.reason);
+    });
+  };
+
+  const replaceOutgoingVideoTrack = (newTrack) => {
+    replaceOutgoingTrack(newTrack);
   };
 
   const stopAllMediaAndPeer = () => {
     if (virtualCleanupRef.current) {
       virtualCleanupRef.current();
       virtualCleanupRef.current = null;
+    }
+    if (silentAudioTrackRef.current) {
+      silentAudioTrackRef.current.stop();
+      silentAudioTrackRef.current = null;
+    }
+    if (silentAudioCleanupRef.current) {
+      silentAudioCleanupRef.current();
+      silentAudioCleanupRef.current = null;
     }
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -461,68 +523,147 @@ export default function TeleconsultationSuite({
   };
 
   // Switch explicitly to synthesized clinical stream (useful if hardware webcam shows black/blocked)
-  const activateVirtualCamera = () => {
+  const activateVirtualCamera = async () => {
     if (virtualCleanupRef.current) {
       virtualCleanupRef.current();
       virtualCleanupRef.current = null;
     }
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-    }
+    const previousStream = localStreamRef.current;
+    const audioTracks = previousStream?.getAudioTracks()
+      .filter((track) => track.readyState === 'live' && track !== silentAudioTrackRef.current) || [];
+    const placeholderTrack = silentAudioTrackRef.current;
     setCameraMode('virtual');
     const { stream, cleanup } = createVirtualClinicianStream(myRole, localDisplayName);
+    audioTracks.forEach((track) => stream.addTrack(track));
+    if (!audioTracks.length && placeholderTrack?.readyState === 'live') {
+      stream.addTrack(placeholderTrack);
+    }
     virtualCleanupRef.current = cleanup;
     localStreamRef.current = stream;
+    await replaceOutgoingTrack(stream.getVideoTracks()[0]);
+    previousStream?.getVideoTracks().forEach((track) => track.stop());
     if (localVideoRef.current) {
       localVideoRef.current.srcObject = stream;
       localVideoRef.current.play().catch(() => {});
     }
-    const newVideoTrack = stream.getVideoTracks()[0];
-    if (newVideoTrack) replaceOutgoingVideoTrack(newVideoTrack);
     setVideoOn(true);
-    setMicOn(true);
+    const hasAudioTrack = audioTracks.some((track) => track.enabled);
+    setMicrophoneAvailable(audioTracks.length > 0);
+    setMicOn(hasAudioTrack);
+    setMediaNotice(audioTracks.length
+      ? ''
+      : 'Microphone unavailable. Check your browser microphone permission, then retry media setup.');
     return stream;
   };
 
-  // 1. Initialize Media Stream (Real Webcam with fallback to Virtual Stream)
+  // Capture audio independently when the camera is unavailable so calls remain audible.
   const initializeMediaStream = async (requestedFacing = facingMode) => {
     if (virtualCleanupRef.current) {
       virtualCleanupRef.current();
       virtualCleanupRef.current = null;
     }
 
-    try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: requestedFacing },
-          audio: true,
-        });
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((track) => track.stop());
+    const previousStream = localStreamRef.current;
+    const retainedAudioTracks = previousStream?.getAudioTracks()
+      .filter((track) => track.readyState === 'live' && track !== silentAudioTrackRef.current) || [];
+    const mediaDevices = navigator.mediaDevices;
+    const videoConstraints = {
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      facingMode: requestedFacing,
+    };
+    let stream;
+    let newAudioTracks = retainedAudioTracks;
+
+    if (mediaDevices?.getUserMedia) {
+      try {
+        stream = await mediaDevices.getUserMedia({ video: videoConstraints, audio: true });
+        newAudioTracks = stream.getAudioTracks();
+      } catch (combinedError) {
+        console.warn('Combined camera and microphone capture failed; retrying separately:', combinedError);
+        if (!newAudioTracks.length) {
+          try {
+            const audioOnlyStream = await mediaDevices.getUserMedia({ audio: true });
+            newAudioTracks = audioOnlyStream.getAudioTracks();
+          } catch (error) {
+            console.warn('Microphone capture failed:', error);
+          }
         }
-        localStreamRef.current = stream;
-        setCameraMode('physical');
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = stream;
-          localVideoRef.current.play().catch(() => {});
+        try {
+          stream = await mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch (error) {
+          console.warn('Physical camera capture failed:', error);
         }
-        const newVideoTrack = stream.getVideoTracks()[0];
-        if (newVideoTrack) replaceOutgoingVideoTrack(newVideoTrack);
-        setVideoOn(true);
-        setMicOn(true);
-        return stream;
       }
-    } catch (err) {
-      console.warn('Physical camera unavailable. Activating Virtual Clinical Stream:', err.message);
     }
 
-    return activateVirtualCamera();
+    if (!stream) {
+      const virtual = createVirtualClinicianStream(myRole, localDisplayName);
+      stream = virtual.stream;
+      virtualCleanupRef.current = virtual.cleanup;
+    }
+    newAudioTracks.forEach((track) => {
+      if (!stream.getAudioTracks().includes(track)) stream.addTrack(track);
+    });
+
+    const newVideoTrack = stream.getVideoTracks()[0];
+    const newAudioTrack = stream.getAudioTracks()[0];
+    if (!newAudioTrack) {
+      if (!silentAudioTrackRef.current || silentAudioTrackRef.current.readyState !== 'live') {
+        const placeholder = createSilentAudioTrack();
+        silentAudioTrackRef.current = placeholder?.track || null;
+        silentAudioCleanupRef.current = placeholder?.cleanup || null;
+      }
+      if (silentAudioTrackRef.current && !stream.getAudioTracks().includes(silentAudioTrackRef.current)) {
+        stream.addTrack(silentAudioTrackRef.current);
+      }
+    }
+    await Promise.all([
+      replaceOutgoingTrack(newVideoTrack),
+      replaceOutgoingTrack(newAudioTrack || silentAudioTrackRef.current),
+    ]);
+
+    if (newAudioTrack && silentAudioTrackRef.current) {
+      silentAudioTrackRef.current.stop();
+      silentAudioTrackRef.current = null;
+      silentAudioCleanupRef.current?.();
+      silentAudioCleanupRef.current = null;
+    }
+    previousStream?.getTracks().forEach((track) => {
+      if (!stream.getTracks().includes(track)) track.stop();
+    });
+    localStreamRef.current = stream;
+    const hasPhysicalCamera = !!newVideoTrack && !virtualCleanupRef.current;
+    setCameraMode(hasPhysicalCamera ? 'physical' : 'virtual');
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = stream;
+      localVideoRef.current.play().catch((error) => {
+        console.warn('Local video playback was blocked:', error);
+      });
+    }
+    setVideoOn(!!newVideoTrack);
+    const hasMicrophone = !!newAudioTrack && newAudioTrack.readyState === 'live';
+    setMicrophoneAvailable(hasMicrophone);
+    setMicOn(hasMicrophone && newAudioTrack.enabled);
+    if (!hasMicrophone) {
+      setMediaNotice('Microphone unavailable. Check browser microphone permission and retry media setup.');
+    } else {
+      setMediaNotice('');
+    }
+    return stream;
   };
 
   // Attach Remote Stream Keyed by PeerJS ID
   const attachRemoteStream = (peerId, stream) => {
     if (!peerId || !stream) return;
-    setRemoteStreams((prev) => ({ ...prev, [peerId]: stream }));
+    setRemoteStreams((prev) => {
+      const current = prev[peerId];
+      if (!current || current === stream) return { ...prev, [peerId]: stream };
+      const tracksById = new Map(
+        [...current.getTracks(), ...stream.getTracks()].map((track) => [track.id, track]),
+      );
+      return { ...prev, [peerId]: new MediaStream([...tracksById.values()]) };
+    });
     setConnectedPeers((prev) => Array.from(new Set([...prev, peerId])));
     setWebrtcNotice('Encrypted peer video stream live');
   };
@@ -969,13 +1110,17 @@ export default function TeleconsultationSuite({
 
   // Media Controls
   const handleToggleMic = () => {
-    if (localStreamRef.current) {
-      const audioTracks = localStreamRef.current.getAudioTracks();
-      audioTracks.forEach((t) => {
-        t.enabled = !micOn;
-      });
+    const audioTracks = localStreamRef.current?.getAudioTracks()
+      .filter((track) => track !== silentAudioTrackRef.current && track.readyState === 'live') || [];
+    if (!audioTracks.length) {
+      initializeMediaStream(facingMode);
+      return;
     }
-    setMicOn(!micOn);
+    const nextMicOn = !micOn;
+    audioTracks.forEach((track) => {
+      track.enabled = nextMicOn;
+    });
+    setMicOn(nextMicOn);
   };
 
   const handleToggleVideo = () => {
@@ -1784,6 +1929,42 @@ export default function TeleconsultationSuite({
         </div>
       )}
 
+      {!microphoneAvailable && (
+        <div
+          role="alert"
+          style={{
+            background: '#7f1d1d',
+            color: '#fee2e2',
+            borderBottom: '1px solid #ef4444',
+            padding: '7px 20px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            fontSize: '12px',
+          }}
+        >
+          <span>{mediaNotice || 'Microphone unavailable. Allow microphone access to send audio.'}</span>
+          <button
+            type="button"
+            onClick={() => initializeMediaStream(facingMode)}
+            style={{
+              background: '#b91c1c',
+              color: '#ffffff',
+              border: '1px solid #fca5a5',
+              borderRadius: '6px',
+              padding: '4px 10px',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Retry microphone
+          </button>
+        </div>
+      )}
+
       {/* Invite-Only Room Status & Host Quick Actions Strip */}
       <div
         style={{
@@ -2207,11 +2388,12 @@ export default function TeleconsultationSuite({
               type="button"
               className={`telemed-ctrl-btn ${!micOn ? 'active-off' : ''}`}
               onClick={handleToggleMic}
+              title={microphoneAvailable ? (micOn ? 'Mute microphone' : 'Unmute microphone') : 'Retry microphone access'}
             >
               <div className="telemed-ctrl-icon-wrap">
                 {micOn ? <Mic size={18} /> : <MicOff size={18} />}
               </div>
-              <span>{micOn ? 'Mute' : 'Unmute'}</span>
+              <span>{!microphoneAvailable ? 'Enable Mic' : micOn ? 'Mute' : 'Unmute'}</span>
             </button>
 
             {/* Video */}
