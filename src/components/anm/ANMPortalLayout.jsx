@@ -30,6 +30,7 @@ import ANMMorbidityTrendsView from './ANMMorbidityTrendsView';
 import ANMFieldAnalyticsView from './ANMFieldAnalyticsView';
 import ANMVisitScheduleView from './ANMVisitScheduleView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
+import AIChatBot from '../Dashboard/AIChatBot';
 
 export default function ANMPortalLayout({
 
@@ -204,7 +205,7 @@ export default function ANMPortalLayout({
                 </div>
               </div>
 
-                            {/* One-touch Telugu Switcher */}
+              {/* One-touch Telugu Switcher */}
               <button
                 type="button"
                 className="patient-logout-btn"
@@ -588,6 +589,9 @@ export default function ANMPortalLayout({
           </div>
         </div>
       )}
+
+      {/* Floating Waving AI Copilot Bot */}
+      <AIChatBot dashboardType="anm_portal" />
     </div>
   );
 }

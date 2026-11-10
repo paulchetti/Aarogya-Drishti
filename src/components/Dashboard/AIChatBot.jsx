@@ -14,11 +14,35 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const botVideoRef = useRef(null);
+  const headerVideoRef = useRef(null);
+
+  // Auto-play videos reliably
+  useEffect(() => {
+    if (!isOpen && botVideoRef.current) {
+      botVideoRef.current.play().catch(() => {});
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && headerVideoRef.current) {
+      headerVideoRef.current.play().catch(() => {});
+    }
+  }, [isOpen]);
 
   // Setup initial conversation based on active dashboard
   const getInitialMessages = (type) => {
     if (language === 'te') {
       switch (type) {
+        case 'anm_portal':
+          return [
+            {
+              sender: 'bot',
+              time: 'ఇప్పుడే',
+              text: 'నమస్కారం ఏఎన్‌ఎం ఫ్రంట్‌లైన్ హెల్త్ వర్కర్ గారు! దృష్టి ఏఐ గ్రామీణ హెల్త్ కోపైలట్ సిద్ధంగా ఉంది. గ్రామస్థుల నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ, పీహెచ్‌సీ రిఫరల్ మరియు టెలిమెడిసిన్ కన్సల్టేషన్‌లో నేను మీకు సహాయపడగలను. నోటి ఫోటోను అప్‌లోడ్ చేయడానికి 📷 క్లిక్ చేయండి.',
+              citation: 'ఏఐ ఇంజిన్: జెమిని మల్టీమోడల్ ఫ్రంట్‌లైన్ అసిస్టెంట్',
+            },
+          ];
         case 'specialist_dashboard':
           return [
             {
@@ -59,6 +83,15 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     }
 
     switch (type) {
+      case 'anm_portal':
+        return [
+          {
+            sender: 'bot',
+            time: 'Just now',
+            text: 'Hello ANM Health Worker! Drishti Frontline AI Copilot standing by. I can assist you with village oral health screening, risk scoring, PHC referral workflows, and teleconsultation preparation. Click 📷 to evaluate patient oral lesion photos instantly with Gemini AI.',
+            citation: 'Engine: Gemini Multimodal Clinical Assistant',
+          },
+        ];
       case 'specialist_dashboard':
         return [
           {
@@ -101,6 +134,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
   const getQuickChips = (type) => {
     if (language === 'te') {
       switch (type) {
+        case 'anm_portal':
+          return [
+            'ల్యూకోప్లాకియా ప్రాథమిక లక్షణాలు',
+            'పీహెచ్‌సీ టెలి-కన్సల్టేషన్ ప్రారంభం',
+            'హై-రిస్క్ రోగుల ఫాలో-అప్ నిబంధనలు',
+            'తంబాకు అలవాట్ల కౌన్సెలింగ్',
+          ];
         case 'specialist_dashboard':
           return [
             'నాలుక లెసియన్ కోసం TNM స్టేజింగ్',
@@ -133,6 +173,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     }
 
     switch (type) {
+      case 'anm_portal':
+        return [
+          'Leukoplakia Triage Red Flags',
+          'Initiate Urgent PHC Referral',
+          'High-Risk Follow-up Rules',
+          'Tobacco Cessation Counseling',
+        ];
       case 'specialist_dashboard':
         return [
           'TNM Staging for Lateral Tongue Lesion',
@@ -380,6 +427,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
     specialist_dashboard: 'Oral Oncology Specialist Copilot',
     district_admin_dashboard: 'District Health Intelligence Copilot',
     system_admin_dashboard: 'Cloud Security & AI Ops Copilot',
+    anm_portal: 'ANM Frontline Health Copilot',
   }[dashboardType] || 'Clinical AI Copilot';
 
   const quickChips = getQuickChips(dashboardType);
@@ -387,18 +435,52 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
   return (
     <>
       <div className="ai-chatbot-wrapper">
-        {/* Floating Trigger Button */}
+        {/* Floating Waving Bot Trigger Button (Replaces standard Copilot) */}
         {!isOpen && (
-          <button
-            type="button"
-            className="ai-chatbot-trigger"
+          <div
+            className="ai-robot-bot-trigger-group"
             onClick={() => setIsOpen(true)}
-            title="Open Drishti AI Copilot"
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setIsOpen(true);
+              }
+            }}
+            title={language === 'te' ? 'దృష్టి ఏఐ కోపైలట్ - మాట్లాడటానికి క్లిక్ చేయండి' : 'Drishti AI Copilot - Click to chat'}
           >
-            <div className="ai-trigger-icon">✨</div>
-            <span>AI Copilot</span>
-            <span className="ai-trigger-badge">Active</span>
-          </button>
+            {/* Animated Floating Speech Bubble saying "Hi!" */}
+            <div className="ai-bot-speech-bubble">
+              <span className="ai-speech-wave-icon">👋</span>
+              <span className="ai-speech-text">
+                {language === 'te' ? 'హలో! సహాయం కావాలా?' : 'Hi! Need clinical help?'}
+              </span>
+              <span className="ai-speech-bubble-tail"></span>
+            </div>
+
+            {/* Moving Waving Robot Character Avatar */}
+            <div className="ai-bot-avatar-wrapper">
+              <video
+                ref={botVideoRef}
+                src="/doctor-robot-waving.mp4"
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="ai-bot-character-video"
+              />
+              <span className="ai-bot-ring-pulse"></span>
+              <span className="ai-bot-beacon-status" title="AI Copilot Online & Active"></span>
+            </div>
+
+            {/* Elegant AI Copilot Badge */}
+            <div className="ai-bot-caption-pill">
+              <span className="ai-bot-caption-sparkle">✨</span>
+              <span className="ai-bot-caption-title">AI Copilot</span>
+              <span className="ai-bot-caption-status">ACTIVE</span>
+            </div>
+          </div>
         )}
 
         {/* Main Chat Window */}
@@ -407,14 +489,27 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
             {/* Header */}
             <div className="ai-chat-header">
               <div className="ai-header-left">
-                <div className="ai-avatar-badge">
-                  <img
-                    src="/logo.png"
-                    alt="Aarogya Drishti"
-                    className="ai-avatar-img"
-                    onError={(e) => {
-                      e.target.style.display = 'none';
-                    }}
+                <div
+                  className="ai-avatar-badge"
+                  style={{
+                    overflow: 'hidden',
+                    padding: 0,
+                    border: '2px solid rgba(255, 255, 255, 0.6)',
+                    background: '#0f172a',
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '50%',
+                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
+                  }}
+                >
+                  <video
+                    ref={headerVideoRef}
+                    src="/doctor-robot-waving.mp4"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
                 <div className="ai-header-meta">
