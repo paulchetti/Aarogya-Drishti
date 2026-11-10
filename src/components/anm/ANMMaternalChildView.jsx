@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Heart,
   Baby,
@@ -11,113 +11,91 @@ import {
   Shield,
   FileCheck
 } from 'lucide-react';
+import {
+  fetchMaternalChildRecords,
+  updateMaternalChildRecord,
+} from '../../services/workflowService';
 
 export default function ANMMaternalChildView({ onStartTeleconsult }) {
-  const [activeTab, setActiveTab] = useState('anc'); // 'anc' | 'immunization'
+  const [activeTab, setActiveTab] = useState('anc');
   const [toastMessage, setToastMessage] = useState('');
-
-  const [ancMothers, setAncMothers] = useState([
-    {
-      id: 'ANC-01',
-      name: 'Kumari Korra',
-      age: 23,
-      hamlet: 'Paderu Ward 3',
-      gravida: 'G1P0',
-      weeks: 28,
-      trimester: '3rd Trimester',
-      edd: '24 Jan 2026',
-      hb: 8.4,
-      bp: '136/88',
-      highRisk: true,
-      riskReason: 'Moderate Anemia (Hb 8.4 g/dL), Mild Pre-HTN',
-      ifaTabletsGiven: 100,
-      tdDose: 'Td-1 & Td-2 Done',
-      nextVisit: '10 Nov 2025'
-    },
-    {
-      id: 'ANC-02',
-      name: 'Padma Vanthala',
-      age: 26,
-      hamlet: 'Paderu Ward 1',
-      gravida: 'G2P1',
-      weeks: 16,
-      trimester: '2nd Trimester',
-      edd: '15 Apr 2026',
-      hb: 11.2,
-      bp: '116/74',
-      highRisk: false,
-      riskReason: 'Normal Progression',
-      ifaTabletsGiven: 60,
-      tdDose: 'Td-1 Done',
-      nextVisit: '22 Nov 2025'
-    },
-    {
-      id: 'ANC-03',
-      name: 'Rajeswari Killo',
-      age: 21,
-      hamlet: 'Paderu Ward 4',
-      gravida: 'G1P0',
-      weeks: 34,
-      trimester: '3rd Trimester',
-      edd: '12 Dec 2025',
-      hb: 7.1,
-      bp: '148/96',
-      highRisk: true,
-      riskReason: 'Severe Anemia (Hb 7.1 g/dL) & Gestational HTN',
-      ifaTabletsGiven: 120,
-      tdDose: 'Td-1 & Td-2 Done',
-      nextVisit: 'Tomorrow (Urgent)'
-    }
-  ]);
-
-  const [immunizations, setImmunizations] = useState([
-    {
-      id: 'IMM-01',
-      childName: 'Anil Korra',
-      motherName: 'Kumari Korra',
-      age: '9 Months',
-      dob: '02 Feb 2025',
-      hamlet: 'Paderu Ward 3',
-      vaccineDue: 'Measles-Rubella (MR-1) & Vitamin A (Dose 1)',
-      status: 'Due Today',
-      weight: '7.8 kg'
-    },
-    {
-      id: 'IMM-02',
-      childName: 'Bhavani Vanthala',
-      motherName: 'Padma Vanthala',
-      age: '14 Weeks',
-      dob: '25 Jul 2025',
-      hamlet: 'Paderu Ward 1',
-      vaccineDue: 'Pentavalent-3, OPV-3 & fIPV-2',
-      status: 'Administered',
-      weight: '5.9 kg'
-    },
-    {
-      id: 'IMM-03',
-      childName: 'Santosh Killo',
-      motherName: 'Latha Killo',
-      age: 'Birth Dose',
-      dob: '28 Oct 2025',
-      hamlet: 'Paderu Ward 4',
-      vaccineDue: 'BCG, OPV-0 & Hepatitis B Birth Dose',
-      status: 'Administered',
-      weight: '2.9 kg'
-    }
-  ]);
+  const [ancMothers, setAncMothers] = useState([]);
+  const [immunizations, setImmunizations] = useState([]);
 
   const showNotification = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const handleAdministerVaccine = (id) => {
-    setImmunizations((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, status: 'Administered' } : item
-      )
-    );
-    showNotification('Vaccine marked as Administered & updated to ABDM RCH Register.');
+  const loadMaternalChild = async () => {
+    try {
+      const rows = await fetchMaternalChildRecords();
+      const anc = (rows || [])
+        .filter((r) => r.recordType === 'ANC')
+        .map((r) => ({
+          id: r.id,
+          name: r.patientName,
+          age: r.ageOrDob || 'Adult',
+          hamlet: `${r.village || 'G. Madugula'} (${r.mandal || 'Paderu'})`,
+          gravida: `Visits: ${r.visitsCompleted || 1}`,
+          weeks: r.trimesterOrVaccine || 'Antenatal Check',
+          trimester: r.status === 'completed' ? 'Completed' : 'Active ANC',
+          edd: r.dueDate || 'Due Scheduled',
+          hb: r.riskFlag && r.riskFlag !== 'Normal' ? 'Low/Tracked' : 'Normal',
+          bp: r.riskFlag || 'Normal',
+          highRisk: r.riskFlag && r.riskFlag !== 'Normal',
+          riskReason: r.notes || r.riskFlag || 'Routine Antenatal Tracking',
+          ifaTabletsGiven: (r.visitsCompleted || 1) * 30,
+          tdDose: r.notes || 'Td & IFA Tracked',
+          nextVisit: r.dueDate || 'Scheduled',
+          visitsCompleted: r.visitsCompleted || 0,
+          status: r.status,
+        }));
+
+      const imm = (rows || [])
+        .filter((r) => r.recordType !== 'ANC')
+        .map((r) => ({
+          id: r.id,
+          childName: r.patientName,
+          motherName: `Parent / Guardian (${r.village || 'G. Madugula'})`,
+          age: r.ageOrDob || 'Infant',
+          hamlet: r.mandal || 'ITDA Paderu',
+          vaccineDue: r.trimesterOrVaccine || 'UIP Immunization',
+          status: r.status === 'completed' ? 'Administered' : `Due (${r.dueDate || 'Now'})`,
+          weight: r.notes || 'Tracked',
+        }));
+
+      setAncMothers(anc);
+      setImmunizations(imm);
+    } catch (e) {
+      console.error('Failed to load maternal & child records:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadMaternalChild();
+  }, []);
+
+  const handleLogAncVisit = async (m) => {
+    const res = await updateMaternalChildRecord(m.id, {
+      action: 'visit',
+      notes: `ANC home visit #${(m.visitsCompleted || 0) + 1} recorded & IFA verified`,
+    });
+    if (res) {
+      showNotification(`Recorded ANC visit for ${m.name} in SQLite.`);
+      await loadMaternalChild();
+    }
+  };
+
+  const handleAdministerVaccine = async (id) => {
+    const res = await updateMaternalChildRecord(id, {
+      action: 'complete',
+      notes: 'Vaccine administered & logged to SQLite RCH register',
+    });
+    if (res) {
+      showNotification('Vaccine marked as Administered & persisted to RCH Register.');
+      await loadMaternalChild();
+    }
   };
 
   return (
@@ -197,20 +175,22 @@ export default function ANMMaternalChildView({ onStartTeleconsult }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '20px' }}>
             <div style={{ background: '#ffffff', padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>Total Registered Pregnancies</span>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>18</div>
-              <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600 }}>100% Institutional Delivery Target</span>
+              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>{ancMothers.length}</div>
+              <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600 }}>Synced with RCH SQLite Register</span>
             </div>
 
             <div style={{ background: '#ffffff', padding: '16px', borderRadius: '16px', border: '1px solid #fee2e2' }}>
               <span style={{ fontSize: '0.78rem', color: '#dc2626', fontWeight: 700 }}>High Risk Pregnancies (HRP)</span>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#dc2626', marginTop: '6px' }}>2</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#dc2626', marginTop: '6px' }}>{ancMothers.filter((m) => m.highRisk).length}</div>
               <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 600 }}>Flagged for Special MO Care</span>
             </div>
 
             <div style={{ background: '#ffffff', padding: '16px', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
-              <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>IFA Compliance Rate</span>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0052cc', marginTop: '6px' }}>94%</div>
-              <span style={{ fontSize: '0.72rem', color: '#0052cc', fontWeight: 600 }}>180 tablets course tracked</span>
+              <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>ANC Encounters Logged</span>
+              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0052cc', marginTop: '6px' }}>
+                {ancMothers.reduce((s, m) => s + (m.visitsCompleted || 0), 0)} Visits
+              </div>
+              <span style={{ fontSize: '0.72rem', color: '#0052cc', fontWeight: 600 }}>IFA &amp; Vitals Verified</span>
             </div>
           </div>
 
@@ -322,7 +302,7 @@ export default function ANMMaternalChildView({ onStartTeleconsult }) {
                           </button>
                         ) : (
                           <button
-                            onClick={() => showNotification(`Recorded ANC visit checkup for ${m.name}`)}
+                            onClick={() => handleLogAncVisit(m)}
                             style={{
                               background: '#eff6ff',
                               color: '#0052cc',

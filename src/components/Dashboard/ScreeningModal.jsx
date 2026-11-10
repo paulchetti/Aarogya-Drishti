@@ -203,7 +203,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     if (!video || !canvas) return;
 
     if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
-      alert('Camera feed is still initializing. Please wait a moment for the feed to display.');
+      setCameraError('Camera feed is still initializing. Please wait a second or use file upload below.');
       return;
     }
 
@@ -515,7 +515,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                 <button
                   type="button"
                   onClick={() => {
-                    setPatientId('ADP-GM-4601 (G. Madugula)');
+                    setPatientId(patient?.id || 'ADP-2026-0046');
                     setPatientAgeSex(language === 'te' ? '46 సంవత్సరాలు / పురుషుడు (జి. మాడుగుల)' : '46 Yrs / Male (G. Madugula)');
                     setSelectedSite('Buccal Mucosa (Cheek)');
                     setSelectedHabit('Tobacco Chewing (Gutkha/Khaini/Paan)');

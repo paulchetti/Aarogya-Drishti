@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CreditCard,
   QrCode,
@@ -9,90 +9,125 @@ import {
   Home,
   ShieldCheck,
   Download,
-  FileCheck
+  FileCheck,
+  X
 } from 'lucide-react';
+import { fetchAnmFamilies, createAnmFamily } from '../../services/workflowService';
 
 export default function ANMABHAFamilyRegisterView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [createdCard, setCreatedCard] = useState(null);
+  const [selectedFolder, setSelectedFolder] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [formError, setFormError] = useState('');
 
-  // Aadhaar Form State
+  // Aadhaar / Family Form State
   const [aadhaarInput, setAadhaarInput] = useState('');
   const [citizenName, setCitizenName] = useState('');
   const [citizenDob, setCitizenDob] = useState('');
   const [citizenGender, setCitizenGender] = useState('Male');
   const [citizenPhone, setCitizenPhone] = useState('');
 
-  const [families, setFamilies] = useState([
-    {
-      id: 'FAM-001',
-      houseNo: 'H.No 3-41',
-      headOfFamily: 'Somulu Korra',
-      membersCount: 4,
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaCount: '4 of 4 Created (100%)',
-      pmjayEligible: true,
-      lastSurveyDate: '28 Oct 2025'
-    },
-    {
-      id: 'FAM-002',
-      houseNo: 'H.No 1-12',
-      headOfFamily: 'Savitri Vanthala',
-      membersCount: 5,
-      hamlet: 'Paderu Ward 1 (Main Village)',
-      abhaCount: '5 of 5 Created (100%)',
-      pmjayEligible: true,
-      lastSurveyDate: '29 Oct 2025'
-    },
-    {
-      id: 'FAM-003',
-      houseNo: 'H.No 4-88',
-      headOfFamily: 'Appala Naidu',
-      membersCount: 3,
-      hamlet: 'Paderu Ward 4 (Tribal Settlement)',
-      abhaCount: '2 of 3 Created (66%)',
-      pmjayEligible: true,
-      lastSurveyDate: '01 Nov 2025'
-    },
-    {
-      id: 'FAM-004',
-      houseNo: 'H.No 2-19',
-      headOfFamily: 'Gowri Killo',
-      membersCount: 6,
-      hamlet: 'Paderu Ward 2 (Pedaguda)',
-      abhaCount: '6 of 6 Created (100%)',
-      pmjayEligible: false,
-      lastSurveyDate: '15 Oct 2025'
-    }
-  ]);
+  const [families, setFamilies] = useState([]);
 
   const showNotification = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const handleGenerateAbha = (e) => {
+  const loadFamilies = async () => {
+    try {
+      const rows = await fetchAnmFamilies();
+      setFamilies(
+        (rows || []).map((f) => ({
+          id: f.id,
+          houseNo: f.houseNo,
+          headOfFamily: f.headName,
+          membersCount: f.membersCount || 1,
+          hamlet: `${f.village || 'G. Madugula'} (${f.mandal || 'Paderu'})`,
+          abhaCount: `${f.abhaLinkedCount || 1} of ${f.membersCount || 1} Linked (${Math.min(100, Math.round(((f.abhaLinkedCount || 1) / Math.max(1, f.membersCount || 1)) * 100))}%)`,
+          pmjayEligible: (f.vulnerability || '').toLowerCase() !== 'none',
+          vulnerability: f.vulnerability || 'Standard',
+          phone: f.phone || '',
+          members: f.members || [],
+          lastSurveyDate: (f.updatedAt || '').slice(0, 10),
+        }))
+      );
+    } catch (e) {
+      console.error('Failed to load ABHA families:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadFamilies();
+  }, []);
+
+  const handleGenerateAbha = async (e) => {
     e.preventDefault();
     if (!citizenName || !citizenPhone) {
-      alert('Please fill citizen name and mobile number.');
+      setFormError('Please enter citizen name and 10-digit mobile number.');
       return;
     }
 
-    const randomAbha = `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
+    setFormError('');
+    const res = await createAnmFamily({
+      houseNo: `H.No ${Math.floor(10 + Math.random() * 90)}`,
+      headName: citizenName,
+      village: 'G. Madugula',
+      mandal: 'G. Madugula',
+      phone: citizenPhone,
+      membersCount: 1,
+      vulnerability: aadhaarInput ? 'Aadhaar Verified BPL' : 'Catchment Resident',
+      members: [`${citizenName} (${citizenGender}, DOB ${citizenDob || 'Recorded'})`],
+    });
+
+    if (!res?.success) {
+      setFormError('Could not save ABHA registration to SQLite.');
+      return;
+    }
+
     const newCard = {
       name: citizenName,
-      abhaId: randomAbha,
-      dob: citizenDob || '12/05/1988',
+      abhaId: res.abhaGenerated,
+      dob: citizenDob || 'Recorded',
       gender: citizenGender,
       phone: citizenPhone,
-      phrAddress: citizenName.toLowerCase().replace(/\s+/g, '') + '@abdm'
+      phrAddress: citizenName.toLowerCase().replace(/\s+/g, '') + '@abdm',
     };
 
     setCreatedCard(newCard);
     setShowGenerateModal(false);
-    showNotification(`Generated ABHA ID: ${newCard.abhaId} for ${newCard.name}`);
+    setCitizenName('');
+    setCitizenPhone('');
+    setCitizenDob('');
+    setAadhaarInput('');
+    showNotification(`Generated & saved ABHA ID ${newCard.abhaId} in SQLite.`);
+    await loadFamilies();
+  };
+
+  const handleDownloadCard = (card) => {
+    const content = [
+      'AAROGYA DRISHTI — ABDM DIGITAL HEALTH CARD',
+      '==========================================',
+      `Citizen Name : ${card.name}`,
+      `ABHA Number  : ${card.abhaId}`,
+      `ABHA Address : ${card.phrAddress}`,
+      `Gender / DOB : ${card.gender} • ${card.dob}`,
+      `Mobile       : ${card.phone}`,
+      `Issued At    : ${new Date().toISOString()}`,
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ABHA_Card_${card.name.replace(/\s+/g, '_')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showNotification(`Downloaded ABHA Digital Card for ${card.name}.`);
+    setCreatedCard(null);
   };
 
   const filteredFamilies = families.filter(
@@ -197,10 +232,7 @@ export default function ANMABHAFamilyRegisterView() {
 
           <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
             <button
-              onClick={() => {
-                showNotification('Digital ABHA card downloaded & saved to offline register.');
-                setCreatedCard(null);
-              }}
+              onClick={() => handleDownloadCard(createdCard)}
               style={{
                 background: '#38bdf8',
                 color: '#0b2545',
@@ -212,8 +244,28 @@ export default function ANMABHAFamilyRegisterView() {
                 cursor: 'pointer'
               }}
             >
-              Done / Print Card
+              Download ABHA Card
             </button>
+          </div>
+        </div>
+      )}
+
+      {selectedFolder && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ background: '#ffffff', borderRadius: '20px', padding: '24px', maxWidth: '460px', width: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h4 style={{ margin: 0, fontWeight: 800 }}>{selectedFolder.headOfFamily} — {selectedFolder.houseNo}</h4>
+              <button onClick={() => setSelectedFolder(null)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={18} /></button>
+            </div>
+            <p style={{ margin: '0 0 10px', fontSize: '0.82rem', color: '#475569' }}>
+              {selectedFolder.hamlet} • Mobile: {selectedFolder.phone || 'On File'} • Category: {selectedFolder.vulnerability}
+            </p>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>Household Members ({selectedFolder.membersCount}):</div>
+            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: '#334155' }}>
+              {(selectedFolder.members?.length ? selectedFolder.members : [selectedFolder.headOfFamily]).map((m, idx) => (
+                <li key={idx}>{m}</li>
+              ))}
+            </ul>
           </div>
         </div>
       )}
@@ -252,6 +304,12 @@ export default function ANMABHAFamilyRegisterView() {
             <p style={{ margin: '0 0 16px', fontSize: '0.8rem', color: '#64748b' }}>
               Instant ABDM Enrollment for Rural &amp; Tribal Citizens
             </p>
+
+            {formError && (
+              <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '8px', background: '#fef2f2', color: '#b91c1c', fontSize: '0.8rem', fontWeight: 700 }}>
+                {formError}
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
@@ -395,7 +453,7 @@ export default function ANMABHAFamilyRegisterView() {
                   </td>
                   <td style={{ padding: '12px 18px', textAlign: 'right' }}>
                     <button
-                      onClick={() => showNotification(`Opened Family Folder for ${fam.headOfFamily}`)}
+                      onClick={() => setSelectedFolder(fam)}
                       style={{
                         background: '#eff6ff',
                         color: '#0052cc',

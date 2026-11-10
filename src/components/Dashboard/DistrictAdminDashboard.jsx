@@ -4,12 +4,21 @@ import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
 import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
+import ScreeningChart from './ScreeningChart';
+import LesionDonutChart from './LesionDonutChart';
 import AIChatBot from './AIChatBot';
 import PatientProfileView from '../clinical/PatientProfileView';
 import {
+  getAllPatients,
   ITDA_PADERU_MANDALS,
   syncPatientsFromServer,
 } from '../../services/referralRoutingService';
+import {
+  fetchDistrictOverview,
+  transferDistrictKits,
+  disburseWorkerDbt,
+  bookConsultationSlot,
+} from '../../services/workflowService';
 import { apiRequest } from '../../services/apiClient';
 import '../../styles/dashboard.css';
 import {
@@ -535,27 +544,78 @@ export default function DistrictAdminDashboard({
   const [dbtDisbursed, setDbtDisbursed] = useState(false);
   const [dbtBatchRef, setDbtBatchRef] = useState('');
   const [districtIndicators, setDistrictIndicators] = useState(null);
+  const [livePatients, setLivePatients] = useState(() => getAllPatients());
+
+  const hydrateDistrictAll = async () => {
+    const [fleetRes, analyticsRes, overviewRes] = await Promise.all([
+      apiRequest('/fleet/vans').catch(() => ({ ok: false })),
+      apiRequest('/analytics/district').catch(() => ({ ok: false })),
+      fetchDistrictOverview().catch(() => ({ mandals: [], payouts: [] })),
+      syncPatientsFromServer().catch(() => {}),
+    ]);
+    const pts = getAllPatients();
+    setLivePatients(pts);
+
+    if (fleetRes.ok && Array.isArray(fleetRes.data?.vans) && fleetRes.data.vans.length > 0) {
+      setVans(fleetRes.data.vans);
+    }
+    if (analyticsRes.ok && analyticsRes.data?.indicators) {
+      setDistrictIndicators(analyticsRes.data.indicators);
+    }
+    if (Array.isArray(overviewRes?.mandals) && overviewRes.mandals.length > 0) {
+      setMandalList((prev) =>
+        overviewRes.mandals.map((m) => {
+          const prevMatch = prev.find((x) => x.mandal.toLowerCase() === m.mandal.toLowerCase()) || {};
+          const targetPop = m.targetPopulation || prevMatch.target || 1500;
+          const pctVal = targetPop > 0 ? `${Math.min(100, Math.round((m.screenedCount / Math.max(1, targetPop)) * 1000) / 10)}%` : '0%';
+          return {
+            ...prevMatch,
+            mandal: m.mandal,
+            phc: m.facility || prevMatch.phc || `${m.mandal} PHC`,
+            inCharge: prevMatch.inCharge || 'PHC Medical Officer',
+            screened: m.screenedCount,
+            target: targetPop,
+            pct: pctVal,
+            redFlags: m.redFlagsCount,
+            referrals: pts.filter((p) => (p.mandal || '').toLowerCase() === m.mandal.toLowerCase() && Boolean(p.referral)).length,
+            vanStatus: m.vanStatus || prevMatch.vanStatus || 'Active Schedule',
+            vanClass: 'normal',
+            cytologyKits: m.cytologyKits,
+            biopsyKits: m.biopsyKits,
+            habitRisk: prevMatch.habitRisk || 'Tobacco / Reverse Smoking Monitored',
+            breakdown: prevMatch.breakdown || { leukoplakia: m.redFlagsCount, erythroplakia: 0, osmf: 0, malignancy: 0 },
+          };
+        })
+      );
+    }
+    if (Array.isArray(overviewRes?.payouts) && overviewRes.payouts.length > 0) {
+      setAshaWorkers(
+        overviewRes.payouts.map((p) => ({
+          id: p.id,
+          name: p.workerName,
+          village: `${p.mandal} (${p.role})`,
+          mandal: p.mandal,
+          screenings: p.casesVerified,
+          redFlags: Math.max(1, Math.floor(p.casesVerified / 3)),
+          biopsyConfirmed: Math.max(0, Math.floor(p.casesVerified / 6)),
+          earnedIncentive: p.amountInr,
+          rawStatus: p.status,
+          pfmsRef: p.pfmsRef,
+          status: p.status === 'disbursed' ? `Paid via DBT (${p.pfmsRef})` : 'Approved (Pending DBT)',
+        }))
+      );
+      const anyDisbursed = overviewRes.payouts.every((p) => p.status === 'disbursed');
+      setDbtDisbursed(anyDisbursed);
+      const firstRef = overviewRes.payouts.find((p) => p.pfmsRef)?.pfmsRef || '';
+      if (firstRef) setDbtBatchRef(firstRef);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
-    const hydrateDistrictBackend = async () => {
-      const [fleetRes, analyticsRes] = await Promise.all([
-        apiRequest('/fleet/vans'),
-        apiRequest('/analytics/district'),
-        syncPatientsFromServer(),
-      ]);
-      if (!active) return;
-      if (fleetRes.ok && Array.isArray(fleetRes.data?.vans) && fleetRes.data.vans.length > 0) {
-        setVans(fleetRes.data.vans);
-      }
-      if (analyticsRes.ok && analyticsRes.data?.indicators) {
-        setDistrictIndicators(analyticsRes.data.indicators);
-      }
-    };
-    hydrateDistrictBackend();
-    return () => {
-      active = false;
-    };
+    hydrateDistrictAll();
+    const onPtUpd = () => setLivePatients(getAllPatients());
+    window.addEventListener('aarogya_patients_updated', onPtUpd);
+    return () => window.removeEventListener('aarogya_patients_updated', onPtUpd);
   }, []);
 
   // Dispatch Form State
@@ -579,54 +639,59 @@ export default function DistrictAdminDashboard({
   const districtStats = [
     {
       title: language === 'te' ? 'మొత్తం స్క్రీనింగ్‌లు' : 'Total People Screened',
-      value: districtIndicators ? districtIndicators.totalScreened.toLocaleString() : '14,820',
-      trend: '↑ 24%',
+      value: String(districtIndicators ? districtIndicators.totalScreened : livePatients.length),
+      trend: `${livePatients.length} Case Files`,
       trendColor: 'green',
-      subtext: districtIndicators
-        ? `${districtIndicators.totalPatientsInDb} SQLite records active`
-        : 'vs. last month',
+      subtext: 'Live SQLite Registry',
       icon: <UserIcon className="w-5 h-5" />,
       colorClass: 'orange',
       cardBorder: 'orange-bottom',
     },
     {
       title: language === 'te' ? 'ఆసుపత్రికి పంపిన రోగులు' : 'Patients Sent to Hospital',
-      value: districtIndicators ? String(districtIndicators.specialistReferralsIssued) : '186',
-      trend: '↑ 12%',
+      value: String(districtIndicators ? districtIndicators.specialistReferralsIssued : livePatients.filter((p) => Boolean(p.referral)).length),
+      trend: `${districtIndicators?.suspiciousAbnormalities || 0} High-Risk`,
       trendColor: 'green',
-      subtext: 'across 11 Mandals',
+      subtext: `across ${mandalList.length} Mandals`,
       icon: <ReferralIcon className="w-5 h-5" />,
       colorClass: 'teal',
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'పొగాకు అలవాట్లు ఉన్నవారు' : 'Tobacco Users Screened',
-      value: '78.6%',
-      trend: 'Target 85%',
+      title: language === 'te' ? 'పొగాకు అలవాట్లు ఉన్నవారు' : 'Biopsies Pending / Completed',
+      value: `${districtIndicators?.biopsiesPending || 0} / ${districtIndicators?.biopsiesCompleted || 0}`,
+      trend: 'Pathology',
       trendColor: 'amber',
-      subtext: districtIndicators
-        ? `${districtIndicators.biopsiesCompleted} biopsies completed`
-        : 'tribal hamlets covered',
+      subtext: 'Area Hospital Paderu',
       icon: <TargetIcon className="w-5 h-5" />,
       colorClass: 'amber',
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'చికిత్స పూర్తి చేసుకున్నవారు' : 'Completed Treatment Rate',
-      value: '94.2%',
-      trend: districtIndicators ? `TAT ${districtIndicators.avgTimeToDiagnosisDays}` : '↑ 4.1%',
+      title: language === 'te' ? 'చికిత్స పూర్తి చేసుకున్నవారు' : 'Follow-up Completion',
+      value: districtIndicators?.followUpCompletionPct || '100%',
+      trend: districtIndicators ? `TAT ${districtIndicators.avgTimeToDiagnosisDays}` : 'Live SLA',
       trendColor: 'green',
-      subtext: 'follow-up completion',
+      subtext: `${districtIndicators?.pendingFollowups || 0} pending`,
       icon: <CalendarIcon className="w-5 h-5" />,
       colorClass: 'blue',
       cardBorder: 'blue-bottom',
     },
   ];
 
+  const openRealPatientForMandal = (mandalName = '') => {
+    const match =
+      livePatients.find((p) => (p.mandal || '').toLowerCase() === String(mandalName).toLowerCase()) ||
+      livePatients[0];
+    setSelectedProfilePatient(match || null);
+    setIsProfileViewOpen(true);
+  };
+
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
+    setIsMenuOpen(false);
     if (navName === 'Patient Medical Records' || navName === 'Patient Records') {
-      setIsProfileViewOpen(true);
+      openRealPatientForMandal('');
       return;
     }
     if (navName === 'Mobile Health Vans' || navName === 'Mobile Screening Van Fleet Deployment') {
@@ -643,14 +708,13 @@ export default function DistrictAdminDashboard({
     } else if (navName === 'Health Worker Rewards' || navName === 'ASHA & ANM Incentive & Screening Tracker') {
       setIsAshaModalOpen(true);
     } else if (
+      navName === 'Hospital Referral Tracking' ||
       navName === 'District Health Summary' ||
       navName === 'Official Reports & Compliance' ||
       navName === 'Health Ministry & ABDM Compliance Reports' ||
       navName === 'Jurisdictional Macro-Analytics & Surveillance Dashboard'
     ) {
       setIsComplianceModalOpen(true);
-    } else if (onToast) {
-      onToast(`Navigating to ${navName}`);
     }
   };
 
@@ -666,7 +730,7 @@ export default function DistrictAdminDashboard({
         setIsAshaModalOpen(true);
         break;
       case 'reallocate-kits':
-        setSelectedMandalModal(mandalList.find((m) => m.cytologyKits < 50) || mandalList[2]);
+        setSelectedMandalModal(mandalList.find((m) => m.cytologyKits < 50) || mandalList[0]);
         break;
       default:
         break;
@@ -692,56 +756,53 @@ export default function DistrictAdminDashboard({
     if (res.ok && Array.isArray(res.data?.vans)) {
       setVans(res.data.vans);
     } else {
-      setVans((prev) =>
-        prev.map((v) =>
-          v.id === dispatchVanId ? { ...v, ...payload } : v
-        )
-      );
+      setVans((prev) => prev.map((v) => (v.id === dispatchVanId ? { ...v, ...payload } : v)));
     }
     if (onToast) {
-      onToast(`✅ Successfully Dispatched ${dispatchVanId} to ${dispatchMandal} (${dispatchHamlet})!`);
+      onToast(`✅ Dispatched ${dispatchVanId} to ${dispatchMandal} (${dispatchHamlet})!`);
     }
     setIsVanFleetModalOpen(false);
   };
 
-  // 2. Reallocate Supplies Action
-  const handleTransferKits = (mandalName, count = 150) => {
-    setMandalList((prev) =>
-      prev.map((m) =>
-        m.mandal === mandalName
-          ? {
-              ...m,
-              cytologyKits: m.cytologyKits + count,
-              biopsyKits: m.biopsyKits + 25,
-            }
-          : m
-      )
-    );
-    if (selectedMandalModal && selectedMandalModal.mandal === mandalName) {
-      setSelectedMandalModal((prev) => ({
-        ...prev,
-        cytologyKits: prev.cytologyKits + count,
-        biopsyKits: prev.biopsyKits + 25,
-      }));
-    }
-    if (onToast) {
-      onToast(`📦 Transferred ${count} Oral Cytology Kits from Central Depot to ${mandalName} PHC!`);
+  // 2. Reallocate Supplies Action (Persisted to SQLite)
+  const handleTransferKits = async (toMandalName, count = 10) => {
+    const sourceMandal = mandalList.find((m) => m.mandal !== toMandalName && m.cytologyKits >= count)?.mandal || 'Paderu';
+    const res = await transferDistrictKits({
+      fromMandal: sourceMandal,
+      toMandal: toMandalName,
+      kitType: 'cytology',
+      qty: count,
+    });
+    if (res?.success) {
+      await hydrateDistrictAll();
+      if (selectedMandalModal && selectedMandalModal.mandal === toMandalName) {
+        setSelectedMandalModal((prev) => ({
+          ...prev,
+          cytologyKits: (prev.cytologyKits || 0) + count,
+        }));
+      }
+      if (onToast) {
+        onToast(`📦 Transferred ${count} Cytology Kits (${sourceMandal} -> ${toMandalName}) & logged in SQLite!`);
+      }
+    } else if (onToast) {
+      onToast(res?.message || 'Kit transfer failed.');
     }
   };
 
-  // 3. Disburse ASHA DBT Action
-  const handleDisburseDBT = () => {
-    const ref = `PFMS-AP-ASR-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-    setDbtBatchRef(ref);
-    setDbtDisbursed(true);
-    setAshaWorkers((prev) =>
-      prev.map((w) => ({
-        ...w,
-        status: `Paid via DBT (Ref: ${ref})`,
-      }))
-    );
+  // 3. Disburse ASHA DBT Action (Persisted to SQLite)
+  const handleDisburseDBT = async () => {
+    const pendingWorkers = ashaWorkers.filter((w) => w.rawStatus !== 'disbursed');
+    if (pendingWorkers.length === 0) return;
+
+    let latestRef = '';
+    for (const w of pendingWorkers) {
+      const r = await disburseWorkerDbt(w.id);
+      if (r?.pfmsRef) latestRef = r.pfmsRef;
+    }
+    await hydrateDistrictAll();
+    if (latestRef) setDbtBatchRef(latestRef);
     if (onToast) {
-      onToast(`💳 Disbursed ₹16,900 Direct Benefit Transfer via PFMS to 4 ASHA Health Workers!`);
+      onToast(`💳 Disbursed PFMS Direct Benefit Transfer (${latestRef || 'Recorded'}) to ${pendingWorkers.length} workers!`);
     }
   };
 
@@ -782,7 +843,7 @@ export default function DistrictAdminDashboard({
         userMandal={adminMandal}
         userAvatar={adminAvatar}
         demoMode={demoMode}
-        notificationCount={6}
+        notificationCount={0}
         onSwitchDashboard={onSwitchDashboard}
         onChangePassword={onChangePassword}
         onLogout={onLogout}
@@ -825,183 +886,10 @@ export default function DistrictAdminDashboard({
             {/* 4 Stat Metric Cards */}
             <StatCards cards={districtStats} />
 
-            {/* Middle 2 Charts */}
+            {/* Middle 2 Charts (Live SQLite Aggregations) */}
             <div className="charts-dual-row">
-              {/* Left Chart: Mandal Screening Trajectory */}
-              <div
-                className="chart-card"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setIsComplianceModalOpen(true)}
-                title="Click to view Jurisdictional Macro-Analytics Report"
-              >
-                <div className="chart-header">
-                  <div className="chart-title-wrap">
-                    <h3>Mandal Screening & High-Risk Triage Trajectory</h3>
-                    <p>Monthly screening velocity across 11 Tribal Mandals (Click to view report)</p>
-                  </div>
-                  <span className="chart-badge" style={{ backgroundColor: '#dbeafe', color: '#1e40af' }}>
-                    14,820 / 18,000 Target (82.3%)
-                  </span>
-                </div>
-
-                <div className="chart-svg-container">
-                  <svg viewBox="0 0 520 180" className="chart-svg" preserveAspectRatio="none">
-                    <defs>
-                      <linearGradient id="distAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#2563eb" stopOpacity="0.25" />
-                        <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
-                    <line x1="0" y1="30" x2="520" y2="30" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-                    <line x1="0" y1="75" x2="520" y2="75" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-                    <line x1="0" y1="120" x2="520" y2="120" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-
-                    <path
-                      d="M 20 145 Q 100 120, 180 95 T 320 70 T 450 55 L 500 42 L 500 160 L 20 160 Z"
-                      fill="url(#distAreaGrad)"
-                    />
-                    <path
-                      d="M 20 145 Q 100 120, 180 95 T 320 70 T 450 55 L 500 42"
-                      fill="none"
-                      stroke="#2563eb"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                    />
-                    {[
-                      { x: 45, h: 45, color: '#0d9488' },
-                      { x: 120, h: 62, color: '#0d9488' },
-                      { x: 195, h: 78, color: '#f97316' },
-                      { x: 270, h: 90, color: '#2563eb' },
-                      { x: 345, h: 102, color: '#0d9488' },
-                      { x: 420, h: 112, color: '#2563eb' },
-                    ].map((b, i) => (
-                      <rect
-                        key={i}
-                        x={b.x}
-                        y={160 - b.h}
-                        width="18"
-                        height={b.h}
-                        rx="4"
-                        fill={b.color}
-                        opacity="0.85"
-                      />
-                    ))}
-                  </svg>
-                </div>
-
-                <div className="chart-legend">
-                  <div className="legend-item">
-                    <span className="legend-dot" style={{ backgroundColor: '#2563eb' }} />
-                    <span>Target Trajectory</span>
-                  </div>
-                  <div className="legend-item">
-                    <span className="legend-dot" style={{ backgroundColor: '#0d9488' }} />
-                    <span>PHC Screened Cohort</span>
-                  </div>
-                  <div className="legend-item">
-                    <span className="legend-dot" style={{ backgroundColor: '#f97316' }} />
-                    <span>Van Mobile Camps</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Chart: Risk & Habit Profiling */}
-              <div
-                className="chart-card"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setIsHeatmapModalOpen(true)}
-                title="Click to view Epidemiological Heatmap"
-              >
-                <div className="chart-header">
-                  <div className="chart-title-wrap">
-                    <h3>District High-Risk Habit Profiling</h3>
-                    <p>Epidemiological exposure across tribal population (Click to open Heatmap)</p>
-                  </div>
-                </div>
-
-                <div className="donut-body">
-                  <div className="donut-graphic">
-                    <svg viewBox="0 0 160 160" className="donut-svg">
-                      <circle cx="80" cy="80" r="54" fill="none" stroke="#e2e8f0" strokeWidth="22" />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#f97316"
-                        strokeWidth="22"
-                        strokeDasharray="130 340"
-                        strokeDashoffset="0"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#0d9488"
-                        strokeWidth="22"
-                        strokeDasharray="100 340"
-                        strokeDashoffset="-130"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#f59e0b"
-                        strokeWidth="22"
-                        strokeDasharray="70 340"
-                        strokeDashoffset="-230"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#3b82f6"
-                        strokeWidth="22"
-                        strokeDasharray="40 340"
-                        strokeDashoffset="-300"
-                      />
-                    </svg>
-                    <div className="donut-center-label">
-                      <span className="donut-big-num">14.8k</span>
-                      <span className="donut-small-sub">Screened</span>
-                    </div>
-                  </div>
-
-                  <div className="donut-legend-col">
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
-                        <span className="d-label">Reverse Smoking / Chutta</span>
-                      </div>
-                      <span className="d-percent">38%</span>
-                    </div>
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
-                        <span className="d-label">Betel Quid & Areca</span>
-                      </div>
-                      <span className="d-percent">29%</span>
-                    </div>
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
-                        <span className="d-label">Gutkha / Khaini</span>
-                      </div>
-                      <span className="d-percent">21%</span>
-                    </div>
-                    <div className="donut-legend-row">
-                      <div className="donut-legend-left">
-                        <span className="d-dot" style={{ backgroundColor: '#3b82f6' }} />
-                        <span className="d-label">Non-Habit / Control</span>
-                      </div>
-                      <span className="d-percent">12%</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ScreeningChart patients={livePatients} />
+              <LesionDonutChart patients={livePatients} breakdown={districtIndicators?.lesionBreakdown} />
             </div>
 
             {/* Mandal PHC Performance Table */}
@@ -1104,23 +992,7 @@ export default function DistrictAdminDashboard({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedProfilePatient({
-                                id: '3260-96304953',
-                                name: 'Jennifer Parkins',
-                                age: 76,
-                                gender: 'Female',
-                                dob: '15 May 1949',
-                                location: `${m.mandal} Tribal Mandal / ITDA Paderu`,
-                                abhaId: '3260-96304953',
-                                phone: '+91 94401 22891',
-                                disorders: [
-                                  { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
-                                  { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
-                                  { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
-                                  { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] }
-                                ]
-                              });
-                              setIsProfileViewOpen(true);
+                              openRealPatientForMandal(m.mandal);
                             }}
                             style={{
                               background: '#0f172a',
@@ -1499,24 +1371,9 @@ export default function DistrictAdminDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedProfilePatient({
-                      id: '3260-96304953',
-                      name: 'Jennifer Parkins',
-                      age: 76,
-                      gender: 'Female',
-                      dob: '15 May 1949',
-                      location: `${selectedMandalModal.mandal} Tribal Mandal / ITDA Paderu`,
-                      abhaId: '3260-96304953',
-                      phone: '+91 94401 22891',
-                      disorders: [
-                        { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
-                        { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
-                        { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
-                        { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] }
-                      ]
-                    });
+                    const targetMandal = selectedMandalModal.mandal;
                     setSelectedMandalModal(null);
-                    setIsProfileViewOpen(true);
+                    openRealPatientForMandal(targetMandal);
                   }}
                   style={{
                     background: '#0f172a',
@@ -1571,9 +1428,13 @@ export default function DistrictAdminDashboard({
               {/* Summary Banner */}
               <div style={{ background: '#fff7ed', border: '1px solid #fdba74', padding: '14px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontSize: '0.78rem', color: '#9a3412', fontWeight: 700 }}>Total DBT Incentive Batch Payable</div>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#c2410c' }}>₹16,900</div>
-                  <div style={{ fontSize: '0.75rem', color: '#7c2d12' }}>4 Frontline Health Workers • Alluri Sitharama Raju District</div>
+                  <div style={{ fontSize: '0.78rem', color: '#9a3412', fontWeight: 700 }}>Pending DBT Incentive Batch Payable</div>
+                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#c2410c' }}>
+                    ₹{ashaWorkers.filter((w) => w.rawStatus !== 'disbursed').reduce((s, w) => s + (w.earnedIncentive || 0), 0).toLocaleString()}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: '#7c2d12' }}>
+                    {ashaWorkers.length} Frontline Health Workers • Alluri Sitharama Raju District
+                  </div>
                 </div>
 
                 <button
@@ -1685,25 +1546,29 @@ export default function DistrictAdminDashboard({
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                   <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Total Tribal Population</div>
-                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>610,000</div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Active Mandals Tracked</div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>{mandalList.length} ITDA Mandals</div>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Cumulative Screenings</div>
-                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#2563eb' }}>14,820 (82.3% of Q1 Target)</div>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Cumulative SQLite Screenings</div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#2563eb' }}>
+                      {districtIndicators?.totalScreened || livePatients.length} Active Cases
+                    </div>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '8px' }}>
                     <div style={{ fontSize: '0.72rem', color: '#64748b' }}>ABDM ABHA Linkage Rate</div>
-                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#16a34a' }}>96.4% Verified</div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#16a34a' }}>
+                      {livePatients.length > 0 ? Math.round((livePatients.filter((p) => p.abhaId).length / livePatients.length) * 100) : 100}% Verified
+                    </div>
                   </div>
                 </div>
 
                 <div style={{ fontSize: '0.82rem', color: '#334155', lineHeight: 1.6 }}>
                   <p style={{ margin: '0 0 10px 0' }}>
-                    <strong>Epidemiological Executive Summary:</strong> Community-wide oral tele-screening across 11 tribal Mandals identified <strong>186 high-acuity lesions</strong>, of which <strong>84 punch biopsies</strong> were scheduled at Area Hospital Paderu Oral Oncology Center.
+                    <strong>Epidemiological Executive Summary:</strong> Surveillance across {mandalList.length} ITDA Mandals currently logs <strong>{districtIndicators?.suspiciousAbnormalities || 0} high-acuity / suspicious oral lesions</strong>, with <strong>{districtIndicators?.specialistReferralsIssued || 0} specialist oncology referrals</strong> and <strong>{districtIndicators?.biopsiesPending || 0} active pathology orders</strong>.
                   </p>
                   <p style={{ margin: 0 }}>
-                    <strong>Habit Prevalence:</strong> Adda Poga (Reverse Smoking) remains the primary carcinogenic driver in Chintapalli (46%) and G. Madugula (42%), followed by betel quid & processed tobacco (Gutkha).
+                    <strong>Follow-Up Adherence:</strong> District follow-up completion stands at <strong>{districtIndicators?.followUpCompletionPct || '100%'}</strong> with {districtIndicators?.pendingFollowups || 0} overdue outreach items remaining.
                   </p>
                 </div>
               </div>
@@ -1826,39 +1691,35 @@ export default function DistrictAdminDashboard({
       {isProfileViewOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: '#f8fafc', overflow: 'auto' }}>
           <PatientProfileView
-            patient={selectedProfilePatient || {
-              id: '3260-96304953',
-              name: 'Jennifer Parkins',
-              age: 76,
-              gender: 'Female',
-              dob: '15 May 1949',
-              location: 'Budapest, Hungary / Paderu Catchment',
-              abhaId: '3260-96304953',
-              phone: '+91 94401 22891',
-              disorders: [
-                { category: 'Habits', tags: ['Tobacco Chewing', 'Reverse Smoking (Adda Poga)'] },
-                { category: 'Oral Mucosa', tags: ['Right Buccal Plaque', 'Homogeneous Leukoplakia'] },
-                { category: 'Speech', tags: ['Dysarthria', 'Mild Trismus'] },
-                { category: 'Physical', tags: ['Submandibular Lymphadenopathy'] },
-              ],
-              recentDiagnoses: [
-                { title: 'Oral SCC (Early Invasive)', timeAgo: '1 month ago', type: 'cancer', icon: 'AlertTriangle' },
-                { title: 'Leukoplakia Verrucous', timeAgo: '3 months ago', type: 'lesion', icon: 'Activity' },
-                { title: 'High-Grade Dysplasia', timeAgo: '3.5 months ago', type: 'confirmed', icon: 'ShieldAlert' },
-              ]
-            }}
+            patient={selectedProfilePatient || livePatients[0]}
             currentUser={{ name: adminName, role: `${adminRole} (${adminRegId})`, avatar: adminAvatar }}
             onBack={() => {
               setIsProfileViewOpen(false);
               setSelectedProfilePatient(null);
             }}
-            onScheduleVisit={() => alert('Referral inspection follow-up booked by District Health Office')}
+            onScheduleVisit={async () => {
+              const pt = selectedProfilePatient || livePatients[0];
+              if (!pt) return;
+              const book = await bookConsultationSlot({
+                patientId: pt.id,
+                patientName: pt.name,
+                clinicianName: adminName,
+                facility: adminFacility,
+                slotDate: 'Tomorrow',
+                slotTime: '11:00 AM',
+                consultType: 'inspection',
+                reason: 'DMHO Referral Inspection Follow-up',
+              });
+              if (onToast) {
+                onToast(`Inspection follow-up ${book?.tokenNumber || ''} saved to SQLite for ${pt.name}!`);
+              }
+            }}
           />
         </div>
       )}
 
       {/* AI District Copilot Chatbot */}
-      <AIChatBot dashboardType="district_admin_dashboard" />
+      <AIChatBot dashboardType="district_admin_dashboard" activePatient={selectedProfilePatient || livePatients[0]} />
     </div>
   );
 }

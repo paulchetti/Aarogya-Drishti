@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './patientProfileView.css';
 import {
   ArrowLeft,
@@ -7,24 +7,24 @@ import {
   Copy,
   Check,
   Calendar,
-  ChevronDown,
   Activity,
-  Heart,
-  AlertTriangle,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
   Printer,
   Video,
   FileText,
-  Share2,
-  ShieldCheck,
-  Microscope,
+  Download,
+  Upload,
+  ChevronDown,
   MapPin,
-  ExternalLink,
-  Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { logNavigationContact } from '../../services/referralRoutingService';
+import {
+  fetchEhrDocuments,
+  uploadEhrDocument,
+  downloadEhrDocument,
+  fetchPrescriptions,
+  fetchLabOrders,
+} from '../../services/workflowService';
 
 export default function PatientProfileView({
   patient = null,
@@ -34,106 +34,151 @@ export default function PatientProfileView({
   onStartTeleconsult,
 }) {
   const { language } = useLanguage();
-
-  // Active Tab: 'Overview' | 'Progress & Plan' | 'Visits' | 'Documents'
   const [activeTab, setActiveTab] = useState('Overview');
-
-  // Copy ID State
   const [copied, setCopied] = useState(false);
-
-  // Oral Cavity Anatomical Zoom & Lesion Hotspot Filter State
+  const [actionBanner, setActionBanner] = useState('');
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [selectedHotspot, setSelectedHotspot] = useState('buccal'); // 'buccal' | 'palate' | 'tongue' | 'stable'
+  const [selectedHotspot, setSelectedHotspot] = useState('buccal');
   const [activeSiteFilter, setActiveSiteFilter] = useState('Alarming areas');
+  const [photoRangeFilter, setPhotoRangeFilter] = useState('all');
+  const [chartWindow, setChartWindow] = useState('6m');
+  const [milestoneFilter, setMilestoneFilter] = useState('Overall Care');
 
-  // Fallback demo patient tailored directly to Aarogya Drishti
-  const defaultPatient = {
-    id: 'ADP-2026-0046',
-    abhaId: '91-8842-1923-5510',
-    name: 'Appa Rao (Compulsory Hackathon Demo)',
-    gender: 'Male',
-    age: 46,
-    dob: '15 Aug 1979 (46 y.o.)',
-    location: 'G. Madugula (Village), Paderu Catchment',
-    phone: '+91 98480 12345',
-    avatar:
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-    assignedAnm: 'ANM Lakshmi Devi (GM Sub-Centre)',
-    catchmentPhc: 'G. Madugula PHC (Dr. Sandeep Kumar)',
-    tertiaryHospital: 'Area Hospital Paderu (Oral Oncology Unit)',
-    diagnoses: [
-      {
-        name: 'Oral Squamous Cell Carcinoma (cT2 N0 M0)',
-        time: '1 month ago',
-        icon: 'rose',
-        status: 'High Suspicion - Biopsy Ordered',
-      },
-      {
-        name: 'Palatal Keratosis (Adda Poga / Reverse Smoking)',
-        time: '3 months ago',
-        icon: 'amber',
-        status: 'Verified Pre-Malignant',
-      },
-      {
-        name: 'Oral Submucous Fibrosis (Grade II Trismus)',
-        time: '3.5 months ago',
+  const [ehrDocs, setEhrDocs] = useState([]);
+  const [rxList, setRxList] = useState([]);
+  const [patientLabs, setPatientLabs] = useState([]);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const uploadInputRef = useRef(null);
+
+  const srcPatient = patient || {};
+  const resolvedId = srcPatient.id || 'ADP-2026-0046';
+
+  useEffect(() => {
+    fetchEhrDocuments(resolvedId).then((docs) => setEhrDocs(docs || [])).catch(() => {});
+    fetchPrescriptions(resolvedId).then((rx) => setRxList(rx || [])).catch(() => {});
+    fetchLabOrders()
+      .then((labs) => setPatientLabs((labs || []).filter((l) => l.patientId === resolvedId)))
+      .catch(() => {});
+  }, [resolvedId]);
+
+  const parsedAge =
+    srcPatient.age ||
+    (typeof srcPatient.ageSex === 'string' && srcPatient.ageSex.includes('/')
+      ? parseInt(srcPatient.ageSex.split('/')[0], 10)
+      : 46);
+  const resolvedGender =
+    srcPatient.gender ||
+    (typeof srcPatient.ageSex === 'string' && srcPatient.ageSex.includes('F') ? 'Female' : 'Male');
+
+  const isHighRisk =
+    srcPatient.aiAssessment?.finding === 'suspicious_finding' ||
+    srcPatient.status === 'referred_to_specialist' ||
+    srcPatient.status === 'biopsy_endorsed' ||
+    String(srcPatient.aiAssessment?.classification || '').toUpperCase().includes('HIGH') ||
+    String(srcPatient.aiAssessment?.classification || '').toUpperCase().includes('MALIGNAN');
+
+  const realDiagnoses = [];
+  if (srcPatient.aiAssessment?.classification) {
+    realDiagnoses.push({
+      name: `${srcPatient.aiAssessment.clinicalImpression || srcPatient.aiAssessment.classification}`,
+      time: srcPatient.registrationDate || 'Latest Screening',
+      icon: isHighRisk ? 'rose' : 'blue',
+      status: `${srcPatient.aiAssessment.concordanceScore || '--'}% AI Concordance`,
+    });
+  }
+  if (srcPatient.referral) {
+    realDiagnoses.push({
+      name: `${srcPatient.referral.priorityLabel || 'Specialist Oncology Referral'} (${srcPatient.referral.tnmStage || 'Triage'})`,
+      time: srcPatient.referral.referralDate || 'Referred',
+      icon: 'amber',
+      status: srcPatient.referral.status || 'Specialist Review Queued',
+    });
+  }
+  if (Array.isArray(srcPatient.investigations)) {
+    srcPatient.investigations.forEach((inv) => {
+      realDiagnoses.push({
+        name: inv.type || 'Histopathology Investigation',
+        time: inv.orderedDate || 'Ordered',
         icon: 'blue',
-        status: 'Restricted Opening: 24mm',
-      },
-    ],
-    disorders: {
-      category: 'Oral Oncology & Risk Profile',
-      items: [
-        {
-          cat: 'Habits',
-          tags: ['Adda Poga (18 yrs)', 'Gutkha (Daily)', 'Chutta Smoking'],
-        },
-        {
-          cat: 'Oral Lesion',
-          tags: ['Right Buccal Plaque (2.2cm)', 'Palatal Keratosis', 'Erythroplakia (4mm)'],
-        },
-        {
-          cat: 'Symptoms',
-          tags: ['Restricted Mouth Opening (24mm)', 'Burning Sensation', 'Mild Dysphagia'],
-        },
-        {
-          cat: 'Physical',
-          tags: ['Right Submandibular Node (1.5cm)', 'Poor Dentition'],
-        },
-      ],
-    },
-    performancePercent: 68,
-    completionPercent: 78,
-    milestones: [
-      { name: 'Mouth Opening / Inter-Incisal Distance', current: '24mm → 32mm Target', pct: 65, color: 'pink' },
-      { name: 'Habit Cessation Adherence', current: '45 Days Gutkha-Free', pct: 78, color: 'blue' },
-      { name: 'Lesion Regression / Biopsy Healing', current: '68% Concordant', pct: 68, color: 'amber' },
-    ],
-  };
+        status: inv.statusLabel || inv.status || 'Ordered',
+      });
+    });
+  }
+  if (realDiagnoses.length === 0) {
+    realDiagnoses.push({
+      name: srcPatient.chiefComplaint || 'Routine Oral Cavity Preventive Screening',
+      time: srcPatient.registrationDate || 'Registered',
+      icon: 'blue',
+      status: srcPatient.status || 'PHC Triage Active',
+    });
+  }
 
-  // Merge provided patient with Aarogya Drishti clinical depth
-  const p = patient
-    ? {
-        ...defaultPatient,
-        id: patient.id || defaultPatient.id,
-        abhaId: patient.abhaId || defaultPatient.abhaId,
-        name: patient.name || defaultPatient.name,
-        gender: patient.gender || (patient.ageSex?.includes('F') ? 'Female' : 'Male'),
-        age: patient.age || 46,
-        dob:
-          patient.dob ||
-          `15 Aug ${1979 - ((parseInt(patient.age, 10) || 46) - 46)} (${patient.age || 46} y.o.)`,
-        location: patient.village
-          ? `${patient.village}, ${patient.mandal || 'Paderu'}`
-          : patient.location || defaultPatient.location,
-        phone: patient.phone || defaultPatient.phone,
-        avatar:
-          patient.avatar ||
-          (patient.gender === 'Female' || patient.ageSex?.includes('F')
-            ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'
-            : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80'),
-      }
-    : defaultPatient;
+  const habitTags = (srcPatient.exposureHistory || []).map((h) => h.label || h).filter(Boolean);
+  const symptomTags = (srcPatient.symptoms || []).map((s) => s.label || s).filter(Boolean);
+  const lesionTags = (srcPatient.oralPhotos || []).map((o) => o.site || 'Oral Mucosa').filter(Boolean);
+  if (srcPatient.referral?.biopsyType) lesionTags.push(srcPatient.referral.biopsyType);
+
+  const realDisordersItems = [
+    { cat: 'Habits', tags: habitTags.length ? habitTags : ['No Tobacco Habit Logged'] },
+    { cat: 'Oral Sites', tags: lesionTags.length ? lesionTags : ['Buccal Mucosa'] },
+    { cat: 'Symptoms', tags: symptomTags.length ? symptomTags : ['Routine Exam'] },
+    { cat: 'Stage', tags: [srcPatient.status || 'phc_triage', srcPatient.mandal || 'Paderu'] },
+  ];
+
+  const completionScore =
+    srcPatient.status === 'biopsy_endorsed'
+      ? 92
+      : srcPatient.status === 'referred_to_specialist'
+      ? 78
+      : srcPatient.aiAssessment
+      ? 55
+      : 30;
+
+  const milestonesList = [
+    {
+      name: 'Visual AI & Clinical Screening',
+      current: srcPatient.aiAssessment ? `${srcPatient.aiAssessment.concordanceScore || 85}% Concordance` : 'Pending Exam',
+      pct: srcPatient.aiAssessment ? 100 : 25,
+      color: 'blue',
+    },
+    {
+      name: 'Specialist Referral & Biopsy Authorization',
+      current: srcPatient.referral ? srcPatient.referral.status || 'Referred' : 'Not Escalated',
+      pct: srcPatient.status === 'biopsy_endorsed' ? 100 : srcPatient.referral ? 65 : 15,
+      color: 'pink',
+    },
+    {
+      name: 'Outreach Navigation & Appointments',
+      current: `${srcPatient.appointments?.length || 0} Slot(s) • ${srcPatient.navigation?.remindersSent || 0} Outreach`,
+      pct: Math.min(100, (srcPatient.appointments?.length || 0) * 45 + (srcPatient.navigation?.remindersSent || 0) * 20 + 20),
+      color: 'amber',
+    },
+  ];
+
+  const p = {
+    id: resolvedId,
+    abhaId: srcPatient.abhaId || 'Pending ABHA Verification',
+    name: srcPatient.name || 'Patient Record',
+    gender: resolvedGender,
+    age: parsedAge,
+    dob: srcPatient.dob || `Approx. ${new Date().getFullYear() - (parseInt(parsedAge, 10) || 40)} (${parsedAge} y.o.)`,
+    location: srcPatient.village ? `${srcPatient.village}, ${srcPatient.mandal || 'Paderu'}` : srcPatient.location || 'ITDA Paderu Catchment',
+    phone: srcPatient.contact || srcPatient.phone || 'Not Recorded',
+    avatar:
+      srcPatient.avatar ||
+      (resolvedGender === 'Female'
+        ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'
+        : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80'),
+    assignedAnm: srcPatient.assignedAnm?.name || srcPatient.assignedAnm || 'Village ANM Facilitator',
+    catchmentPhc: srcPatient.assignedPhc?.name || srcPatient.catchmentPhc || 'Primary Health Centre',
+    tertiaryHospital: srcPatient.referral?.destinationHospital || 'Area Hospital Paderu (Oral Oncology Unit)',
+    diagnoses: realDiagnoses,
+    disorders: { category: 'Clinical Profile', items: realDisordersItems },
+    performancePercent: srcPatient.aiAssessment?.concordanceScore || completionScore,
+    completionPercent: completionScore,
+    milestones: milestonesList,
+    isHighRisk,
+  };
 
   const handleCopyId = () => {
     navigator.clipboard?.writeText(p.abhaId || p.id);
@@ -142,7 +187,68 @@ export default function PatientProfileView({
   };
 
   const handleDownloadRecord = () => {
-    window.print();
+    const lines = [
+      'AAROGYA DRISHTI — LONGITUDINAL PATIENT CLINICAL SUMMARY',
+      `Patient ID: ${p.id} | ABHA: ${p.abhaId}`,
+      `Name: ${p.name} (${p.age} yrs, ${p.gender})`,
+      `Location: ${p.location} | Phone: ${p.phone}`,
+      `Assigned ANM: ${p.assignedAnm} | PHC: ${p.catchmentPhc}`,
+      `Care Status: ${srcPatient.status || 'Active'}`,
+      `Clinical Finding: ${srcPatient.aiAssessment?.classification || 'Under Evaluation'}`,
+      `Referral: ${srcPatient.referral?.referralId || 'None'} (${srcPatient.referral?.status || 'N/A'})`,
+      '',
+      'Recent Encounters / Timeline:',
+      ...(srcPatient.timeline || []).map((t) => `- [${t.date}] ${t.action}: ${t.details} (${t.actor})`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${p.id}_clinical_record.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setActionBanner(`Downloaded clinical summary for ${p.name} (${p.id}).`);
+    setTimeout(() => setActionBanner(''), 3500);
+  };
+
+  const handleSendSmsReminder = () => {
+    logNavigationContact(p.id, {
+      mode: 'Telugu Appointment SMS Reminder',
+      outcome: `Dispatched Telugu SMS follow-up reminder to ${p.phone}`,
+      clinicianSignature: currentUser?.name || 'Attending Clinician',
+    });
+    setActionBanner(`SMS appointment reminder logged & queued for ${p.name} (${p.phone}).`);
+    setTimeout(() => setActionBanner(''), 3500);
+  };
+
+  const handleUploadNewDocument = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingDoc(true);
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      const uploaded = await uploadEhrDocument({
+        patientId: p.id,
+        patientName: p.name,
+        docType: file.type.includes('image') ? 'Clinical Scan' : 'Uploaded Report',
+        title: file.name,
+        facility: p.catchmentPhc,
+        doctor: currentUser?.name || 'Clinician',
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        dataUrl: String(evt.target?.result || ''),
+        notes: `Uploaded directly to EHR Dossier by ${currentUser?.name || 'Staff'}.`,
+      });
+      setUploadingDoc(false);
+      if (uploaded) {
+        setEhrDocs((prev) => [uploaded, ...prev]);
+        setActionBanner(`Document "${uploaded.title}" saved to SQLite EHR vault.`);
+        setTimeout(() => setActionBanner(''), 3500);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const doctorName = currentUser?.name || 'Dr. Sandeep Kumar, MBBS';
@@ -151,30 +257,29 @@ export default function PatientProfileView({
     currentUser?.avatar ||
     'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
 
-  // Hotspots metadata for oral oncology
   const hotspotsData = {
     buccal: {
-      site: 'Right Buccal Mucosa',
-      status: 'High Suspicion - Potentially Malignant (89% AI)',
-      finding: 'Thickened homogeneous leukoplakic plaque with irregular margins & central erythema (2.2 x 1.4 cm). Correlated with reverse smoking.',
-      badgeColor: '#dc2626',
+      site: srcPatient.oralPhotos?.[0]?.site || 'Right Buccal Mucosa',
+      status: srcPatient.aiAssessment?.classification || 'Primary Inspection Site',
+      finding: srcPatient.aiAssessment?.summaryNarrative || srcPatient.aiAssessment?.doctorAgreement?.notes || 'Buccal mucosa examined during screening.',
+      badgeColor: p.isHighRisk ? '#dc2626' : '#0284c7',
     },
     palate: {
-      site: 'Hard Palate (Reverse Smoker Palate)',
-      status: 'Adda Poga Induced Keratosis',
-      finding: 'Diffuse mucosal blanching with cobblestone umbilicated red dots representing inflamed salivary gland duct orifices.',
+      site: 'Hard Palate',
+      status: habitTags.some((h) => h.toLowerCase().includes('reverse') || h.toLowerCase().includes('chutta')) ? 'Reverse Smoking Risk Zone' : 'Palatal Survey',
+      finding: habitTags.join(', ') || 'Palatal mucosal vascularity evaluated for keratosis.',
       badgeColor: '#ea580c',
     },
     tongue: {
-      site: 'Right Lateral Tongue Border',
-      status: 'Erythroplakic Focus (4mm Induration)',
-      finding: 'Velvety red plaque with loss of normal papillae. Highly suspicious, biopsied under local anesthesia.',
+      site: 'Lateral Tongue & Biopsy Site',
+      status: patientLabs[0] ? `${patientLabs[0].testType} (${patientLabs[0].status})` : (srcPatient.investigations?.[0]?.type || 'Standard Oral Margin Check'),
+      finding: patientLabs[0]?.resultSummary || srcPatient.referral?.clinicalRationale || 'Lateral border & sublingual floor inspected.',
       badgeColor: '#9333ea',
     },
     stable: {
-      site: 'Left Buccal Mucosa & Floor of Mouth',
-      status: 'Healthy Oral Mucosa (Stable)',
-      finding: 'Normal pink, moist stratified squamous mucosa with intact microvasculature. No dysplastic signs.',
+      site: 'Contralateral Healthy Mucosa',
+      status: 'Healthy Reference Margin',
+      finding: 'Intact moist stratified squamous mucosa without induration or ulceration.',
       badgeColor: '#16a34a',
     },
   };
@@ -261,10 +366,31 @@ export default function PatientProfileView({
             {/* Avatar */}
             <div className="pp-avatar-wrap">
               <img src={p.avatar} alt={p.name} className="pp-avatar-img" />
-              <div className="pp-avatar-risk-badge" title="High Oncological Risk Alert">
-                HIGH RISK
+              <div
+                className="pp-avatar-risk-badge"
+                style={{ background: p.isHighRisk ? '#dc2626' : '#0d9488' }}
+                title="Patient Triage Acuity"
+              >
+                {p.isHighRisk ? 'HIGH RISK' : 'ACTIVE CASE'}
               </div>
             </div>
+
+            {actionBanner && (
+              <div
+                style={{
+                  background: '#ecfdf5',
+                  color: '#065f46',
+                  border: '1px solid #10b981',
+                  borderRadius: '10px',
+                  padding: '8px 10px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  marginBottom: '10px',
+                }}
+              >
+                ✅ {actionBanner}
+              </div>
+            )}
 
             {/* Name & Gender */}
             <h2 className="pp-patient-name">{p.name}</h2>
@@ -285,7 +411,7 @@ export default function PatientProfileView({
                 type="button"
                 className="pp-action-icon-btn"
                 title="Send WhatsApp / SMS Clinical Reminder"
-                onClick={() => alert(`Sent Telugu appointment SMS reminder to ${p.phone}`)}
+                onClick={handleSendSmsReminder}
               >
                 <MessageSquare size={17} />
               </button>
@@ -650,15 +776,44 @@ export default function PatientProfileView({
                       <div className="pp-brain-filter-list">
                         <select
                           className="pp-card-dropdown"
+                          value={photoRangeFilter}
+                          onChange={(e) => setPhotoRangeFilter(e.target.value)}
                           style={{ marginBottom: '6px', textAlign: 'left' }}
                         >
-                          <option>This month</option>
-                          <option>All screening visits</option>
+                          <option value="all">All screening visits</option>
+                          <option value="month">This month</option>
                         </select>
 
-                        <div className="pp-brain-filter-item">Oral photos (5)</div>
-                        <div className="pp-brain-filter-item">AI heatmap overlay</div>
-                        <div className="pp-brain-filter-item">Biopsy sites (1)</div>
+                        <button
+                          type="button"
+                          className="pp-brain-filter-item"
+                          style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                          onClick={() => setActiveTab('Documents')}
+                        >
+                          Oral photos ({srcPatient.oralPhotos?.length || 0})
+                        </button>
+                        <button
+                          type="button"
+                          className="pp-brain-filter-item"
+                          style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                          onClick={() => {
+                            setActiveSiteFilter('AI heatmap');
+                            setSelectedHotspot('buccal');
+                          }}
+                        >
+                          AI concordance ({p.performancePercent}%)
+                        </button>
+                        <button
+                          type="button"
+                          className="pp-brain-filter-item"
+                          style={{ width: '100%', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                          onClick={() => {
+                            setActiveSiteFilter('Biopsy sites');
+                            setSelectedHotspot('tongue');
+                          }}
+                        >
+                          Biopsy sites ({patientLabs.length || srcPatient.investigations?.length || 0})
+                        </button>
                         <div
                           className={`pp-brain-filter-item ${activeSiteFilter === 'Alarming areas' ? 'alert' : ''}`}
                           onClick={() => {
@@ -666,7 +821,7 @@ export default function PatientProfileView({
                             setSelectedHotspot('buccal');
                           }}
                         >
-                          Alarming areas (2)
+                          Alarming areas ({p.isHighRisk ? 2 : 0})
                         </div>
                         <div
                           className={`pp-brain-filter-item ${activeSiteFilter === 'Stable areas' ? 'active' : ''}`}
@@ -763,9 +918,13 @@ export default function PatientProfileView({
                           Trismus opening (mm) & habit cessation compliance
                         </p>
                       </div>
-                      <select className="pp-card-dropdown">
-                        <option>Last 6 months</option>
-                        <option>Last 12 months</option>
+                      <select
+                        className="pp-card-dropdown"
+                        value={chartWindow}
+                        onChange={(e) => setChartWindow(e.target.value)}
+                      >
+                        <option value="6m">Last 6 months</option>
+                        <option value="12m">Last 12 months</option>
                       </select>
                     </div>
 
@@ -878,15 +1037,27 @@ export default function PatientProfileView({
                 <div className="pp-milestones-card">
                   <div className="pp-card-header">
                     <h3 className="pp-card-title">Progress milestones</h3>
-                    <select className="pp-card-dropdown">
-                      <option>Overall Care</option>
-                      <option>Mouth Opening (Trismus)</option>
-                      <option>Habit Cessation</option>
+                    <select
+                      className="pp-card-dropdown"
+                      value={milestoneFilter}
+                      onChange={(e) => setMilestoneFilter(e.target.value)}
+                    >
+                      <option value="Overall Care">Overall Care</option>
+                      <option value="Visual AI">Visual AI &amp; Screening</option>
+                      <option value="Specialist">Specialist &amp; Outreach</option>
                     </select>
                   </div>
 
                   <div className="pp-milestones-grid">
-                    {p.milestones.map((m, idx) => (
+                    {p.milestones
+                      .filter((m) =>
+                        milestoneFilter === 'Overall Care'
+                          ? true
+                          : milestoneFilter === 'Visual AI'
+                          ? m.name.includes('Visual')
+                          : !m.name.includes('Visual')
+                      )
+                      .map((m, idx) => (
                       <div key={idx} className="pp-milestone-item">
                         <div className="pp-milestone-label">
                           <span>{m.name}</span>
@@ -911,72 +1082,105 @@ export default function PatientProfileView({
             {activeTab === 'Progress & Plan' && (
               <div className="pp-card">
                 <h3 className="pp-card-title" style={{ marginBottom: '14px' }}>
-                  Care Pathway & Oncological Action Plan
+                  Care Pathway &amp; Oncological Action Plan ({p.name})
                 </h3>
                 <p style={{ color: '#64748b', fontSize: '13px' }}>
-                  Aarogya Drishti clinical triage supervised by Dr. Ananya Varma and Dr. Sandeep Kumar.
+                  Coordinated between {p.assignedAnm} • {p.catchmentPhc} • {p.tertiaryHospital}.
                 </p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginTop: '16px' }}>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#2563eb' }}>PHASE 1</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Frontline AI Oral Screening</h4>
-                    <span style={{ color: '#16a34a', fontSize: '12px', fontWeight: 700 }}>● Completed (89% Concordance)</span>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#2563eb' }}>PHASE 1 • AI SCREENING</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Frontline Visual Screening</h4>
+                    <span style={{ color: srcPatient.aiAssessment ? '#16a34a' : '#f59e0b', fontSize: '12px', fontWeight: 700 }}>
+                      ● {srcPatient.aiAssessment ? `Completed (${p.performancePercent}% Concordance)` : 'Awaiting Capture'}
+                    </span>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b' }}>PHASE 2</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>3-Way Specialist Teleconsult</h4>
-                    <span style={{ color: '#d97706', fontSize: '12px', fontWeight: 700 }}>● Verified - Biopsy Endorsed</span>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#f59e0b' }}>PHASE 2 • SPECIALIST REVIEW</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Tertiary Oncology Review</h4>
+                    <span style={{ color: srcPatient.referral ? '#d97706' : '#64748b', fontSize: '12px', fontWeight: 700 }}>
+                      ● {srcPatient.referral?.status || 'Standard PHC Observation'}
+                    </span>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b' }}>PHASE 3</span>
-                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Histopathology & Staging</h4>
-                    <span style={{ color: '#2563eb', fontSize: '12px', fontWeight: 700 }}>Scheduled at Area Hospital Paderu</span>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b' }}>PHASE 3 • LAB &amp; RX</span>
+                    <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Pathology &amp; Prescriptions</h4>
+                    <span style={{ color: '#2563eb', fontSize: '12px', fontWeight: 700 }}>
+                      {patientLabs.length} Lab Order(s) • {rxList.length} Active Rx
+                    </span>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* TAB CONTENT 3: VISITS */}
+            {/* TAB CONTENT 3: VISITS & LONGITUDINAL TIMELINE */}
             {activeTab === 'Visits' && (
               <div className="pp-card">
                 <h3 className="pp-card-title" style={{ marginBottom: '16px' }}>
-                  Clinical Encounter History
+                  Clinical Encounters, Appointments &amp; Outreach ({(srcPatient.timeline?.length || 0) + (srcPatient.appointments?.length || 0)})
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {[
-                    { date: '15 Apr 2025', doctor: 'Dr. Ananya Varma, MD (Surgical Oncology)', place: 'Area Hospital Paderu', note: 'Punch biopsy performed under local anesthesia. Sample preserved in 10% neutral formalin and sent to histopathology.' },
-                    { date: '08 Apr 2025', doctor: 'Dr. Sandeep Kumar, MBBS', place: 'G. Madugula PHC', note: 'Urgent teleconsultation referral initiated following Gemini AI visual concordance of 89% for right buccal mucosa ulcer.' },
-                    { date: '02 Apr 2025', doctor: 'ANM Lakshmi Devi (GNM)', place: 'Kudumulu Sub-Centre', note: 'Field screening completed with Aarogya Drishti oral camera. Noted severe reverse chutta habit and trismus.' },
-                  ].map((v, i) => (
-                    <div key={i} style={{ padding: '14px 18px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  {(srcPatient.timeline && srcPatient.timeline.length > 0 ? srcPatient.timeline : []).map((v, i) => (
+                    <div key={`tl-${i}`} style={{ padding: '14px 18px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '13px' }}>{v.doctor}</strong>
+                        <strong style={{ fontSize: '13px' }}>{v.actor || 'Attending Clinician'}</strong>
                         <span style={{ fontSize: '12px', color: '#64748b' }}>{v.date}</span>
                       </div>
-                      <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 700 }}>{v.place}</div>
-                      <div style={{ fontSize: '12px', color: '#334155', marginTop: '6px', lineHeight: 1.4 }}>{v.note}</div>
+                      <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 700 }}>{v.action}</div>
+                      <div style={{ fontSize: '12px', color: '#334155', marginTop: '6px', lineHeight: 1.4 }}>{v.details}</div>
                     </div>
                   ))}
+                  {(!srcPatient.timeline || srcPatient.timeline.length === 0) && (
+                    <div style={{ padding: '16px', textAlign: 'center', color: '#64748b', fontSize: '13px', background: '#f8fafc', borderRadius: '12px' }}>
+                      No longitudinal timeline entries logged yet for {p.name}.
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* TAB CONTENT 4: DOCUMENTS */}
+            {/* TAB CONTENT 4: REAL EHR DOCUMENTS & UPLOADS */}
             {activeTab === 'Documents' && (
               <div className="pp-card">
-                <h3 className="pp-card-title" style={{ marginBottom: '16px' }}>
-                  Diagnostic Records & Histopathology Slips
-                </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
-                  {[
-                    { title: 'Oral Histopathology Report (H&E Stain)', size: '2.4 MB PDF', date: '15 Apr 2025' },
-                    { title: 'High-Res Oral Freeze-Frame Scans (5 Views)', size: '14.8 MB DICOM', date: '08 Apr 2025' },
-                    { title: 'Informed Consent Form (4 Clauses)', size: '180 KB PDF', date: '02 Apr 2025' },
-                    { title: 'ITDA Paderu ₹500 Transport Voucher Pass', size: '240 KB PDF', date: '14 Apr 2025' },
-                  ].map((doc, idx) => (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                  <h3 className="pp-card-title" style={{ margin: 0 }}>
+                    Verified EHR Documents &amp; Prescriptions ({ehrDocs.length + rxList.length})
+                  </h3>
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.json"
+                    style={{ display: 'none' }}
+                    onChange={handleUploadNewDocument}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingDoc}
+                    onClick={() => uploadInputRef.current?.click()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#2563eb',
+                      color: '#fff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Upload size={14} />
+                    <span>{uploadingDoc ? 'Uploading...' : 'Upload Clinical Document'}</span>
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+                  {ehrDocs.map((doc) => (
                     <div
-                      key={idx}
-                      onClick={handleDownloadRecord}
+                      key={doc.id}
+                      onClick={() => downloadEhrDocument(doc)}
                       style={{
                         padding: '14px',
                         borderRadius: '12px',
@@ -992,12 +1196,38 @@ export default function PatientProfileView({
                         <FileText size={20} color="#2563eb" />
                         <div>
                           <div style={{ fontSize: '13px', fontWeight: 700 }}>{doc.title}</div>
-                          <span style={{ fontSize: '11px', color: '#64748b' }}>{doc.size} • {doc.date}</span>
+                          <span style={{ fontSize: '11px', color: '#64748b' }}>{doc.docType} • {new Date(doc.createdAt).toLocaleDateString()}</span>
                         </div>
                       </div>
-                      <span style={{ color: '#2563eb', fontWeight: 800, fontSize: '13px' }}>↓</span>
+                      <Download size={16} color="#2563eb" />
                     </div>
                   ))}
+
+                  {rxList.map((rx) => (
+                    <div
+                      key={rx.id}
+                      style={{
+                        padding: '14px',
+                        borderRadius: '12px',
+                        border: '1.5px solid #bbf7d0',
+                        background: '#f0fdf4',
+                      }}
+                    >
+                      <div style={{ fontSize: '13px', fontWeight: 800, color: '#065f46' }}>{rx.medicationName}</div>
+                      <div style={{ fontSize: '11.5px', color: '#334155', marginTop: '3px' }}>
+                        {rx.dosage} • {rx.frequency} ({rx.duration})
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '4px' }}>
+                        Signed: {rx.prescribedBy} • Status: <strong>{rx.status}</strong>
+                      </div>
+                    </div>
+                  ))}
+
+                  {ehrDocs.length === 0 && rxList.length === 0 && (
+                    <div style={{ padding: '16px', color: '#64748b', fontSize: '13px', background: '#f8fafc', borderRadius: '12px' }}>
+                      No uploaded EHR documents yet for {p.name}. Upload a report above or download the full patient clinical dossier.
+                    </div>
+                  )}
                 </div>
               </div>
             )}

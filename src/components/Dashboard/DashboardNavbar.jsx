@@ -5,6 +5,10 @@ import {
   fetchIncomingCallInvites,
   respondToCallInvite,
 } from '../../services/videoCallService';
+import {
+  fetchNotifications,
+  markNotificationsRead,
+} from '../../services/workflowService';
 
 export default function DashboardNavbar({
   dashboardTitle = 'PHC Dashboard',
@@ -24,6 +28,8 @@ export default function DashboardNavbar({
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [callInvites, setCallInvites] = useState([]);
+  const [systemNotifs, setSystemNotifs] = useState([]);
+  const [unreadSysCount, setUnreadSysCount] = useState(0);
   const profileMenuRef = useRef(null);
   const notifMenuRef = useRef(null);
   const { language, toggleLanguage, t, isOffline, fontSize, setFontSize } = useLanguage();
@@ -49,14 +55,40 @@ export default function DashboardNavbar({
         setCallInvites(e.detail.incoming);
       }
     };
+    const loadSysNotifs = () => {
+      fetchNotifications()
+        .then((res) => {
+          setSystemNotifs(res.notifications || []);
+          setUnreadSysCount(res.unreadCount || 0);
+        })
+        .catch(() => {});
+    };
+
     window.addEventListener('aarogya_call_invites_updated', syncInvites);
     fetchIncomingCallInvites()
       .then((res) => setCallInvites(res.incoming || []))
       .catch(() => {});
-    return () => window.removeEventListener('aarogya_call_invites_updated', syncInvites);
+    loadSysNotifs();
+    const timer = setInterval(loadSysNotifs, 15000);
+    return () => {
+      window.removeEventListener('aarogya_call_invites_updated', syncInvites);
+      clearInterval(timer);
+    };
   }, []);
 
-  const totalNotifCount = callInvites.length > 0 ? callInvites.length : notificationCount;
+  const totalNotifCount = callInvites.length + unreadSysCount;
+
+  const handleMarkAllRead = async () => {
+    await markNotificationsRead({ all: true });
+    setSystemNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadSysCount(0);
+  };
+
+  const handleMarkSingleRead = async (id) => {
+    await markNotificationsRead({ id });
+    setSystemNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    setUnreadSysCount((c) => Math.max(0, c - 1));
+  };
 
   const handleJoinFromNotif = async (callId) => {
     setIsNotifOpen(false);
@@ -252,78 +284,114 @@ export default function DashboardNavbar({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid #f1f5f9' }}>
-                <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>Notifications &amp; Call Invites</strong>
-                <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0d9488' }}>
-                  {callInvites.length} Active Invite{callInvites.length === 1 ? '' : 's'}
-                </span>
+                <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>Notifications &amp; Alerts</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {unreadSysCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '10.5px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0d9488' }}>
+                    {totalNotifCount} Unread
+                  </span>
+                </div>
               </div>
 
-              {callInvites.length === 0 ? (
-                <div style={{ fontSize: '11.5px', color: '#64748b', padding: '6px 0' }}>
-                  No incoming video call invitations right now. Open <strong>Video Call</strong> to host or join by invite.
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto' }}>
-                  {callInvites.map((item) => (
-                    <div
-                      key={item.invite.id}
-                      style={{
-                        background: '#f0fdf4',
-                        border: '1px solid #86efac',
-                        borderRadius: '10px',
-                        padding: '10px',
-                      }}
-                    >
-                      <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
-                        📹 {item.call.hostName} invited you
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: '#475569', marginTop: '2px' }}>
-                        {item.call.hostRole} • Room: <code>{item.call.roomCode}</code>
-                      </div>
-                      {item.call.patientName && (
-                        <div style={{ fontSize: '10.5px', color: '#0369a1', marginTop: '2px' }}>
-                          Patient: <strong>{item.call.patientName}</strong>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleJoinFromNotif(item.call.id)}
-                          style={{
-                            flex: 1,
-                            background: '#16a34a',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '8px',
-                            padding: '6px 10px',
-                            fontSize: '11.5px',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Accept &amp; Join
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeclineFromNotif(item.call.id)}
-                          style={{
-                            background: '#fee2e2',
-                            color: '#dc2626',
-                            border: 'none',
-                            borderRadius: '8px',
-                            padding: '6px 10px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Decline
-                        </button>
-                      </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
+                {callInvites.map((item) => (
+                  <div
+                    key={item.invite.id}
+                    style={{
+                      background: '#f0fdf4',
+                      border: '1px solid #86efac',
+                      borderRadius: '10px',
+                      padding: '10px',
+                    }}
+                  >
+                    <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                      📹 {item.call.hostName} invited you
                     </div>
-                  ))}
-                </div>
-              )}
+                    <div style={{ fontSize: '10.5px', color: '#475569', marginTop: '2px' }}>
+                      {item.call.hostRole} • Room: <code>{item.call.roomCode}</code>
+                    </div>
+                    {item.call.patientName && (
+                      <div style={{ fontSize: '10.5px', color: '#0369a1', marginTop: '2px' }}>
+                        Patient: <strong>{item.call.patientName}</strong>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleJoinFromNotif(item.call.id)}
+                        style={{
+                          flex: 1,
+                          background: '#16a34a',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '6px 10px',
+                          fontSize: '11.5px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Accept &amp; Join
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeclineFromNotif(item.call.id)}
+                        style={{
+                          background: '#fee2e2',
+                          color: '#dc2626',
+                          border: 'none',
+                          borderRadius: '8px',
+                          padding: '6px 10px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {systemNotifs.slice(0, 8).map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.isRead) handleMarkSingleRead(n.id);
+                    }}
+                    style={{
+                      background: n.isRead ? '#f8fafc' : '#eff6ff',
+                      border: `1px solid ${n.isRead ? '#e2e8f0' : '#bfdbfe'}`,
+                      borderRadius: '10px',
+                      padding: '8px 10px',
+                      cursor: 'pointer',
+                      opacity: n.isRead ? 0.78 : 1,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#0f172a' }}>{n.title}</span>
+                      {!n.isRead && (
+                        <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#2563eb', flexShrink: 0 }} />
+                      )}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px', lineHeight: 1.4 }}>{n.message}</div>
+                  </div>
+                ))}
+
+                {callInvites.length === 0 && systemNotifs.length === 0 && (
+                  <div style={{ fontSize: '11.5px', color: '#64748b', padding: '6px 0' }}>
+                    All alerts clear. Open <strong>Video Call</strong> to host or join by invite.
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

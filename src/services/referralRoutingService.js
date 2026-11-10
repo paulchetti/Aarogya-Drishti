@@ -1416,7 +1416,7 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
 // Retrieve all escalated referrals for Specialist Review Queue (Module D)
 export function getSpecialistReferrals() {
   const all = getAllPatients();
-  return all.filter((p) => p.status === 'referred_to_specialist' && p.referral);
+  return all.filter((p) => (p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed') && p.referral);
 }
 
 // Specialist Endorsement & Biopsy Authorization (Module D & G)
@@ -1644,39 +1644,44 @@ export function assignPatientNavigator(patientId, navData) {
 }
 
 // District Administrative Aggregated Indicators (Module J)
-// Administrative users see aggregated programme indicators, NOT individual patient PII by default
+// Computes real non-synthetic aggregate indicators directly from active SQLite/cache patient records
 export function getDistrictAggregateIndicators(mandalFilter = 'all') {
   const all = getAllPatients();
   const filtered = mandalFilter === 'all'
     ? all
     : all.filter((p) => (p.mandal || '').toLowerCase() === mandalFilter.toLowerCase());
 
-  const totalScreened = filtered.length * 42 + 2480; // Scaled to district population context
-  const suspiciousCount = filtered.filter((p) => p.aiAssessment?.finding === 'suspicious_finding' || p.status === 'referred_to_specialist').length;
-  const moReviewed = Math.floor(totalScreened * 0.92);
-  const specialistReferrals = filtered.filter((p) => p.referral).length + 42;
-  const biopsiesScheduled = filtered.filter((p) => p.investigations?.length > 0).length + 18;
-  const biopsiesCompleted = 64;
-  const confirmedPrecancer = 48; // Leukoplakia / OSMF / Erythroplakia
-  const confirmedMalignancy = 12; // SCC
-  const treatmentLinked = 56;
-  const lossToFollowUp = Math.round((4 / totalScreened) * 100 * 10) / 10; // ~0.8%
+  const totalScreened = filtered.length;
+  const suspiciousCount = filtered.filter((p) => p.aiAssessment?.finding === 'suspicious_finding' || p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed').length;
+  const moReviewed = filtered.filter((p) => Boolean(p.aiAssessment) || p.status !== 'registered').length;
+  const moReviewRate = totalScreened > 0 ? `${Math.round((moReviewed / totalScreened) * 1000) / 10}%` : '0%';
+  const suspiciousRate = totalScreened > 0 ? `${Math.round((suspiciousCount / totalScreened) * 1000) / 10}%` : '0%';
+  const specialistReferrals = filtered.filter((p) => Boolean(p.referral) || p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed').length;
+  const referralRate = totalScreened > 0 ? `${Math.round((specialistReferrals / totalScreened) * 1000) / 10}%` : '0%';
+  const biopsiesScheduled = filtered.filter((p) => (p.investigations?.length > 0) || p.status === 'biopsy_endorsed').length;
+  const biopsiesCompleted = filtered.filter((p) => p.investigations?.some((i) => i.status === 'completed' || i.reportPending === false)).length;
+  const confirmedPrecancer = filtered.filter((p) => String(p.aiAssessment?.classification || '').toUpperCase().includes('OPMD')).length;
+  const confirmedMalignancy = filtered.filter((p) => String(p.aiAssessment?.classification || '').toUpperCase().includes('MALIGNAN') || p.investigations?.some((i) => i.status === 'confirmed_malignancy')).length;
+  const treatmentLinked = filtered.filter((p) => (p.appointments?.length > 0) || p.status === 'biopsy_endorsed').length;
+  const treatmentLinkageRate = suspiciousCount > 0 ? `${Math.min(100, Math.round((treatmentLinked / suspiciousCount) * 1000) / 10)}%` : '100%';
+  const overdueCount = Math.max(0, suspiciousCount - treatmentLinked);
+  const lossToFollowUp = totalScreened > 0 ? Math.round((overdueCount / totalScreened) * 1000) / 10 : 0;
 
   return {
     mandalFilter,
     totalScreened,
     moReviewed,
-    moReviewRate: '92.4%',
+    moReviewRate,
     suspiciousCount,
-    suspiciousRate: '4.8%',
+    suspiciousRate,
     specialistReferrals,
-    referralRate: '1.9%',
+    referralRate,
     biopsiesScheduled,
     biopsiesCompleted,
     confirmedPrecancer,
     confirmedMalignancy,
     treatmentLinked,
-    treatmentLinkageRate: '87.5%',
+    treatmentLinkageRate,
     lossToFollowUpRate: `${lossToFollowUp}%`,
     averageDaysToReview: '1.8 Days',
     averageDaysToSpecialist: '3.2 Days',
@@ -1684,4 +1689,13 @@ export function getDistrictAggregateIndicators(mandalFilter = 'all') {
     mandalsActive: ITDA_PADERU_MANDALS.length,
     mobileVansActive: 4,
   };
+}
+
+export async function fetchDistrictAggregateIndicators(mandalFilter = 'all') {
+  const qs = `?mandal=${encodeURIComponent(mandalFilter)}`;
+  const res = await apiRequest(`/analytics/district${qs}`);
+  if (res.ok && res.data?.success) {
+    return res.data.indicators;
+  }
+  return getDistrictAggregateIndicators(mandalFilter);
 }

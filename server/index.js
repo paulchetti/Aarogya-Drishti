@@ -8,6 +8,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
 import mediaAndAiRoutes from './routes/mediaAndAiRoutes.js';
 import callRoutes from './routes/callRoutes.js';
+import workflowRoutes from './routes/workflowRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api', clinicalRoutes);
   app.use('/api', mediaAndAiRoutes);
   app.use('/api', callRoutes);
+  app.use('/api', workflowRoutes);
 
   // Explicit 404 JSON for unmatched API endpoints
   app.use('/api', (req, res) => {

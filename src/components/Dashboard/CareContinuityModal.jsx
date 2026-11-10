@@ -353,10 +353,10 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                   Assigned Patient Navigator / ఆశా వర్కర్
                 </span>
                 <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-                  {navigationInfo.assignedNavigator || 'ASHA Facilitator Parvathi Devi'}
+                  {navigationInfo.assignedNavigator || currentPatient.assignedAnm?.name || 'Village ANM / ASHA Navigator'}
                 </div>
                 <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 600, marginTop: '2px' }}>
-                  📞 {navigationInfo.navigatorContact || navigationInfo.navigatorPhone || '98480-11223'}
+                  📞 {navigationInfo.navigatorContact || navigationInfo.navigatorPhone || currentPatient.assignedAnm?.contact || 'Sub-Centre Desk'}
                 </div>
               </div>
 
@@ -365,10 +365,10 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                   Tribal Transport Support / రవాణా సహాయం
                 </span>
                 <div style={{ fontSize: '13px', fontWeight: 800, color: '#16a34a', marginTop: '2px' }}>
-                  ₹500 ITDA Voucher Issued (ITDA-TR-8491)
+                  {navigationInfo.transportAssistance || '108 Feeder Ambulance / ITDA Transport Assistance'}
                 </div>
                 <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
-                  108 Feeder Ambulance on standby for Paderu Ghat travel
+                  Reminders Logged: {navigationInfo.remindersSent || 0}
                 </div>
               </div>
             </div>
@@ -390,27 +390,25 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                     </tr>
                   </thead>
                   <tbody>
-                    {(navigationInfo.contactAttempts || [
-                      {
-                        date: '2025-04-14 09:30',
-                        mode: 'Hamlet In-Person Visit',
-                        outcome: 'Visited residence in Kudumulu. Explained teleconsultation plan in Telugu. Family confirmed attendance.',
-                        by: 'ASHA Parvathi Devi',
-                      },
-                      {
-                        date: '2025-04-14 14:15',
-                        mode: 'Phone Call (Telugu)',
-                        outcome: 'Reminded patient of 10:30 AM specialist slot. Transport voucher arranged.',
-                        by: 'PHC Staff',
-                      },
-                    ]).map((c, idx) => (
-                      <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '8px 12px', color: '#64748b' }}>{c.date}</td>
-                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>{c.type || c.mode}</td>
-                        <td style={{ padding: '8px 12px', color: '#334155' }}>{c.outcome}</td>
-                        <td style={{ padding: '8px 12px', color: '#0d9488', fontWeight: 600 }}>{c.by || 'Navigator'}</td>
+                    {(navigationInfo.contactAttempts && navigationInfo.contactAttempts.length > 0
+                      ? navigationInfo.contactAttempts
+                      : []
+                    ).length === 0 ? (
+                      <tr>
+                        <td colSpan={4} style={{ padding: '14px', textAlign: 'center', color: '#64748b' }}>
+                          No outreach calls or visits logged yet for {currentPatient.name}. Use the form below to record an interaction.
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      (navigationInfo.contactAttempts || []).map((c, idx) => (
+                        <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '8px 12px', color: '#64748b' }}>{c.date}</td>
+                          <td style={{ padding: '8px 12px', fontWeight: 600 }}>{c.type || c.mode}</td>
+                          <td style={{ padding: '8px 12px', color: '#334155' }}>{c.outcome}</td>
+                          <td style={{ padding: '8px 12px', color: '#0d9488', fontWeight: 600 }}>{c.by || 'Navigator'}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

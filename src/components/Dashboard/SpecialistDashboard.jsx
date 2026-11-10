@@ -4,6 +4,8 @@ import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
 import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
+import ScreeningChart from './ScreeningChart';
+import LesionDonutChart from './LesionDonutChart';
 import AIChatBot from './AIChatBot';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import PatientProfileView from '../clinical/PatientProfileView';
@@ -13,6 +15,15 @@ import {
   updateSpecialistReview,
   syncPatientsFromServer,
 } from '../../services/referralRoutingService';
+import {
+  fetchLabOrders,
+  createLabOrder,
+  fetchProviderFeedback,
+  sendProviderFeedback,
+  fetchSchedules,
+  updateSpecialistOnCall,
+} from '../../services/workflowService';
+import { fetchCallDirectory } from '../../services/videoCallService';
 import { resolveMediaUrl } from '../../services/apiClient';
 import '../../styles/dashboard.css';
 import {
@@ -92,11 +103,12 @@ export default function SpecialistDashboard({
   const [selectedEmrPatient, setSelectedEmrPatient] = useState(null);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
 
-  // Emergency On-Call State
+  // Emergency On-Call State (Persisted to SQLite)
   const [isOnCallActive, setIsOnCallActive] = useState(true);
+  const [livePatients, setLivePatients] = useState(() => getAllPatients());
 
   // Demo fallback patient
-  const demoPatient = getAllPatients().find((p) => p.id === 'ADP-2026-0046') || getAllPatients()[0];
+  const demoPatient = livePatients.find((p) => p.id === 'ADP-2026-0046') || livePatients[0];
 
   // Specialist Navigation Menu
   const specialistMenuItems = [
@@ -112,337 +124,189 @@ export default function SpecialistDashboard({
     { name: 'My Schedule & Availability', icon: <SettingsIcon /> },
   ];
 
-  // 4 Top Key Stats
+  // Dynamic State Initialized From SQLite Database
+  const [referralQueue, setReferralQueue] = useState([]);
+  const [diagnosticOrders, setDiagnosticOrders] = useState([]);
+  const [feedbackRecords, setFeedbackRecords] = useState([]);
+  const [scheduleSlots, setScheduleSlots] = useState([]);
+  const [specialistDirectory, setSpecialistDirectory] = useState([]);
+
+  const refreshAllSpecialistData = async () => {
+    const allPts = getAllPatients();
+    setLivePatients(allPts);
+
+    const liveReferrals = getSpecialistReferrals();
+    const mapped = (liveReferrals.length > 0 ? liveReferrals : allPts).map((p) => ({
+      id: p.referral?.referralId || `REF-${p.id}`,
+      patientId: p.id,
+      name: p.name,
+      ageSex: p.ageSex || `${p.age || 46} / ${p.gender === 'Female' ? 'F' : 'M'}`,
+      phc: p.assignedPhc?.name || `${p.mandal || 'Paderu'} PHC`,
+      doctor: p.referral?.referringDoctor || p.assignedPhc?.medicalOfficer || 'Attending PHC Doctor',
+      lesion: p.symptoms?.[0]?.label || p.aiAssessment?.classification || 'Oral Mucosal Lesion',
+      risk: p.aiAssessment?.finding === 'suspicious_finding' ? 'High Suspicion' : 'Under Review',
+      riskClass: p.aiAssessment?.finding === 'suspicious_finding' ? 'suspicious' : 'under-review',
+      aiConfidence: `${p.aiAssessment?.concordanceScore || 85}%`,
+      triageDate: p.referral?.referralDate || p.registrationDate || 'Active',
+      status: p.status === 'biopsy_endorsed' ? 'Biopsy Endorsed' : 'Urgent Review',
+      statusClass: p.status === 'biopsy_endorsed' ? 'follow-up' : 'under-review',
+      habits: p.exposureHistory?.map((h) => h.label).join(', ') || 'Habit history recorded',
+      opening: p.symptoms?.find((s) => s.type === 'trismus')?.label || '30 mm',
+      lesionImg:
+        resolveMediaUrl(p.oralPhotos?.[0]?.url) ||
+        'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
+      doctorNotes: p.referral?.clinicalRationale || p.aiAssessment?.summaryNarrative || 'Queued for tertiary oncology review.',
+      biopsyEndorsed: p.status === 'biopsy_endorsed',
+      tnmStage: p.referral?.tnmStage || 'cT2 N0 M0',
+      biopsyType: p.referral?.biopsyType || '4mm Punch Biopsy',
+      labDestination: 'Area Hospital Paderu Oral Pathology Lab',
+      _rawPatient: p,
+    }));
+    setReferralQueue(mapped);
+
+    const [orders, fb, sched, contacts] = await Promise.all([
+      fetchLabOrders().catch(() => []),
+      fetchProviderFeedback().catch(() => []),
+      fetchSchedules().catch(() => ({ onCall: true, slots: [] })),
+      fetchCallDirectory('').catch(() => []),
+    ]);
+
+    setDiagnosticOrders(
+      (orders || []).map((o) => ({
+        id: o.id,
+        patient: o.patientName,
+        patientId: o.patientId,
+        phc: o.destinationLab,
+        specimen: o.testType,
+        lab: o.destinationLab,
+        orderDate: new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        priority: o.urgency,
+        courierStatus: o.status,
+        status: o.status,
+        statusClass: o.status === 'Report Ready' ? 'normal' : o.status === 'Sample Collected' ? 'follow-up' : 'under-review',
+        findings: o.resultSummary || `Specimen queued (${o.specimen || o.testType})`,
+      }))
+    );
+
+    setFeedbackRecords(
+      (fb || []).map((f) => ({
+        id: f.id,
+        date: new Date(f.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        toPhc: f.recipientFacility,
+        doctor: f.senderName,
+        patient: `${f.patientName} (${f.patientId || f.referralId})`,
+        subject: f.actionItems || 'Specialist Clinical Advisory',
+        message: f.message,
+        urgency: 'High',
+        status: 'Saved to Patient EMR',
+      }))
+    );
+
+    setIsOnCallActive(Boolean(sched?.onCall));
+    setScheduleSlots(
+      (sched?.slots || []).map((s) => ({
+        id: s.id,
+        time: `${s.slotDate} • ${s.slotTime}`,
+        patient: s.patientName || 'Open Consultation Slot',
+        phc: s.facility,
+        type: s.specialty,
+        status: s.status === 'booked' ? 'Scheduled' : 'Available',
+        statusClass: s.status === 'booked' ? 'live' : 'pending',
+      }))
+    );
+
+    setSpecialistDirectory(
+      (contacts || [])
+        .filter((c) => c.userType === 'employee')
+        .map((c) => ({
+          name: c.name,
+          role: c.designation || c.role,
+          facility: c.facility || 'ITDA Paderu Network',
+          regId: c.id,
+          status: 'Active Network Clinician',
+          statusClass: 'normal',
+          phone: c.email || c.username || 'In-App Directory',
+        }))
+    );
+  };
+
+  useEffect(() => {
+    refreshAllSpecialistData();
+    syncPatientsFromServer().then(refreshAllSpecialistData).catch(() => {});
+    const onUpdate = () => refreshAllSpecialistData();
+    window.addEventListener('aarogya_patients_updated', onUpdate);
+    return () => window.removeEventListener('aarogya_patients_updated', onUpdate);
+  }, []);
+
   const specialistStats = [
     {
-      title: language === 'te' ? 'వచ్చిన కొత్త రోగులు' : 'New Referred Patients',
-      value: '42',
-      trend: '↑ 14%',
+      title: language === 'te' ? 'వచ్చిన కొత్త రోగులు' : 'Active Referred Cases',
+      value: String(referralQueue.length),
+      trend: `${referralQueue.filter((r) => !r.biopsyEndorsed).length} Pending`,
       trendColor: 'green',
-      subtext: language === 'te' ? 'గత వారంతో పోలిస్తే' : 'vs. last week',
+      subtext: language === 'te' ? 'లైవ్ క్యూ' : 'Live SQLite Queue',
       icon: <ReferralIcon className="w-5 h-5" />,
       colorClass: 'orange',
       cardBorder: 'orange-bottom',
     },
     {
-      title: language === 'te' ? 'నేటి వీడియో కాల్స్' : "Today's Video Calls",
-      value: '18',
-      trend: '↑ 8%',
+      title: language === 'te' ? 'నేటి వీడియో కాల్స్' : 'Scheduled Slots',
+      value: String(scheduleSlots.filter((s) => s.status === 'Scheduled').length || scheduleSlots.length),
+      trend: isOnCallActive ? 'On-Call Active' : 'Standby',
       trendColor: 'green',
-      subtext: language === 'te' ? 'నేటి కొరకు' : 'for today',
+      subtext: 'Paderu Oncology Board',
       icon: <AIIcon className="w-5 h-5" />,
       colorClass: 'teal',
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'పెండింగ్ బయాప్సీ పరీక్షలు' : 'Pending Biopsy Tests',
-      value: '9',
-      trend: language === 'te' ? 'హై ప్రయారిటీ' : 'High Priority',
+      title: language === 'te' ? 'పెండింగ్ బయాప్సీ పరీక్షలు' : 'Pending Biopsy Orders',
+      value: String(diagnosticOrders.filter((d) => d.status !== 'Report Ready').length),
+      trend: 'Priority',
       trendColor: 'amber',
-      subtext: language === 'te' ? 'ఆమోదం అవసరం' : 'requires approval',
+      subtext: language === 'te' ? 'ల్యాబ్ ట్రాకింగ్' : 'Lab Workflow',
       icon: <WarningIcon className="w-5 h-5" />,
       colorClass: 'amber',
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'పూర్తయిన చికిత్స కేసులు' : 'Treated & Completed Cases',
-      value: '64',
-      trend: '↑ 22%',
+      title: language === 'te' ? 'పూర్తయిన చికిత్స కేసులు' : 'Endorsed / Reports Ready',
+      value: String(
+        referralQueue.filter((r) => r.biopsyEndorsed).length +
+          diagnosticOrders.filter((d) => d.status === 'Report Ready').length
+      ),
+      trend: 'Verified',
       trendColor: 'green',
-      subtext: language === 'te' ? 'ఈ నెలలో' : 'this month',
+      subtext: language === 'te' ? 'ఆమోదించబడినవి' : 'Histopathology',
       icon: <TargetIcon className="w-5 h-5" />,
       colorClass: 'blue',
       cardBorder: 'blue-bottom',
     },
   ];
 
-  // Dynamic Inbound Referral Queue
-  const [referralQueue, setReferralQueue] = useState([
-    {
-      id: 'REF-2025-089',
-      patientId: 'ADP-001246',
-      name: 'Savitri K.',
-      ageSex: '28 / F',
-      phc: 'PHC Koyyuru',
-      doctor: 'Dr. M. Prasad, MBBS',
-      lesion: 'Erythroplakia (Lateral Tongue)',
-      risk: 'High Suspicion',
-      riskClass: 'suspicious',
-      aiConfidence: '94.2%',
-      triageDate: '15 Apr 2025',
-      status: 'Urgent Review',
-      statusClass: 'under-review',
-      habits: 'Reverse Smoking (Adda Poga) 8 yrs, Gutkha 5 yrs',
-      opening: '22 mm (Trismus Stage II)',
-      lesionImg: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: 'Referred by Koyyuru PHC. Patient complains of burning sensation and contact bleeding on left lateral tongue.',
-      biopsyEndorsed: false,
-      tnmStage: 'cT2 N0 M0 (Stage II)',
-      biopsyType: '4mm Punch Biopsy',
-      labDestination: 'Area Hospital Paderu Oral Pathology Lab',
-    },
-    {
-      id: 'REF-2025-088',
-      patientId: 'ADP-001239',
-      name: 'Govinda Raju',
-      ageSex: '51 / M',
-      phc: 'PHC Araku',
-      doctor: 'Dr. Kavitha S., MBBS',
-      lesion: 'Ulcerative Mass (Buccal Mucosa)',
-      risk: 'Malignancy Alert',
-      riskClass: 'suspicious',
-      aiConfidence: '96.8%',
-      triageDate: '15 Apr 2025',
-      status: 'Biopsy Scheduled',
-      statusClass: 'follow-up',
-      habits: 'Khaini Chewing 25 yrs, Chutta 15 yrs',
-      opening: '18 mm (Severe Trismus)',
-      lesionImg: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: 'Referred by Araku PHC. Exophytic vegetative growth on right retro-molar trigone with indurated margins.',
-      biopsyEndorsed: true,
-      tnmStage: 'cT3 N1 M0 (Stage III)',
-      biopsyType: 'Incisional Wedge Biopsy',
-      labDestination: 'King George Hospital (KGH) Visakhapatnam',
-    },
-    {
-      id: 'REF-2025-087',
-      patientId: 'ADP-001235',
-      name: 'Appala Narasamma',
-      ageSex: '62 / F',
-      phc: 'PHC Chintapalli',
-      doctor: 'Dr. Rajesh Varma, BDS',
-      lesion: 'Reverse Smoker Palatal Keratosis',
-      risk: 'Moderate Risk',
-      riskClass: 'follow-up',
-      aiConfidence: '88.5%',
-      triageDate: '14 Apr 2025',
-      status: 'Tele-Consult Set',
-      statusClass: 'normal',
-      habits: 'Reverse Chutta smoking 40 yrs',
-      opening: '32 mm (Mild restriction)',
-      lesionImg: 'https://images.unsplash.com/photo-1532938911079-1b06ac7ceec7?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: 'Extensive palatal hyperkeratosis with red petechial spots around minor salivary duct orifices.',
-      biopsyEndorsed: false,
-      tnmStage: 'cT1 N0 M0 (Stage I Pre-Malignant)',
-      biopsyType: 'Oral CDx Brush Cytology',
-      labDestination: 'Area Hospital Paderu Oral Pathology Lab',
-    },
-    {
-      id: 'REF-2025-086',
-      patientId: 'ADP-001228',
-      name: 'Ramesh Babu',
-      ageSex: '37 / M',
-      phc: 'PHC Paderu Central',
-      doctor: 'Dr. Sandeep Kumar, MBBS',
-      lesion: 'Homogeneous Leukoplakia (Labial)',
-      risk: 'Pre-Cancerous',
-      riskClass: 'under-review',
-      aiConfidence: '91.0%',
-      triageDate: '14 Apr 2025',
-      status: 'Pending Review',
-      statusClass: 'under-review',
-      habits: 'Gutkha chewing 12 yrs, alcohol 8 yrs',
-      opening: '28 mm',
-      lesionImg: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: 'Non-scrapable thick white patch on right lower labial mucosa. Advised immediate cessation counseling.',
-      biopsyEndorsed: false,
-      tnmStage: 'cT1 N0 M0 (Leukoplakia Stage I)',
-      biopsyType: '4mm Punch Biopsy',
-      labDestination: 'Area Hospital Paderu Oral Pathology Lab',
-    },
-    {
-      id: 'REF-2025-085',
-      patientId: 'ADP-001219',
-      name: 'Kondala Rao',
-      ageSex: '44 / M',
-      phc: 'PHC Munchingiputtu',
-      doctor: 'Dr. Swathi K., MBBS',
-      lesion: 'Oral Submucous Fibrosis (Grade III)',
-      risk: 'Trismus Detected',
-      riskClass: 'follow-up',
-      aiConfidence: '89.4%',
-      triageDate: '13 Apr 2025',
-      status: 'Second Opinion',
-      statusClass: 'normal',
-      habits: 'Areca nut & raw tobacco quid 18 yrs',
-      opening: '16 mm (Severe)',
-      lesionImg: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: 'Blanched vertical fibrous bands palpable bilaterally across anterior faucial pillars. Tongue protrusion impaired.',
-      biopsyEndorsed: true,
-      tnmStage: 'OSMF Grade III (Severe Trismus)',
-      biopsyType: 'Incisional Biopsy & Fibrotomy Eval',
-      labDestination: 'King George Hospital (KGH) Visakhapatnam',
-    },
-  ]);
-
-  // Synchronize Live Inbound Referrals from ITDA Paderu Network (Module D & F)
-  useEffect(() => {
-    const syncReferrals = () => {
-      const liveReferrals = getSpecialistReferrals();
-      if (liveReferrals.length > 0) {
-        const mapped = liveReferrals.map((p) => ({
-          id: p.referral?.referralId || `REF-${p.id}`,
-          patientId: p.id,
-          name: p.name,
-          ageSex: p.ageSex,
-          phc: p.assignedPhc?.name || 'G. Madugula PHC',
-          doctor: p.referral?.referringDoctor || 'Dr. Sandeep Kumar, MBBS',
-          lesion: p.symptoms?.[0]?.label || 'Suspicious Oral Mucosal Lesion',
-          risk: p.aiAssessment?.classification?.includes('High') ? 'High Suspicion' : 'Moderate Risk',
-          riskClass: 'suspicious',
-          aiConfidence: `${p.aiAssessment?.concordanceScore || 89}%`,
-          triageDate: p.referral?.referralDate || 'Today',
-          status: p.status === 'biopsy_endorsed' ? 'Biopsy Endorsed' : 'Urgent Review',
-          statusClass: p.status === 'biopsy_endorsed' ? 'follow-up' : 'under-review',
-          habits: p.exposureHistory?.map((h) => h.label).join(', ') || 'Habit history recorded',
-          opening: p.symptoms?.find((s) => s.type === 'trismus')?.label || '32 mm',
-          lesionImg:
-            resolveMediaUrl(p.oralPhotos?.[0]?.url) ||
-            'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
-          doctorNotes: p.referral?.clinicalRationale || 'Referred for urgent oncology review and biopsy.',
-          biopsyEndorsed: p.status === 'biopsy_endorsed',
-          tnmStage: p.referral?.tnmStage || 'cT2 N0 M0',
-          biopsyType: p.referral?.biopsyType || '4mm Punch Biopsy',
-          labDestination: 'Area Hospital Paderu Oral Pathology Lab',
-        }));
-
-        setReferralQueue((prev) => {
-          const ids = new Set(mapped.map((m) => m.patientId));
-          const rest = prev.filter((item) => !ids.has(item.patientId));
-          return [...mapped, ...rest];
-        });
-      }
-    };
-
-    syncReferrals();
-    syncPatientsFromServer();
-    window.addEventListener('aarogya_patients_updated', syncReferrals);
-    return () => window.removeEventListener('aarogya_patients_updated', syncReferrals);
-  }, []);
-
-  // Diagnostic Orders Data
-  const [diagnosticOrders, setDiagnosticOrders] = useState([
-    {
-      id: 'LAB-2025-091',
-      patient: 'Savitri K.',
-      patientId: 'ADP-001246',
-      phc: 'PHC Koyyuru',
-      specimen: '4mm Punch Biopsy (Lateral Tongue)',
-      lab: 'Area Hospital Paderu Histopathology Unit',
-      orderDate: '15 Apr 2025',
-      priority: 'Urgent',
-      courierStatus: 'Cold-Chain Transit (Mobile Van #03)',
-      status: 'In Transit',
-      statusClass: 'under-review',
-      findings: 'Specimen in formalin jar; grossing scheduled for 16 Apr 2025.',
-    },
-    {
-      id: 'LAB-2025-090',
-      patient: 'Govinda Raju',
-      patientId: 'ADP-001239',
-      phc: 'PHC Araku',
-      specimen: 'Incisional Biopsy (Buccal Mucosa)',
-      lab: 'KGH Visakhapatnam Oral Pathology Dept',
-      orderDate: '14 Apr 2025',
-      priority: 'STAT',
-      courierStatus: 'Grossing Complete; H&E Staining Active',
-      status: 'Staining in Lab',
-      statusClass: 'follow-up',
-      findings: 'Keratinizing squamous cell proliferation with focal nuclear atypia.',
-    },
-    {
-      id: 'LAB-2025-089',
-      patient: 'Appala Narasamma',
-      patientId: 'ADP-001235',
-      phc: 'PHC Chintapalli',
-      specimen: 'Oral CDx Brush Cytology',
-      lab: 'Area Hospital Paderu Histopathology Unit',
-      orderDate: '14 Apr 2025',
-      priority: 'Routine',
-      courierStatus: 'Pathologist Verified & Signed',
-      status: 'Report Ready',
-      statusClass: 'normal',
-      findings: 'Hyperkeratosis with mild reactive atypia; negative for invasive carcinoma.',
-    },
-    {
-      id: 'LAB-2025-088',
-      patient: 'Kondala Rao',
-      patientId: 'ADP-001219',
-      phc: 'PHC Munchingiputtu',
-      specimen: '4mm Punch Biopsy + Trismus Staging',
-      lab: 'Area Hospital Paderu Histopathology Unit',
-      orderDate: '13 Apr 2025',
-      priority: 'Routine',
-      courierStatus: 'Pathologist Verified & Signed',
-      status: 'Report Ready',
-      statusClass: 'normal',
-      findings: 'Subepithelial hyalinization and collagen dense bundles. Confirmed Grade III OSMF.',
-    },
-  ]);
-
-  // Inter-Provider Feedback Records
-  const [feedbackRecords, setFeedbackRecords] = useState([
-    {
-      id: 'FB-2025-042',
-      date: '15 Apr 2025, 11:20 AM',
-      toPhc: 'PHC Koyyuru',
-      doctor: 'Dr. M. Prasad, MBBS',
-      patient: 'Savitri K. (REF-2025-089)',
-      subject: 'Punch Biopsy & Local Steroid Management Advisory',
-      message:
-        'Patient Savitri K. endorsed for 4mm punch biopsy under 2% lignocaine infiltration. Please ensure specimen is immediately placed in 10% buffered neutral formalin. Instructed ASHA Lakshmi Devi to conduct weekly home visits for wound checks.',
-      urgency: 'High',
-      status: 'Dispatched to PHC EMR',
-    },
-    {
-      id: 'FB-2025-041',
-      date: '14 Apr 2025, 03:45 PM',
-      toPhc: 'PHC Araku',
-      doctor: 'Dr. Kavitha S., MBBS',
-      patient: 'Govinda Raju (REF-2025-088)',
-      subject: 'Immediate Referral to Head & Neck Tumor Board',
-      message:
-        'Biopsy scheduled at KGH Visakhapatnam. Prescribed broad-spectrum antibiotic coverage and oral nutritional supplement (Ensure/Pro-Tin). Please expedite 108 Emergency Ambulance transfer on 17 Apr.',
-      urgency: 'Critical',
-      status: 'Acknowledged by MO',
-    },
-    {
-      id: 'FB-2025-040',
-      date: '13 Apr 2025, 01:10 PM',
-      toPhc: 'PHC Chintapalli',
-      doctor: 'Dr. Rajesh Varma, BDS',
-      patient: 'Appala Narasamma (REF-2025-087)',
-      subject: 'Reverse Smoking Cessation & Topically Applied Lycopene',
-      message:
-        'Palatal keratosis shows no immediate ulceration. Advise complete cessation of Adda Poga. Disburse 30-day course of Cap Lycopene 10mg OD and Triamcinolone 0.1% oral paste TDS. Re-screen via ANM in 30 days.',
-      urgency: 'Routine',
-      status: 'Acknowledged by MO',
-    },
-  ]);
-
   // Form State: New Diagnostic Order
   const [newLabOrder, setNewLabOrder] = useState({
-    patient: 'Ramesh Babu',
-    phc: 'PHC Paderu Central',
-    specimen: '4mm Punch Biopsy (Labial Mucosa)',
+    patient: '',
+    phc: 'G. Madugula PHC',
+    specimen: '4mm Punch Biopsy (Buccal Mucosa)',
     lab: 'Area Hospital Paderu Histopathology Unit',
-    priority: 'Urgent',
-    notes: 'Rule out early micro-invasive carcinoma in homogenous leukoplakic patch.',
+    priority: 'Within 48 Hours',
+    notes: '',
   });
 
   // Form State: New Inter-Provider Feedback
   const [newFeedback, setNewFeedback] = useState({
-    toPhc: 'PHC Paderu Central',
+    toPhc: 'G. Madugula PHC',
     doctor: 'Dr. Sandeep Kumar, MBBS',
-    patient: 'Ramesh Babu (REF-2025-086)',
-    subject: 'Leukoplakia Monitoring & Habit Cessation Protocol',
+    patient: '',
+    subject: 'Biopsy Preparation & Habit Cessation Protocol',
     message: '',
     urgency: 'High',
   });
 
   // Form State: Active Case Review
   const [reviewFormData, setReviewFormData] = useState({
-    activeTab: 'clinical', // 'clinical' | 'staging' | 'rx' | 'notes'
+    activeTab: 'clinical',
     showAiHeatmap: true,
     tnmStage: 'cT2 N0 M0',
     biopsyType: '4mm Punch Biopsy',
@@ -457,164 +321,12 @@ export default function SpecialistDashboard({
       'Advised strict cessation of reverse smoking (Adda Poga) and Gutkha. Instruct ASHA worker to supervise compliance weekly. Schedule tele-review post-biopsy.',
   });
 
-  // Schedule Slots State
-  const [scheduleSlots, setScheduleSlots] = useState([
-    {
-      time: '09:30 AM - 10:15 AM',
-      patient: 'Savitri K.',
-      phc: 'PHC Koyyuru',
-      type: 'Biopsy Confirmation Video Review',
-      status: 'Live Now',
-      statusClass: 'live',
-    },
-    {
-      time: '11:45 AM - 12:30 PM',
-      patient: 'Govinda Raju',
-      phc: 'PHC Araku',
-      type: 'Surgical Tumor Board Workup',
-      status: 'Queued',
-      statusClass: 'pending',
-    },
-    {
-      time: '02:15 PM - 03:00 PM',
-      patient: 'Appala Narasamma',
-      phc: 'PHC Chintapalli',
-      type: 'Palatal Lesion Post-Biopsy Staging',
-      status: 'Upcoming',
-      statusClass: 'pending',
-    },
-    {
-      time: '03:30 PM - 04:15 PM',
-      patient: 'Kondala Rao',
-      phc: 'PHC Munchingiputtu',
-      type: 'OSMF Fibrotomy Review & Trismus Check',
-      status: 'Upcoming',
-      statusClass: 'pending',
-    },
-  ]);
-
-  // Multi-Specialist Directory
-  const specialistDirectory = [
-    {
-      name: 'Dr. Ananya Varma, MD',
-      role: 'Head of Oral Oncology & Tele-Triage',
-      facility: 'Area Hospital Paderu',
-      regId: 'APMC-2016-89412',
-      status: 'Available & On-Call',
-      statusClass: 'normal',
-      phone: '+91 891-284-9910',
-    },
-    {
-      name: 'Dr. K. S. Murthy, MS, MCh',
-      role: 'Head & Neck Surgical Oncologist',
-      facility: 'King George Hospital (KGH) Visakhapatnam',
-      regId: 'APMC-2009-41102',
-      status: 'In OT (Surgeries)',
-      statusClass: 'under-review',
-      phone: '+91 891-256-4891',
-    },
-    {
-      name: 'Dr. P. Sujatha, MD',
-      role: 'Consultant Oral & Maxillofacial Pathologist',
-      facility: 'KGH Pathology Centre',
-      regId: 'APMC-2012-62840',
-      status: 'Reviewing Biopsy Slides',
-      statusClass: 'normal',
-      phone: '+91 891-256-4899',
-    },
-    {
-      name: 'Dr. V. Madhavan, BDS, MDS',
-      role: 'Oral Medicine & Radiology Specialist',
-      facility: 'Mobile Unit #01 (Araku Valley)',
-      regId: 'APDC-2018-19402',
-      status: 'Active Field Tele-Camp',
-      statusClass: 'normal',
-      phone: '+91 94401-88231',
-    },
-  ];
-
-  // Longitudinal EMR Data
-  const longitudinalPatients = [
-    {
-      id: 'ADP-001246',
-      name: 'Savitri K.',
-      age: 28,
-      gender: 'Female',
-      mandal: 'Koyyuru',
-      village: 'Mampa Hamlet #03',
-      abha: '32-9481-2290-1184',
-      primaryRisk: 'Reverse Smoking (Adda Poga) 8 yrs',
-      timeline: [
-        {
-          date: '02 Apr 2025',
-          actor: 'ANM Lakshmi Devi (Sub-Centre Mampa)',
-          action: 'Door-to-Door Screening with Aarogya Drishti Mobile App',
-          details: 'Captured intraoral photo. AI detected lateral tongue erythema with 94.2% Malignancy Suspicion. Escalated to Koyyuru PHC.',
-          tag: 'Frontline Screening',
-        },
-        {
-          date: '08 Apr 2025',
-          actor: 'Dr. M. Prasad, MBBS (PHC Koyyuru)',
-          action: 'Primary Clinical Triage & Physical Examination',
-          details: 'Confirmed 1.8cm x 1.2cm red patch with indurated borders. Graded Trismus mouth opening at 22mm. Generated e-Referral REF-2025-089.',
-          tag: 'PHC Doctor Triage',
-        },
-        {
-          date: '15 Apr 2025',
-          actor: 'Dr. Ananya Varma, MD (Area Hospital Paderu)',
-          action: '3-Way Specialist Teleconsultation & Biopsy Endorsement',
-          details: 'Conducted live high-res tele-endoscopy review with patient & MO. Formally endorsed 4mm punch biopsy under local anesthesia.',
-          tag: 'Specialist Oncologist',
-        },
-        {
-          date: '18 Apr 2025 (Expected)',
-          actor: 'Oral Pathology Dept (Area Hospital Paderu)',
-          action: 'Specimen Grossing, Sectioning & H&E Histopathology',
-          details: 'Cold-chain transport scheduled via Mobile Oncology Van #03. Turnaround estimated within 48 hours.',
-          tag: 'Lab Processing',
-        },
-      ],
-    },
-    {
-      id: 'ADP-001239',
-      name: 'Govinda Raju',
-      age: 51,
-      gender: 'Male',
-      mandal: 'Araku Valley',
-      village: 'Dumbriguda Border Hamlet',
-      abha: '48-1920-5542-8819',
-      primaryRisk: 'Khaini Chewing 25 yrs, Chutta 15 yrs',
-      timeline: [
-        {
-          date: '28 Mar 2025',
-          actor: 'Mobile Screening Van #01 (Araku)',
-          action: 'Community Camp Oral Cancer Triage',
-          details: 'AI Vision camera detected exophytic vegetative mass in retro-molar trigone. 96.8% Malignancy Concordance.',
-          tag: 'Mobile Van Outreach',
-        },
-        {
-          date: '04 Apr 2025',
-          actor: 'Dr. Kavitha S., MBBS (PHC Araku)',
-          action: 'Emergency MO Clinical Evaluation',
-          details: 'Severe trismus (18mm). Palpable firm ipsilateral jugulodigastric lymph node (level II). Urgent referral issued.',
-          tag: 'PHC Doctor Triage',
-        },
-        {
-          date: '15 Apr 2025',
-          actor: 'Dr. Ananya Varma, MD & Tumor Board',
-          action: 'Multi-Disciplinary Tumor Board Tele-Review',
-          details: 'Clinical TNM Staging: cT3 N1 M0. Incisional biopsy approved for processing at KGH Visakhapatnam.',
-          tag: 'Tumor Board Workup',
-        },
-      ],
-    },
-  ];
-
   // Navigation Click Handler
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
+    setIsMenuOpen(false);
     if (navName === 'Start Video Call' || navName === 'Telehealth Video Gateway') {
-      setSelectedReviewCase(referralQueue[0]);
+      setSelectedReviewCase(referralQueue[0] || null);
       setIsTelehealthOpen(true);
     } else if (
       navName === 'Biopsy & Lab Tests' ||
@@ -629,7 +341,7 @@ export default function SpecialistDashboard({
       navName === 'High-Acuity Priority Cases' ||
       navName === 'Clinical Encounter Notes'
     ) {
-      setSelectedReviewCase(referralQueue[0]);
+      if (referralQueue[0]) setSelectedReviewCase(referralQueue[0]);
     } else if (navName === 'Advice to Village Doctor' || navName === 'Inter-Provider Clinical Feedback') {
       setIsFeedbackModalOpen(true);
     } else if (
@@ -640,10 +352,11 @@ export default function SpecialistDashboard({
     ) {
       setIsScheduleModalOpen(true);
     } else if (navName === 'Patient Medical Records' || navName === 'Longitudinal EMR Records') {
-      setSelectedEmrPatient(longitudinalPatients[0]);
+      setSelectedEmrPatient(livePatients[0] || demoPatient);
       setIsProfileViewOpen(true);
-    } else if (onToast) {
-      onToast(`Navigating to ${navName}`);
+    } else {
+      setIsTelehealthOpen(false);
+      setIsProfileViewOpen(false);
     }
   };
 
@@ -651,7 +364,7 @@ export default function SpecialistDashboard({
   const handleAction = (action) => {
     switch (action) {
       case 'telehealth-gateway':
-        setSelectedReviewCase(referralQueue[0]);
+        setSelectedReviewCase(referralQueue[0] || null);
         setIsTelehealthOpen(true);
         if (onToast) onToast('Launching Multi-Party Telehealth Video Gateway...');
         break;
@@ -669,120 +382,79 @@ export default function SpecialistDashboard({
     }
   };
 
-  // 1. Authorize / Endorse Biopsy Action
-  const handleEndorseBiopsy = (caseItem) => {
-    setReferralQueue((prev) =>
-      prev.map((c) =>
-        c.id === caseItem.id
-          ? {
-              ...c,
-              biopsyEndorsed: true,
-              status: 'Biopsy Endorsed',
-              statusClass: 'follow-up',
-              tnmStage: reviewFormData.tnmStage,
-              biopsyType: reviewFormData.biopsyType,
-              labDestination: reviewFormData.labDestination,
-            }
-          : c
-      )
-    );
-
-    // Also add to Diagnostic Orders
-    const newOrder = {
-      id: `LAB-2025-${Math.floor(100 + Math.random() * 900)}`,
-      patient: caseItem.name,
-      patientId: caseItem.patientId,
-      phc: caseItem.phc,
-      specimen: `${reviewFormData.biopsyType} (${caseItem.lesion})`,
-      lab: reviewFormData.labDestination,
-      orderDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      priority: 'Urgent',
-      courierStatus: 'Cold-Chain Dispatch Authorized',
-      status: 'Order Dispatched to PHC',
-      statusClass: 'under-review',
-      findings: `Clinical Staging: ${reviewFormData.tnmStage}. Endorsed & E-Signed by ${specialistName} (${specialistRegId}).`,
-    };
-
-    setDiagnosticOrders((prev) => [newOrder, ...prev]);
-
-    // Persist into central ITDA registry (Module D, G, H) with dynamic logged-in specialist e-signature
-    updateSpecialistReview(caseItem.patientId || caseItem.id, {
+  // 1. Authorize / Endorse Biopsy Action (Full SQLite Persistence)
+  const handleEndorseBiopsy = async (caseItem) => {
+    const ptId = caseItem.patientId || caseItem.id;
+    updateSpecialistReview(ptId, {
       tnmStage: reviewFormData.tnmStage,
       biopsyType: reviewFormData.biopsyType,
       labDestination: reviewFormData.labDestination,
+      prescriptions: reviewFormData.prescriptions,
+      phcAdvice: reviewFormData.phcAdvice,
       specialistName: `${specialistName} (${specialistRole})`,
       specialistRegId: specialistRegId,
     });
 
+    await refreshAllSpecialistData();
     if (onToast) {
-      onToast(`Biopsy authorized & e-signed for ${caseItem.name}! Requisition sent to ${caseItem.phc}.`);
+      onToast(`Biopsy, lab order & Rx authorized for ${caseItem.name}! Requisition sent to ${caseItem.phc}.`);
     }
     setSelectedReviewCase(null);
   };
 
-  // 2. Submit New Diagnostic Order
-  const handleCreateLabOrder = (e) => {
+  // 2. Submit New Diagnostic Order (Persisted to SQLite)
+  const handleCreateLabOrder = async (e) => {
     e.preventDefault();
     if (!newLabOrder.patient) return;
 
-    const createdOrder = {
-      id: `LAB-2025-${Math.floor(100 + Math.random() * 900)}`,
-      patient: newLabOrder.patient,
-      patientId: 'ADP-00' + Math.floor(1000 + Math.random() * 9000),
-      phc: newLabOrder.phc,
+    const matchedPt = livePatients.find((p) => p.name.toLowerCase().includes(newLabOrder.patient.toLowerCase()));
+    const created = await createLabOrder({
+      patientId: matchedPt?.id || '',
+      patientName: newLabOrder.patient,
+      testType: newLabOrder.specimen,
       specimen: newLabOrder.specimen,
-      lab: newLabOrder.lab,
-      orderDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      priority: newLabOrder.priority,
-      courierStatus: 'Order Dispatched to Courier',
-      status: 'Awaiting Sample',
-      statusClass: 'under-review',
-      findings: newLabOrder.notes || 'Routine oncological evaluation order.',
-    };
+      destinationLab: newLabOrder.lab,
+      urgency: newLabOrder.priority,
+    });
 
-    setDiagnosticOrders((prev) => [createdOrder, ...prev]);
+    await refreshAllSpecialistData();
     if (onToast) {
-      onToast(`New lab order ${createdOrder.id} successfully created for ${newLabOrder.patient}!`);
+      onToast(
+        created
+          ? `Lab order ${created.id} saved to SQLite for ${newLabOrder.patient}!`
+          : `Could not create lab order.`
+      );
     }
     setNewLabOrder({
       patient: '',
-      phc: 'PHC Paderu Central',
-      specimen: '4mm Punch Biopsy (Labial Mucosa)',
+      phc: 'G. Madugula PHC',
+      specimen: '4mm Punch Biopsy (Buccal Mucosa)',
       lab: 'Area Hospital Paderu Histopathology Unit',
-      priority: 'Urgent',
+      priority: 'Within 48 Hours',
       notes: '',
     });
   };
 
-  // 3. Submit Inter-Provider Feedback
-  const handleSendFeedback = (e) => {
+  // 3. Submit Inter-Provider Feedback (Persisted to SQLite)
+  const handleSendFeedback = async (e) => {
     e.preventDefault();
     if (!newFeedback.message) return;
 
-    const record = {
-      id: `FB-2025-${Math.floor(100 + Math.random() * 900)}`,
-      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', Just Now',
-      toPhc: newFeedback.toPhc,
-      doctor: newFeedback.doctor,
-      patient: newFeedback.patient,
-      subject: newFeedback.subject,
+    const ptLabel = newFeedback.patient || referralQueue[0]?.name || 'Referred Patient';
+    const matchedPt = livePatients.find((p) => ptLabel.toLowerCase().includes(p.name.toLowerCase()));
+    await sendProviderFeedback({
+      patientId: matchedPt?.id || '',
+      patientName: matchedPt?.name || ptLabel,
+      recipientFacility: newFeedback.toPhc,
       message: newFeedback.message,
-      urgency: newFeedback.urgency,
-      status: 'Dispatched to PHC EMR',
-    };
-
-    setFeedbackRecords((prev) => [record, ...prev]);
-    if (onToast) {
-      onToast(`Official Clinical Feedback dispatched to ${newFeedback.doctor} at ${newFeedback.toPhc}!`);
-    }
-    setNewFeedback({
-      toPhc: 'PHC Paderu Central',
-      doctor: 'Dr. Sandeep Kumar, MBBS',
-      patient: 'Ramesh Babu (REF-2025-086)',
-      subject: 'Leukoplakia Monitoring & Habit Cessation Protocol',
-      message: '',
-      urgency: 'High',
+      actionItems: newFeedback.subject,
     });
+
+    await refreshAllSpecialistData();
+    if (onToast) {
+      onToast(`Clinical Feedback saved to SQLite EMR for ${newFeedback.toPhc}!`);
+    }
+    setNewFeedback((prev) => ({ ...prev, message: '' }));
   };
 
   // 4. Export Diagnostic Orders CSV
@@ -832,7 +504,7 @@ export default function SpecialistDashboard({
         userMandal={specialistMandal}
         userAvatar={specialistAvatar}
         demoMode={demoMode}
-        notificationCount={5}
+        notificationCount={0}
         onSwitchDashboard={onSwitchDashboard}
         onChangePassword={onChangePassword}
         onLogout={onLogout}
@@ -903,193 +575,10 @@ export default function SpecialistDashboard({
                 {/* 4 Stat Metric Cards with Colored Lines */}
                 <StatCards cards={specialistStats} />
 
-                {/* Middle 2 Charts */}
+                {/* Middle 2 Charts (Live SQLite Aggregations) */}
                 <div className="charts-dual-row">
-                  {/* Left Chart: Referral Triage & Teleconsults */}
-                  <div className="chart-card">
-                    <div className="chart-header">
-                      <div className="chart-title-wrap">
-                        <h3>
-                          {language === 'te'
-                            ? 'స్పెషలిస్ట్ రెఫరల్ ట్రయాజ్ & టెలికన్సల్ట్స్'
-                            : 'Specialist Referral Triage & Teleconsults'}
-                        </h3>
-                        <p>
-                          {language === 'te'
-                            ? '11 ఐటీడీఏ పాడేరు పీహెచ్‌సీల నుండి వచ్చిన వారపు రెఫరల్స్'
-                            : 'Weekly referrals triaged from 11 ITDA Paderu PHCs'}
-                        </p>
-                      </div>
-                      <span className="chart-badge" style={{ backgroundColor: '#ffedd5', color: '#c2410c' }}>
-                        +18% Monthly Inflow
-                      </span>
-                    </div>
-
-                    <div className="chart-svg-container">
-                      <svg viewBox="0 0 520 180" className="chart-svg" preserveAspectRatio="none">
-                        <defs>
-                          <linearGradient id="specAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#f97316" stopOpacity="0.28" />
-                            <stop offset="100%" stopColor="#f97316" stopOpacity="0.0" />
-                          </linearGradient>
-                        </defs>
-                        {/* Grid lines */}
-                        <line x1="0" y1="30" x2="520" y2="30" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-                        <line x1="0" y1="75" x2="520" y2="75" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-                        <line x1="0" y1="120" x2="520" y2="120" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="4 4" />
-
-                        {/* Area fill */}
-                        <path
-                          d="M 20 145 Q 90 115, 160 125 T 300 85 T 440 68 L 500 52 L 500 160 L 20 160 Z"
-                          fill="url(#specAreaGrad)"
-                        />
-                        {/* Trend Line */}
-                        <path
-                          d="M 20 145 Q 90 115, 160 125 T 300 85 T 440 68 L 500 52"
-                          fill="none"
-                          stroke="#ea580c"
-                          strokeWidth="3.2"
-                          strokeLinecap="round"
-                        />
-                        {/* Secondary Bars */}
-                        {[
-                          { x: 50, h: 32 },
-                          { x: 130, h: 52 },
-                          { x: 210, h: 70 },
-                          { x: 290, h: 86 },
-                          { x: 370, h: 96 },
-                          { x: 450, h: 108 },
-                        ].map((b, i) => (
-                          <rect
-                            key={i}
-                            x={b.x}
-                            y={160 - b.h}
-                            width="16"
-                            height={b.h}
-                            rx="4"
-                            fill="#0d9488"
-                            opacity="0.75"
-                          />
-                        ))}
-                      </svg>
-                    </div>
-
-                    <div className="chart-legend">
-                      <div className="legend-item">
-                        <span className="legend-dot" style={{ backgroundColor: '#ea580c' }} />
-                        <span>Teleconsultation Reviews</span>
-                      </div>
-                      <div className="legend-item">
-                        <span className="legend-dot" style={{ backgroundColor: '#0d9488' }} />
-                        <span>Confirmed High-Risk Interventions</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Chart: Lesion Staging Distribution */}
-                  <div className="chart-card">
-                    <div className="chart-header">
-                      <div className="chart-title-wrap">
-                        <h3>
-                          {language === 'te'
-                            ? 'లెసియన్ దశలు & హిస్టోపాథాలజీ పంపిణీ'
-                            : 'Lesion Staging & Histopathology Distribution'}
-                        </h3>
-                        <p>
-                          {language === 'te'
-                            ? 'ప్రస్తుతం రిఫర్ చేయబడిన కేసుల విభజన'
-                            : 'Current active referred cohort breakdown'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="donut-body">
-                      <div className="donut-graphic">
-                        <svg viewBox="0 0 160 160" className="donut-svg">
-                          <circle cx="80" cy="80" r="54" fill="none" stroke="#e2e8f0" strokeWidth="22" />
-                          {/* Leukoplakia (Orange) */}
-                          <circle
-                            cx="80"
-                            cy="80"
-                            r="54"
-                            fill="none"
-                            stroke="#f97316"
-                            strokeWidth="22"
-                            strokeDasharray="140 340"
-                            strokeDashoffset="0"
-                          />
-                          {/* Erythroplakia (Teal) */}
-                          <circle
-                            cx="80"
-                            cy="80"
-                            r="54"
-                            fill="none"
-                            stroke="#0d9488"
-                            strokeWidth="22"
-                            strokeDasharray="95 340"
-                            strokeDashoffset="-140"
-                          />
-                          {/* OSMF (Amber) */}
-                          <circle
-                            cx="80"
-                            cy="80"
-                            r="54"
-                            fill="none"
-                            stroke="#f59e0b"
-                            strokeWidth="22"
-                            strokeDasharray="65 340"
-                            strokeDashoffset="-235"
-                          />
-                          {/* Malignant SCC (Red) */}
-                          <circle
-                            cx="80"
-                            cy="80"
-                            r="54"
-                            fill="none"
-                            stroke="#dc2626"
-                            strokeWidth="22"
-                            strokeDasharray="40 340"
-                            strokeDashoffset="-300"
-                          />
-                        </svg>
-                        <div className="donut-center-label">
-                          <span className="donut-big-num">124</span>
-                          <span className="donut-small-sub">Cases</span>
-                        </div>
-                      </div>
-
-                      <div className="donut-legend-col">
-                        <div className="donut-legend-row">
-                          <div className="donut-legend-left">
-                            <span className="d-dot" style={{ backgroundColor: '#f97316' }} />
-                            <span className="d-label">Stage I Leukoplakia</span>
-                          </div>
-                          <span className="d-percent">41%</span>
-                        </div>
-                        <div className="donut-legend-row">
-                          <div className="donut-legend-left">
-                            <span className="d-dot" style={{ backgroundColor: '#0d9488' }} />
-                            <span className="d-label">Stage II Erythroplakia</span>
-                          </div>
-                          <span className="d-percent">28%</span>
-                        </div>
-                        <div className="donut-legend-row">
-                          <div className="donut-legend-left">
-                            <span className="d-dot" style={{ backgroundColor: '#f59e0b' }} />
-                            <span className="d-label">OSMF Grade II/III</span>
-                          </div>
-                          <span className="d-percent">19%</span>
-                        </div>
-                        <div className="donut-legend-row">
-                          <div className="donut-legend-left">
-                            <span className="d-dot" style={{ backgroundColor: '#dc2626' }} />
-                            <span className="d-label">Malignant SCC</span>
-                          </div>
-                          <span className="d-percent">12%</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <ScreeningChart patients={livePatients} />
+                  <LesionDonutChart patients={livePatients} />
                 </div>
 
                 {/* Specialist Referral Table */}
@@ -1102,7 +591,7 @@ export default function SpecialistDashboard({
                           : 'Inbound Referral Triage Queue (High-Acuity Cases)'}
                       </h3>
                       <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                        Click any patient to open the Tertiary Oncological Review, Authorize Biopsy, or Launch 3-Way Video
+                        Click any patient to open the Tertiary Oncological Review, Authorize Biopsy, or Launch Video Call
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: '8px' }}>
@@ -1110,7 +599,7 @@ export default function SpecialistDashboard({
                         type="button"
                         className="view-all-link"
                         onClick={() => {
-                          setSelectedEmrPatient(longitudinalPatients[0]);
+                          setSelectedEmrPatient(livePatients[0] || demoPatient);
                           setIsProfileViewOpen(true);
                         }}
                         style={{
@@ -1234,19 +723,8 @@ export default function SpecialistDashboard({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setSelectedEmrPatient({
-                                    id: r.id,
-                                    name: r.name,
-                                    age: r.ageSex ? parseInt(r.ageSex) : 46,
-                                    gender: r.ageSex?.includes('F') ? 'Female' : 'Male',
-                                    location: `${r.phc || 'Paderu'}, ITDA Catchment`,
-                                    abhaId: r.abhaId || '3260-96304953',
-                                    phone: r.phone || '+91 98480 12345',
-                                    disorders: [
-                                      { category: 'Habits', tags: [r.habit || 'Tobacco Chewing', 'Reverse Smoking'] },
-                                      { category: 'Lesion', tags: [r.lesionSite || 'Right Buccal Mucosa', r.suspicion || 'High Suspicion'] },
-                                    ]
-                                  });
+                                  const matchedPt = r._rawPatient || livePatients.find((p) => p.id === r.patientId) || demoPatient;
+                                  setSelectedEmrPatient(matchedPt);
                                   setIsProfileViewOpen(true);
                                 }}
                                 style={{
@@ -1460,19 +938,8 @@ export default function SpecialistDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedEmrPatient({
-                      id: selectedReviewCase.id,
-                      name: selectedReviewCase.name,
-                      age: selectedReviewCase.ageSex ? parseInt(selectedReviewCase.ageSex) : 46,
-                      gender: selectedReviewCase.ageSex?.includes('F') ? 'Female' : 'Male',
-                      location: `${selectedReviewCase.phc || 'Paderu'}, ITDA Catchment`,
-                      abhaId: selectedReviewCase.abhaId || '3260-96304953',
-                      phone: selectedReviewCase.phone || '+91 98480 12345',
-                      disorders: [
-                        { category: 'Habits', tags: [selectedReviewCase.habit || 'Tobacco Chewing', 'Reverse Smoking'] },
-                        { category: 'Lesion', tags: [selectedReviewCase.lesionSite || 'Right Buccal Mucosa', selectedReviewCase.suspicion || 'High Suspicion'] },
-                      ]
-                    });
+                    const matchedPt = selectedReviewCase._rawPatient || livePatients.find((p) => p.id === selectedReviewCase.patientId) || demoPatient;
+                    setSelectedEmrPatient(matchedPt);
                     setSelectedReviewCase(null);
                     setIsProfileViewOpen(true);
                   }}
@@ -1821,7 +1288,7 @@ export default function SpecialistDashboard({
                         Prescribed Medical Management & Chemoprevention
                       </h4>
                       <span style={{ fontSize: '0.72rem', color: '#0d9488', fontWeight: 700 }}>
-                        Official Form APMC-2016-89412
+                        Official Form {specialistRegId}
                       </span>
                     </div>
 
@@ -2483,9 +1950,11 @@ export default function SpecialistDashboard({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsOnCallActive((prev) => !prev);
-                    if (onToast) onToast(`Emergency On-Call Pager set to ${!isOnCallActive ? 'ACTIVE' : 'STANDBY'}`);
+                  onClick={async () => {
+                    const nextVal = !isOnCallActive;
+                    setIsOnCallActive(nextVal);
+                    await updateSpecialistOnCall(nextVal);
+                    if (onToast) onToast(`Emergency On-Call Pager saved as ${nextVal ? 'ACTIVE' : 'STANDBY'}`);
                   }}
                   style={{
                     background: isOnCallActive ? '#16a34a' : '#dc2626',
@@ -2778,7 +2247,7 @@ export default function SpecialistDashboard({
       )}
 
       {/* AI Specialist Copilot Chatbot */}
-      <AIChatBot dashboardType="specialist_dashboard" />
+      <AIChatBot dashboardType="specialist_dashboard" activePatient={selectedReviewCase?._rawPatient || selectedEmrPatient || demoPatient} />
     </div>
   );
 }

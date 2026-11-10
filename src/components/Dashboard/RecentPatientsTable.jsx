@@ -11,9 +11,11 @@ const statusTranslations = {
   'Biopsy Authorized': 'బయాప్సీ ఆమోదించబడింది',
 };
 
-export default function RecentPatientsTable({ onViewPatient }) {
+export default function RecentPatientsTable({ onViewPatient, onViewAll }) {
   const { language } = useLanguage();
   const [patients, setPatients] = useState(() => getAllPatients());
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showAllRows, setShowAllRows] = useState(false);
 
   // Listen to cross-portal registry updates (Module A, D, F)
   useEffect(() => {
@@ -24,6 +26,19 @@ export default function RecentPatientsTable({ onViewPatient }) {
     window.addEventListener('aarogya_patients_updated', handleUpdate);
     return () => window.removeEventListener('aarogya_patients_updated', handleUpdate);
   }, []);
+
+  const filteredPatients = patients.filter((p) => {
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.trim().toLowerCase();
+    return (
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.id || '').toLowerCase().includes(q) ||
+      (p.village || '').toLowerCase().includes(q) ||
+      (p.mandal || '').toLowerCase().includes(q)
+    );
+  });
+
+  const visiblePatients = showAllRows ? filteredPatients : filteredPatients.slice(0, 6);
 
   const getDisplayStatus = (p) => {
     if (p.status === 'referred_to_specialist') {
@@ -43,25 +58,46 @@ export default function RecentPatientsTable({ onViewPatient }) {
 
   return (
     <div className="table-card">
-      <div className="table-header">
+      <div className="table-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
         <div>
           <h3 style={{ margin: 0 }}>
             {language === 'te' ? 'ఇటీవలి నమోదులు / రిజిస్ట్రేషన్లు' : 'Recent Admissions & Longitudinal Registry'}
           </h3>
           <small style={{ color: '#64748b', fontSize: '0.74rem' }}>
-            Live sync across Village Hamlets, PHC Doctor Triage & Area Hospital Paderu
+            Showing {visiblePatients.length} of {filteredPatients.length} live SQLite patient records
           </small>
         </div>
-        <button
-          type="button"
-          className="view-all-link"
-          style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-          onClick={() => {
-            if (onViewPatient) onViewPatient(patients[0]);
-          }}
-        >
-          {language === 'te' ? 'అన్ని నమోదులు చూడండి' : 'View All Registry Patients'} <span>→</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search ID, name, village..."
+            style={{
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              fontSize: '12px',
+              minWidth: '180px',
+            }}
+          />
+          <button
+            type="button"
+            className="view-all-link"
+            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+            onClick={() => {
+              if (onViewAll) onViewAll(filteredPatients);
+              else setShowAllRows((prev) => !prev);
+            }}
+          >
+            {onViewAll
+              ? (language === 'te' ? 'అన్ని నమోదులు చూడండి' : 'Open Full Registry')
+              : showAllRows
+              ? 'Show Compact List'
+              : `View All (${filteredPatients.length})`}{' '}
+            <span>→</span>
+          </button>
+        </div>
       </div>
 
       <div style={{ overflowX: 'auto' }}>
@@ -78,7 +114,7 @@ export default function RecentPatientsTable({ onViewPatient }) {
             </tr>
           </thead>
           <tbody>
-            {patients.map((p) => {
+            {visiblePatients.map((p) => {
               const statusObj = getDisplayStatus(p);
               return (
                 <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => onViewPatient && onViewPatient(p)}>

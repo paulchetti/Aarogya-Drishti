@@ -12,8 +12,9 @@ import {
   Send,
   Video
 } from 'lucide-react';
+import { submitClinicalQuestionnaire } from '../../services/workflowService';
 
-export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNavigate }) {
+export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNavigate, patient = null, currentUser = null }) {
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 5;
 
@@ -65,6 +66,29 @@ export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNaviga
     ? { level: 'Moderate Urgency (Yellow)', color: '#d97706', bg: '#fef3c7', rec: 'Schedule Teleconsult Within 24 Hours' }
     : { level: 'Standard Care (Green)', color: '#16a34a', bg: '#dcfce7', rec: 'Routine Outpatient Follow-up' };
 
+  const handleSaveQuestionnaire = async (goToEhr = false) => {
+    const res = await submitClinicalQuestionnaire({
+      patientId: patient?.id || '',
+      patientName: patient?.name || currentUser?.name || 'Citizen Patient',
+      triageLevel: triageStatus.level,
+      responses: {
+        selectedSymptoms,
+        painLevel,
+        duration,
+        temperature,
+        bloodPressure,
+        hasAllergies,
+        allergiesDetail,
+        lifestyleNotes,
+        chiefComplaint: selectedSymptoms.join(', ') || 'General Screening',
+      },
+    });
+    if (res) {
+      setSubmitted(true);
+      if (goToEhr && onNavigate) onNavigate('ehr');
+    }
+  };
+
   return (
     <div className="dashboard-content-area feature-view-container">
       {/* Header */}
@@ -77,6 +101,13 @@ export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNaviga
           Step {currentStep} of {totalSteps}
         </div>
       </div>
+
+      {submitted && (
+        <div style={{ marginBottom: '16px', padding: '12px 18px', borderRadius: '12px', background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <CheckCircle size={18} color="#10b981" />
+          <span>Clinical questionnaire &amp; triage dossier saved to SQLite EHR Vault!</span>
+        </div>
+      )}
 
       <div className="form-card">
         {/* Step Progress Bar */}
@@ -353,10 +384,7 @@ export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNaviga
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
               <button
                 className="btn-secondary"
-                onClick={() => {
-                  alert('Intake questionnaire responses saved to your EHR profile!');
-                  onNavigate('ehr');
-                }}
+                onClick={() => handleSaveQuestionnaire(true)}
               >
                 Save to EHR Dossier
               </button>
@@ -364,8 +392,10 @@ export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNaviga
               <button
                 className="btn-primary"
                 onClick={() => {
+                  handleSaveQuestionnaire(false);
                   onStartTeleconsult({
-                    name: 'Citizen Self-Triage',
+                    id: patient?.id,
+                    name: patient?.name || currentUser?.name || 'Citizen Self-Triage',
                     appointedFor: selectedSymptoms.join(', ') || 'Clinical Evaluation',
                     vitals: { bp: bloodPressure, temp: temperature }
                   });
@@ -413,7 +443,7 @@ export default function ClinicalQuestionnaireView({ onStartTeleconsult, onNaviga
             <button
               type="button"
               className="btn-primary"
-              onClick={() => alert('Questionnaire completed! Your triage file has been generated.')}
+              onClick={() => handleSaveQuestionnaire(false)}
             >
               <CheckCircle size={16} />
               <span>Complete Assessment</span>

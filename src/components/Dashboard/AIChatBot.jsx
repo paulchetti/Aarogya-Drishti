@@ -8,8 +8,12 @@ import {
   askDrishtiClinicalAssistant,
   getOfflineClinicalChatResponse,
 } from '../../services/geminiOralCancerService';
+import {
+  fetchAiChatHistory,
+  sendAiChatMessage,
+} from '../../services/workflowService';
 
-export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
+export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatient = null }) {
   const { language } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -427,8 +431,23 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
   const [messages, setMessages] = useState(() => getInitialMessages(dashboardType));
 
   useEffect(() => {
-    setMessages(getInitialMessages(dashboardType));
-  }, [dashboardType]);
+    const initial = getInitialMessages(dashboardType);
+    fetchAiChatHistory(activePatient?.id || '')
+      .then((hist) => {
+        if (hist && hist.length > 0) {
+          const mapped = hist.map((m) => ({
+            sender: m.role === 'user' ? 'user' : 'bot',
+            time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            text: m.text,
+            citation: m.role === 'assistant' ? 'Gemini Clinical Copilot • Saved History' : undefined,
+          }));
+          setMessages([...initial, ...mapped]);
+        } else {
+          setMessages(initial);
+        }
+      })
+      .catch(() => setMessages(initial));
+  }, [dashboardType, activePatient?.id]);
 
   useEffect(() => {
     if (isOpen) {
@@ -451,29 +470,51 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     setIsTyping(true);
 
     try {
+      const apiRes = await sendAiChatMessage({
+        message: text,
+        patientContext: activePatient,
+        language,
+      });
+      if (apiRes?.reply) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'bot',
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            text: apiRes.reply,
+            citation: apiRes.citation || `Aarogya AI (${apiRes.modelUsed || 'Gemini Cloud Proxy'}) • WHO/NOCR Guidelines`,
+          },
+        ]);
+        return;
+      }
+
       const botResponse = await askDrishtiClinicalAssistant(text, {
         dashboardType,
         language,
         chatHistory: messages,
       });
 
-      const aiMessage = {
-        sender: 'bot',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: botResponse.text,
-        citation: botResponse.citation,
-      };
-      setMessages((prev) => [...prev, aiMessage]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'bot',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          text: botResponse.text,
+          citation: botResponse.citation,
+        },
+      ]);
     } catch (err) {
       console.warn('Drishti AI chat error, using offline clinical knowledge:', err);
       const botResponse = getOfflineClinicalChatResponse(text, dashboardType, language);
-      const aiMessage = {
-        sender: 'bot',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: botResponse.text,
-        citation: botResponse.citation,
-      };
-      setMessages((prev) => [...prev, aiMessage]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'bot',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          text: botResponse.text,
+          citation: botResponse.citation,
+        },
+      ]);
     } finally {
       setIsTyping(false);
     }

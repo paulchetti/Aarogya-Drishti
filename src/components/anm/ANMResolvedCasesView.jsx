@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CheckCircle2,
   FileCheck,
@@ -11,92 +11,101 @@ import {
   Smile,
   ShieldCheck
 } from 'lucide-react';
+import { fetchFollowups, fetchMaternalChildRecords } from '../../services/workflowService';
+import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
 
 export default function ANMResolvedCasesView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCondition, setFilterCondition] = useState('ALL');
+  const [resolvedCases, setResolvedCases] = useState([]);
 
-  const [resolvedCases, setResolvedCases] = useState([
-    {
-      id: 'RES-2025-01',
-      citizenName: 'Appanna Korra',
-      age: 46,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaId: '91-4412-8877-0012',
-      originalCondition: 'Pulmonary Tuberculosis (Bacteriologically Confirmed)',
-      intervention: '6-Month Directly Observed Therapy (DOTS) under ANM supervision',
-      outcome: 'Cured (Sputum Negative, Weight gained +6.2 kg)',
-      resolvedDate: '28 Oct 2025',
-      supervisingDoctor: 'Dr. Sandeep Kumar (PHC Paderu)',
-      badgeColor: '#16a34a'
-    },
-    {
-      id: 'RES-2025-02',
-      citizenName: 'Devi Killo',
-      age: 24,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 4 (Tribal Settlement)',
-      abhaId: '91-3321-9900-1144',
-      originalCondition: 'High-Risk Pregnancy: Severe Anemia (Hb 6.8 g/dL)',
-      intervention: '2 Doses IV Iron Sucrose at PHC + Daily IFA Tracking',
-      outcome: 'Safe Institutional Delivery of Healthy Baby (3.1 kg), Hb 11.4 g/dL',
-      resolvedDate: '24 Oct 2025',
-      supervisingDoctor: 'Dr. Sandeep Kumar & Area Hospital Obstetrician',
-      badgeColor: '#0052cc'
-    },
-    {
-      id: 'RES-2025-03',
-      citizenName: 'Sanyasi Rao',
-      age: 58,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 1 (Main Village)',
-      abhaId: '91-6677-2233-4455',
-      originalCondition: 'Severe Hypertension (Stage 2: 170/110 mmHg) & Headache',
-      intervention: 'Teleconsultation with Medical Officer, Telmisartan 40mg initiated',
-      outcome: 'BP Stabilized at 122/80 mmHg across 4 consecutive field visits',
-      resolvedDate: '20 Oct 2025',
-      supervisingDoctor: 'Dr. Sandeep Kumar (PHC Medical Officer)',
-      badgeColor: '#16a34a'
-    },
-    {
-      id: 'RES-2025-04',
-      citizenName: 'Baby Tarun (S/o Gowri)',
-      age: '14 Months',
-      gender: 'Male',
-      hamlet: 'Paderu Ward 2 (Pedaguda)',
-      abhaId: '91-7788-0011-2233',
-      originalCondition: 'Severe Acute Malnutrition (SAM) with bilateral pedal edema',
-      intervention: '14-Day Admission at Nutrition Rehabilitation Centre (NRC) Paderu',
-      outcome: 'Discharged in Green Zone (Weight: 8.6 kg, Mid-Upper Arm Circumference normal)',
-      resolvedDate: '15 Oct 2025',
-      supervisingDoctor: 'NRC Pediatrician & ANM Lakshmi Devi',
-      badgeColor: '#d97706'
-    },
-    {
-      id: 'RES-2025-05',
-      citizenName: 'Mutyalamma Vanthala',
-      age: 51,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 5 (Valley Hamlet)',
-      abhaId: '91-9900-1122-3344',
-      originalCondition: 'Plasmodium Falciparum (Pf) Severe Malaria with High Fever',
-      intervention: 'Artesunate Combination Therapy (ACT) + Long-Lasting Bed Net Issued',
-      outcome: 'Complete parasite clearance, Afebrile, Full Recovery',
-      resolvedDate: '08 Oct 2025',
-      supervisingDoctor: 'Dr. Sandeep Kumar (PHC Paderu)',
-      badgeColor: '#16a34a'
+  const loadResolved = async () => {
+    try {
+      const [followups, mchRecords] = await Promise.all([
+        fetchFollowups().catch(() => []),
+        fetchMaternalChildRecords().catch(() => []),
+        syncPatientsFromServer().catch(() => null),
+      ]);
+      const patients = getAllPatients();
+
+      const fromPatients = patients
+        .filter((p) => p.status === 'biopsy_endorsed' || p.status === 'closed' || p.teleconsult?.status === 'completed' || p.specialistDecision)
+        .map((p) => ({
+          id: p.id,
+          citizenName: p.name,
+          age: p.age || parseInt(p.ageSex, 10) || 'Adult',
+          gender: p.gender || (p.ageSex?.includes('/ F') ? 'Female' : 'Male'),
+          hamlet: `${p.village || 'G. Madugula'} (${p.mandal || 'Paderu'})`,
+          abhaId: p.abhaId || p.id,
+          categoryTag: 'Oral',
+          originalCondition: p.suspicionReason || p.oralLesionSite || 'High-Risk Oral Lesion Evaluation',
+          intervention: p.specialistDecision?.recommendation || p.teleconsult?.notes || 'Specialist Teleconsultation & Triage Plan',
+          outcome: p.status === 'biopsy_endorsed' ? 'Biopsy / Confirmatory Plan Endorsed' : 'Clinical Stabilization Verified',
+          resolvedDate: p.specialistDecision?.decidedAt?.slice(0, 10) || p.registeredDate || 'Active',
+          supervisingDoctor: p.specialistDecision?.reviewedBy || p.assignedPhc?.medicalOfficer || 'PHC Medical Officer',
+        }));
+
+      const fromFollowups = (followups || [])
+        .filter((f) => f.status === 'completed')
+        .map((f) => ({
+          id: f.id,
+          citizenName: f.patientName,
+          age: 'Tracked',
+          gender: 'Citizen',
+          hamlet: `${f.village || 'G. Madugula'} (${f.mandal || 'Paderu'})`,
+          abhaId: f.patientId || f.id,
+          categoryTag: 'Followup',
+          originalCondition: f.category || 'Home Outreach Follow-up',
+          intervention: f.notes || 'Doorstep ANM Follow-Up Assessment',
+          outcome: f.outcome || 'Visit Completed & Synced to EHR',
+          resolvedDate: (f.updatedAt || f.createdAt || '').slice(0, 10),
+          supervisingDoctor: f.assignedTo || 'Sub-Centre ANM',
+        }));
+
+      const fromMch = (mchRecords || [])
+        .filter((r) => r.status === 'completed')
+        .map((r) => ({
+          id: r.id,
+          citizenName: r.patientName,
+          age: r.ageOrDob || 'Child/ANC',
+          gender: r.recordType === 'ANC' ? 'Female' : 'Child',
+          hamlet: `${r.village || 'G. Madugula'} (${r.mandal || 'Paderu'})`,
+          abhaId: r.id,
+          categoryTag: 'Maternal',
+          originalCondition: r.trimesterOrVaccine || 'Maternal & Child Immunization',
+          intervention: r.notes || 'UIP Immunization / ANC Checkup Completed',
+          outcome: `Completed (${r.visitsCompleted || 1} visits logged)`,
+          resolvedDate: (r.updatedAt || '').slice(0, 10),
+          supervisingDoctor: 'ANM & PHC RCH Portal',
+        }));
+
+      setResolvedCases([...fromPatients, ...fromFollowups, ...fromMch]);
+    } catch {
+      setResolvedCases([]);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    loadResolved();
+    window.addEventListener('aarogya_patients_updated', loadResolved);
+    return () => window.removeEventListener('aarogya_patients_updated', loadResolved);
+  }, []);
 
   const filtered = resolvedCases.filter((c) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      c.citizenName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.originalCondition.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.hamlet.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.abhaId.includes(searchTerm);
-    return matchesSearch;
+      !q ||
+      c.citizenName.toLowerCase().includes(q) ||
+      c.originalCondition.toLowerCase().includes(q) ||
+      c.hamlet.toLowerCase().includes(q) ||
+      c.abhaId.toLowerCase().includes(q);
+    const matchesCondition = filterCondition === 'ALL' || c.categoryTag === filterCondition;
+    return matchesSearch && matchesCondition;
   });
+
+  const oralResolved = resolvedCases.filter((c) => c.categoryTag === 'Oral').length;
+  const mchResolved = resolvedCases.filter((c) => c.categoryTag === 'Maternal').length;
+  const followupResolved = resolvedCases.filter((c) => c.categoryTag === 'Followup').length;
 
   return (
     <div style={{ padding: '24px', background: '#f8fafc' }}>
@@ -114,49 +123,63 @@ export default function ANMResolvedCasesView() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         <div style={{ background: '#ffffff', borderRadius: '16px', padding: '16px', border: '1px solid #bbf7d0', boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.78rem', color: '#16a34a', fontWeight: 700, textTransform: 'uppercase' }}>Resolved This Quarter</span>
+            <span style={{ fontSize: '0.78rem', color: '#16a34a', fontWeight: 700, textTransform: 'uppercase' }}>Resolved Cases Total</span>
             <CheckCircle2 size={20} color="#16a34a" />
           </div>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#16a34a', marginTop: '6px' }}>52 Cases</div>
-          <span style={{ fontSize: '0.72rem', color: '#64748b' }}>100% Validated by PHC MO</span>
+          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#16a34a', marginTop: '6px' }}>{resolvedCases.length} Cases</div>
+          <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Synced across ANM, PHC &amp; Specialist</span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '16px', padding: '16px', border: '1px solid #e2e8f0' }}>
-          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>TB Treatment Success</span>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>100% (6 of 6)</div>
-          <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600 }}>Zero DOTS default rate</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Oral Oncology / Teleconsult</span>
+          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>{oralResolved} Cases</div>
+          <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600 }}>Specialist Reviewed &amp; Endorsed</span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '16px', padding: '16px', border: '1px solid #e2e8f0' }}>
-          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>High Risk ANC Resolved</span>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0052cc', marginTop: '6px' }}>14 Mothers</div>
-          <span style={{ fontSize: '0.72rem', color: '#0052cc', fontWeight: 600 }}>All institutional deliveries</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Maternal &amp; Child Closed</span>
+          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0052cc', marginTop: '6px' }}>{mchResolved} Records</div>
+          <span style={{ fontSize: '0.72rem', color: '#0052cc', fontWeight: 600 }}>Immunization &amp; ANC Completed</span>
         </div>
 
         <div style={{ background: '#ffffff', borderRadius: '16px', padding: '16px', border: '1px solid #e2e8f0' }}>
-          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>HTN/Diabetes Stabilized</span>
-          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#7c3aed', marginTop: '6px' }}>28 Patients</div>
-          <span style={{ fontSize: '0.72rem', color: '#7c3aed', fontWeight: 600 }}>Under regular medicine refill</span>
+          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Outreach Visits Completed</span>
+          <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#7c3aed', marginTop: '6px' }}>{followupResolved} Visits</div>
+          <span style={{ fontSize: '0.72rem', color: '#7c3aed', fontWeight: 600 }}>Verified Home Checkups</span>
         </div>
       </div>
 
-      {/* SEARCH BAR */}
-      <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', background: '#ffffff', padding: '8px 16px', borderRadius: '30px', border: '1px solid #cbd5e1' }}>
+      {/* SEARCH & FILTER BAR */}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: '240px', display: 'flex', alignItems: 'center', background: '#ffffff', padding: '8px 16px', borderRadius: '30px', border: '1px solid #cbd5e1' }}>
           <Search size={16} color="#64748b" style={{ marginRight: '8px' }} />
           <input
             type="text"
-            placeholder="Search by citizen name, condition (TB, Anemia, HTN), or ABHA..."
+            placeholder="Search by citizen name, condition, village, or ABHA..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{ border: 'none', outline: 'none', width: '100%', fontSize: '0.88rem' }}
           />
         </div>
+        <select
+          value={filterCondition}
+          onChange={(e) => setFilterCondition(e.target.value)}
+          style={{ padding: '8px 16px', borderRadius: '30px', border: '1px solid #cbd5e1', background: '#ffffff', fontWeight: 700, fontSize: '0.85rem' }}
+        >
+          <option value="ALL">All Categories ({resolvedCases.length})</option>
+          <option value="Oral">Oral Oncology / Teleconsult ({oralResolved})</option>
+          <option value="Maternal">Maternal &amp; Child ({mchResolved})</option>
+          <option value="Followup">Field Follow-ups ({followupResolved})</option>
+        </select>
       </div>
 
       {/* RESOLVED CASES CARDS */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        {filtered.map((item) => (
+        {filtered.length === 0 ? (
+          <div style={{ background: '#ffffff', borderRadius: '16px', padding: '28px', textAlign: 'center', border: '1px solid #e2e8f0', color: '#64748b', fontWeight: 600 }}>
+            No resolved cases match the selected filter yet. Complete field follow-ups or endorse referrals to populate records.
+          </div>
+        ) : filtered.map((item) => (
           <div
             key={item.id}
             style={{

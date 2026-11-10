@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { registerPatient, ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
+import React, { useState, useEffect } from 'react';
+import {
+  registerPatient,
+  getAllPatients,
+  syncPatientsFromServer,
+  ITDA_PADERU_MANDALS,
+} from '../../services/referralRoutingService';
 import {
   UserPlus,
   CheckCircle,
@@ -18,6 +23,8 @@ import { formatClinicianSignature } from '../../services/sessionService';
 
 export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUser = null }) {
   const [toastMessage, setToastMessage] = useState('');
+  const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdEnrollment, setCreatedEnrollment] = useState(null);
 
   const [formData, setFormData] = useState({
@@ -40,44 +47,35 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
     weight: '62'
   });
 
-  const [recentEnrolled, setRecentEnrolled] = useState([
-    {
-      id: 'ENR-2025-88',
-      name: 'Somulu Korra',
-      guardian: 'Chitti Babu (Father)',
-      gender: 'Male',
-      age: 48,
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaId: '91-8842-1923-5510',
-      vulnerability: 'PVTG (Particularly Vulnerable Tribal)',
-      chronic: 'Hypertension Stage 1',
-      date: 'Today, 09:30 AM'
-    },
-    {
-      id: 'ENR-2025-87',
-      name: 'Bhavani Killo',
-      guardian: 'Ramu Killo (Spouse)',
-      gender: 'Female',
-      age: 26,
-      hamlet: 'Paderu Ward 2 (Pedaguda)',
-      abhaId: '91-3419-7721-0024',
-      vulnerability: 'Antenatal Mother (2nd Trimester)',
-      chronic: 'Mild Anemia',
-      date: 'Today, 10:45 AM'
-    },
-    {
-      id: 'ENR-2025-86',
-      name: 'Appala Swamy',
-      guardian: 'Subba Rao (Father)',
-      gender: 'Male',
-      age: 64,
-      hamlet: 'Paderu Ward 4 (Tribal Settlement)',
-      abhaId: '91-5521-9981-4432',
-      vulnerability: 'Senior Citizen (Elderly BPL)',
-      chronic: 'Type 2 Diabetes',
-      date: 'Yesterday'
-    }
-  ]);
+  const [recentEnrolled, setRecentEnrolled] = useState([]);
+
+  const refreshRecentEnrollments = () => {
+    const list = getAllPatients();
+    setRecentEnrolled(
+      list.slice(0, 12).map((pt) => ({
+        id: pt.id,
+        name: pt.name,
+        guardian: pt.guardian || pt.caregiver || 'Family Head',
+        gender: pt.gender || (pt.ageSex?.includes('/ F') ? 'Female' : 'Male'),
+        age: pt.age || parseInt(pt.ageSex, 10) || 40,
+        hamlet: pt.habitation || pt.village || pt.mandal || 'Paderu',
+        abhaId: pt.abhaId || pt.id,
+        vulnerability: pt.vulnerability || 'Catchment Resident',
+        chronic:
+          pt.symptoms?.[0]?.label ||
+          pt.suspicionReason ||
+          'Enrolled in SQLite Register',
+        date: pt.registeredDate || 'Active',
+      }))
+    );
+  };
+
+  useEffect(() => {
+    refreshRecentEnrollments();
+    syncPatientsFromServer().then(refreshRecentEnrollments).catch(() => null);
+    window.addEventListener('aarogya_patients_updated', refreshRecentEnrollments);
+    return () => window.removeEventListener('aarogya_patients_updated', refreshRecentEnrollments);
+  }, []);
 
   const showNotification = (msg) => {
     setToastMessage(msg);
@@ -86,89 +84,108 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    setFormError('');
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.age || !formData.phone) {
-      alert('Please fill Citizen Full Name, Age, and Mobile number.');
+      setFormError('Please fill Citizen Full Name, Age, and 10-digit Mobile number.');
       return;
     }
 
+    setIsSubmitting(true);
+    setFormError('');
     const generatedAbha = `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newRecord = {
-      id: `ENR-2025-${Math.floor(10 + Math.random() * 90)}`,
-      name: formData.name,
-      guardian: formData.guardianName || 'Family Head',
-      gender: formData.gender,
-      age: parseInt(formData.age, 10),
-      hamlet: formData.hamlet,
-      abhaId: generatedAbha,
-      vulnerability: formData.vulnerability,
-      chronic: formData.chronicConditions,
-      date: 'Just Now'
-    };
 
-    setRecentEnrolled([newRecord, ...recentEnrolled]);
-    setCreatedEnrollment(newRecord);
-    showNotification(`Successfully enrolled ${newRecord.name} with ABHA ID: ${newRecord.abhaId}`);
-
-    // Persist into central ITDA Paderu clinical registry (Module A)
-    registerPatient({
-      name: formData.name,
-      guardian: formData.guardianName || 'Family Head',
-      gender: formData.gender,
-      age: parseInt(formData.age, 10),
-      contact: formData.phone,
-      habitation: formData.hamlet,
-      village: formData.mandal || 'Paderu',
-      mandal: formData.mandal || 'Paderu',
-      abhaId: generatedAbha,
-      exposureHistory: [
-        {
-          type: formData.tobaccoUse !== 'No' ? 'tobacco_chewing' : 'none',
-          label: formData.tobaccoUse !== 'No' ? 'Chewing Tobacco / Gutkha' : 'No Habit Reported',
-          durationYears: 5,
-          active: formData.tobaccoUse !== 'No',
+    try {
+      // Persist into central ITDA Paderu SQLite clinical registry
+      const saved = await registerPatient({
+        name: formData.name,
+        guardian: formData.guardianName || 'Family Head',
+        gender: formData.gender,
+        age: parseInt(formData.age, 10),
+        contact: formData.phone,
+        aadhaar: formData.aadhaar || '',
+        vulnerability: formData.vulnerability,
+        habitation: formData.hamlet,
+        village: formData.hamlet,
+        mandal: formData.mandal || 'Paderu',
+        abhaId: generatedAbha,
+        vitals: {
+          bp: `${formData.systolic || 120}/${formData.diastolic || 80}`,
+          sugar: Number(formData.bloodSugar) || 105,
+          weight: Number(formData.weight) || 62,
+          height: Number(formData.height) || 165,
         },
-      ],
-      symptoms: [
-        {
-          type: 'general_checkup',
-          label: formData.chronicConditions !== 'None' ? formData.chronicConditions : 'Routine NCD Screening',
-          durationWeeks: 2,
+        exposureHistory: [
+          {
+            type: formData.tobaccoUse !== 'No' ? 'tobacco_chewing' : 'none',
+            label: formData.tobaccoUse !== 'No' ? 'Chewing Tobacco / Gutkha' : 'No Habit Reported',
+            durationYears: 5,
+            active: formData.tobaccoUse !== 'No',
+          },
+        ],
+        symptoms: [
+          {
+            type: 'general_checkup',
+            label: formData.chronicConditions !== 'None' ? formData.chronicConditions : 'Routine NCD Screening',
+            durationWeeks: 2,
+          },
+        ],
+        consents: {
+          examinationConsent: true,
+          imagingConsent: true,
+          teleconsultConsent: true,
+          dataProcessingConsent: true,
+          timestamp: new Date().toISOString(),
         },
-      ],
-      consents: {
-        examinationConsent: true,
-        imagingConsent: true,
-        teleconsultConsent: true,
-        dataProcessingConsent: true,
-        timestamp: new Date().toISOString(),
-      },
-      actor: formatClinicianSignature(currentUser),
-    });
+        actor: formatClinicianSignature(currentUser),
+      });
 
-    // Reset Form
-    setFormData({
-      name: '',
-      guardianName: '',
-      gender: 'Male',
-      age: '',
-      dob: '',
-      phone: '',
-      aadhaar: '',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      vulnerability: 'General BPL',
-      chronicConditions: 'None',
-      tobaccoUse: 'No',
-      systolic: '120',
-      diastolic: '80',
-      bloodSugar: '105',
-      height: '165',
-      weight: '62'
-    });
+      const createdPatient = saved?.patient || {};
+      const newRecord = {
+        id: createdPatient.id || `ENR-${Date.now().toString().slice(-4)}`,
+        name: formData.name,
+        guardian: formData.guardianName || 'Family Head',
+        gender: formData.gender,
+        age: parseInt(formData.age, 10),
+        hamlet: `${formData.hamlet} (${formData.mandal})`,
+        abhaId: createdPatient.abhaId || generatedAbha,
+        vulnerability: formData.vulnerability,
+        chronic: formData.chronicConditions,
+        date: 'Just Now',
+      };
+
+      setCreatedEnrollment(newRecord);
+      refreshRecentEnrollments();
+      showNotification(`Enrolled & synced ${newRecord.name} (${newRecord.id}) with ABHA ${newRecord.abhaId}`);
+
+      setFormData({
+        name: '',
+        guardianName: '',
+        gender: 'Male',
+        age: '',
+        dob: '',
+        phone: '',
+        aadhaar: '',
+        mandal: 'Paderu',
+        hamlet: 'Paderu Ward 3 (Gondiguda)',
+        vulnerability: 'General BPL',
+        chronicConditions: 'None',
+        tobaccoUse: 'No',
+        systolic: '120',
+        diastolic: '80',
+        bloodSugar: '105',
+        height: '165',
+        weight: '62',
+      });
+    } catch (err) {
+      setFormError(err?.message || 'Unable to save enrollment to server. Please retry.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -281,6 +298,13 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             </span>
           </div>
         </div>
+
+        {formError && (
+          <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '0.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={16} />
+            <span>{formError}</span>
+          </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
           <div>

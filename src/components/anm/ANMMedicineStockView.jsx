@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   PackageCheck,
   AlertCircle,
@@ -9,95 +9,68 @@ import {
   Archive,
   Pill
 } from 'lucide-react';
+import { fetchInventoryStock, submitStockIndent } from '../../services/workflowService';
 
 export default function ANMMedicineStockView() {
   const [toastMessage, setToastMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [inventory, setInventory] = useState([
-    {
-      id: 'STK-01',
-      name: 'Glucometer Blood Sugar Strips',
-      category: 'Diagnostic Strip',
-      currentStock: 18,
-      optimalStock: 50,
-      unit: 'Strips',
-      status: 'LOW',
-      reorderLevel: 20
-    },
-    {
-      id: 'STK-02',
-      name: 'Rapid Malaria Antigen (Pf/Pv) Test Kits',
-      category: 'Diagnostic Kit',
-      currentStock: 14,
-      optimalStock: 30,
-      unit: 'Kits',
-      status: 'ADEQUATE',
-      reorderLevel: 10
-    },
-    {
-      id: 'STK-03',
-      name: 'Rapid Pregnancy Test (Nishchay) Kits',
-      category: 'MCH Kit',
-      currentStock: 8,
-      optimalStock: 25,
-      unit: 'Kits',
-      status: 'LOW',
-      reorderLevel: 10
-    },
-    {
-      id: 'STK-04',
-      name: 'Iron & Folic Acid (IFA) Red Tablets',
-      category: 'Maternal Nutrition',
-      currentStock: 260,
-      optimalStock: 500,
-      unit: 'Tablets',
-      status: 'ADEQUATE',
-      reorderLevel: 150
-    },
-    {
-      id: 'STK-05',
-      name: 'Zinc Tablets (20mg) & ORS Sachets',
-      category: 'Child Care / Diarrhea',
-      currentStock: 68,
-      optimalStock: 100,
-      unit: 'Sets',
-      status: 'ADEQUATE',
-      reorderLevel: 30
-    },
-    {
-      id: 'STK-06',
-      name: 'Paracetamol 500mg Tablets',
-      category: 'Essential Analgesic',
-      currentStock: 120,
-      optimalStock: 200,
-      unit: 'Tablets',
-      status: 'ADEQUATE',
-      reorderLevel: 50
-    },
-    {
-      id: 'STK-07',
-      name: 'Disposable Tongue Depressors (Oral Cancer Check)',
-      category: 'Screening Consumable',
-      currentStock: 32,
-      optimalStock: 100,
-      unit: 'Pieces',
-      status: 'LOW',
-      reorderLevel: 40
-    }
-  ]);
+  const [inventory, setInventory] = useState([]);
+  const [indents, setIndents] = useState([]);
 
   const showNotification = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  const handleReorderIndent = () => {
+  const loadStock = async () => {
+    try {
+      const data = await fetchInventoryStock();
+      const mapped = (data?.stock || []).map((s) => {
+        const currentStock = Number(s.quantity) || 0;
+        const reorderLevel = Number(s.minThreshold) || 10;
+        const optimalStock = Math.max(reorderLevel * 3, currentStock, 50);
+        return {
+          id: s.id,
+          name: s.itemName,
+          category: s.category,
+          facility: s.facility,
+          currentStock,
+          optimalStock,
+          unit: s.unit || 'Units',
+          status: currentStock <= reorderLevel ? 'LOW' : 'ADEQUATE',
+          reorderLevel,
+          expiryDate: s.expiryDate,
+        };
+      });
+      setInventory(mapped);
+      setIndents(data?.indents || []);
+    } catch (e) {
+      console.error('Failed to load sub-centre medicine stock:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadStock();
+  }, []);
+
+  const handleReorderIndent = async () => {
+    const lowItems = inventory.filter((i) => i.status === 'LOW');
+    const targetItems = lowItems.length ? lowItems : inventory.slice(0, 2);
+    if (targetItems.length === 0) return;
+
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      showNotification('Indent submitted successfully to PHC Medical Officer & Drug Warehouse!');
-    }, 1000);
+    const res = await submitStockIndent({
+      facility: targetItems[0]?.facility || 'G. Madugula Sub-Centre',
+      items: targetItems.map((i) => ({ id: i.id, name: i.name, qty: 25 })),
+    });
+    setIsSubmitting(false);
+
+    if (res?.success) {
+      showNotification(`Indent ${res.id} approved & replenished ${targetItems.length} stock items in SQLite.`);
+      await loadStock();
+    } else {
+      showNotification('Could not submit stock indent.');
+    }
   };
 
   return (
@@ -228,6 +201,24 @@ export default function ANMMedicineStockView() {
           </table>
         </div>
       </div>
+
+      {indents.length > 0 && (
+        <div style={{ marginTop: '20px', background: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', padding: '18px' }}>
+          <h4 style={{ margin: '0 0 12px', fontSize: '0.94rem', fontWeight: 800, color: '#0f172a' }}>
+            Recent PHC Store Indents &amp; Replenishment History
+          </h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {indents.slice(0, 5).map((ind) => (
+              <div key={ind.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', padding: '8px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #f1f5f9' }}>
+                <div>
+                  <strong>{ind.id}</strong> • {ind.facility} ({ind.items?.length || 0} line items)
+                </div>
+                <span style={{ color: '#16a34a', fontWeight: 700 }}>{ind.status}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

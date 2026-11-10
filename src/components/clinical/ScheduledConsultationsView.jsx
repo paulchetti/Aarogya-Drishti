@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   CalendarCheck,
   Video,
@@ -12,103 +12,93 @@ import {
   Search,
   Filter
 } from 'lucide-react';
-import { availableDoctors, upcomingAppointments } from '../../data/mockHealthData';
+import { fetchSchedules, bookConsultationSlot } from '../../services/workflowService';
+import { fetchCallDirectory } from '../../services/videoCallService';
 
-export default function ScheduledConsultationsView({ onStartTeleconsult }) {
-  const [filter, setFilter] = useState('upcoming'); // 'upcoming' | 'completed' | 'all'
+export default function ScheduledConsultationsView({ onStartTeleconsult, patient = null, currentUser = null }) {
+  const [filter, setFilter] = useState('upcoming');
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState('');
+  const [clinicInfo, setClinicInfo] = useState(null);
+  const [consultations, setConsultations] = useState([]);
+  const [availableDoctors, setAvailableDoctors] = useState([]);
 
-  // Initial consults list
-  const [consultations, setConsultations] = useState([
-    {
-      id: 'CONS-901',
-      doctor: 'Dr. Andrew Sharma',
-      title: 'MD, DM (Cardiology)',
-      specialty: 'Cardiology & Telemedicine',
-      avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-      date: 'Today, 4 Nov 2025',
-      time: '09:00 AM',
-      mode: 'Video Teleconsult',
-      status: 'Confirmed',
-      reason: 'Heart rhythm review & Statin therapy adjustment',
-      patientName: 'Bessie Cooper',
-      isLiveNow: true
-    },
-    {
-      id: 'CONS-902',
-      doctor: 'Dr. Priya Nair',
-      title: 'MBBS, MD (General Medicine)',
-      specialty: 'Internal Medicine & Chronic Care',
-      avatar: 'https://images.unsplash.com/photo-1594824813576-857e4e0477bf?w=150&auto=format&fit=crop&q=80',
-      date: 'Tomorrow, 5 Nov 2025',
-      time: '11:30 AM',
-      mode: 'Video Teleconsult',
-      status: 'Confirmed',
-      reason: 'Quarterly diabetic management review',
-      patientName: 'Cody Fisher',
-      isLiveNow: false
-    },
-    {
-      id: 'CONS-903',
-      doctor: 'Dr. Rajesh Iyer',
-      title: 'MS (Orthopedics), DNB',
-      specialty: 'Orthopedics & Sports Rehab',
-      avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?w=150&auto=format&fit=crop&q=80',
-      date: '7 Nov 2025',
-      time: '02:30 PM',
-      mode: 'In-Clinic Physical',
-      status: 'Confirmed',
-      reason: 'Knee joint mobility assessment & physical therapy',
-      patientName: 'Noah Patel',
-      isLiveNow: false
-    },
-    {
-      id: 'CONS-904',
-      doctor: 'Dr. Sunita Sen',
-      title: 'MD, DGO (Obstetrics & Gynecology)',
-      specialty: 'Maternal Health & Antenatal Care',
-      avatar: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&auto=format&fit=crop&q=80',
-      date: '28 Oct 2025',
-      time: '04:00 PM',
-      mode: 'Video Teleconsult',
-      status: 'Completed',
-      reason: 'Routine ultrasound follow-up review',
-      patientName: 'Sophia Reyes',
-      isLiveNow: false
-    }
-  ]);
-
-  // Booking Form State
-  const [selectedDoctorId, setSelectedDoctorId] = useState(availableDoctors[0].id);
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [consultMode, setConsultMode] = useState('Video Teleconsult');
-  const [consultDate, setConsultDate] = useState('2025-11-06');
-  const [consultSlot, setConsultSlot] = useState(availableDoctors[0].slots[0]);
+  const [consultDate, setConsultDate] = useState(new Date().toISOString().slice(0, 10));
+  const [consultSlot, setConsultSlot] = useState('10:30 AM');
   const [consultReason, setConsultReason] = useState('');
 
-  const handleBookConsultation = (e) => {
+  const loadConsultData = async () => {
+    try {
+      const [schedRes, dirRes] = await Promise.all([
+        fetchSchedules().catch(() => ({ slots: [] })),
+        fetchCallDirectory().catch(() => []),
+      ]);
+
+      const rawContacts = Array.isArray(dirRes) ? dirRes : (dirRes?.contacts || dirRes?.users || []);
+      const clinicians = rawContacts
+        .filter((u) => ['phc_officer', 'specialist'].includes(u.role))
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          title: u.roleLabel,
+          specialty: u.facility || 'ITDA Paderu Clinical Hub',
+          facility: u.facility || 'G. Madugula PHC',
+          slots: ['09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM'],
+        }));
+      setAvailableDoctors(clinicians);
+      if (clinicians.length && !selectedDoctorId) {
+        setSelectedDoctorId(clinicians[0].id);
+      }
+
+      const rawSlots = schedRes?.slots || [];
+      const mapped = rawSlots.map((s) => ({
+        id: s.id,
+        doctor: s.clinicianName,
+        title: s.specialty,
+        specialty: s.facility,
+        date: s.slotDate,
+        time: s.slotTime,
+        mode: s.specialty?.toLowerCase().includes('clinic') ? 'In-Clinic Physical' : 'Video Teleconsult',
+        status: s.status === 'booked' ? 'Confirmed' : s.status === 'completed' ? 'Completed' : 'Available',
+        reason: s.patientName ? `Booked for ${s.patientName}` : `${s.specialty} • Open OPD Slot`,
+        patientName: s.patientName || patient?.name || currentUser?.name || 'Citizen Patient',
+        isLiveNow: Boolean(schedRes?.onCall) && s.status === 'booked',
+      }));
+      setConsultations(mapped);
+    } catch (e) {
+      console.error('Failed to load consultation schedules:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadConsultData();
+  }, [patient?.id]);
+
+  const handleBookConsultation = async (e) => {
     e.preventDefault();
     const doc = availableDoctors.find((d) => d.id === selectedDoctorId) || availableDoctors[0];
+    const bookedRes = await bookConsultationSlot({
+      patientId: patient?.id || '',
+      patientName: patient?.name || currentUser?.name || 'Citizen Patient',
+      clinicianName: doc?.name || 'Dr. Sandeep Kumar',
+      facility: doc?.facility || 'G. Madugula PHC',
+      slotDate: consultDate,
+      slotTime: consultSlot,
+      consultType: consultMode.includes('Video') ? 'teleconsult' : 'in_clinic',
+      reason: consultReason || 'General oral & primary clinical evaluation',
+    });
 
-    const newBooking = {
-      id: `CONS-${Math.floor(1000 + Math.random() * 9000)}`,
-      doctor: doc.name,
-      title: doc.title,
-      specialty: doc.specialty,
-      avatar: doc.avatar,
-      date: consultDate,
-      time: consultSlot,
-      mode: consultMode,
-      status: 'Confirmed',
-      reason: consultReason || 'General clinical health assessment',
-      patientName: 'Self (Citizen)',
-      isLiveNow: false
-    };
-
-    setConsultations([newBooking, ...consultations]);
-    setShowBookingModal(false);
-    setBookingSuccess(`Consultation booked successfully with ${doc.name} on ${consultDate} at ${consultSlot}!`);
-    setTimeout(() => setBookingSuccess(''), 5000);
+    if (bookedRes?.success) {
+      setShowBookingModal(false);
+      setConsultReason('');
+      setBookingSuccess(
+        `Confirmed ${consultMode} (${bookedRes.tokenNumber}) with ${doc?.name || 'Attending Doctor'} on ${consultDate} at ${consultSlot}.`
+      );
+      setTimeout(() => setBookingSuccess(''), 5000);
+      await loadConsultData();
+    }
   };
 
   const filteredConsultations = consultations.filter((c) => {
@@ -192,11 +182,23 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
                   <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-                    <img
-                      src={c.avatar}
-                      alt={c.doctor}
-                      style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }}
-                    />
+                    <div
+                      style={{
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '50%',
+                        background: '#e0f2fe',
+                        color: '#0369a1',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 800,
+                        fontSize: '1.1rem',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {(c.doctor || 'D').charAt(0)}
+                    </div>
                     <div>
                       <h3 style={{ margin: '0 0 2px', fontSize: '1.05rem', fontWeight: 700 }}>{c.doctor}</h3>
                       <div style={{ fontSize: '0.78rem', color: '#0d9488', fontWeight: 600 }}>{c.specialty}</div>
@@ -255,10 +257,10 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
                     }}
                     onClick={() =>
                       onStartTeleconsult({
+                        id: patient?.id,
                         name: c.patientName,
                         doctor: c.doctor,
                         specialty: c.specialty,
-                        avatar: c.avatar
                       })
                     }
                   >
@@ -271,10 +273,10 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
                   <button
                     className="btn-secondary"
                     style={{ width: '100%', justifyContent: 'center' }}
-                    onClick={() => alert(`Directions to clinic sent to your registered phone number!`)}
+                    onClick={() => setClinicInfo(c)}
                   >
                     <MapPin size={15} />
-                    <span>View Clinic Directions</span>
+                    <span>View Facility Directions</span>
                   </button>
                 )}
               </div>
@@ -282,6 +284,24 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
           );
         })}
       </div>
+
+      {clinicInfo && (
+        <div className="modal-backdrop" onClick={() => setClinicInfo(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
+            <h3 style={{ margin: '0 0 8px' }}>Facility &amp; Travel Details</h3>
+            <p style={{ margin: '0 0 12px', fontSize: '0.88rem', color: '#475569' }}>
+              <strong>{clinicInfo.specialty}</strong> • {clinicInfo.doctor}
+            </p>
+            <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', fontSize: '0.84rem', marginBottom: '16px' }}>
+              <div>Slot: <strong>{clinicInfo.date} at {clinicInfo.time}</strong></div>
+              <div>ITDA Catchment Desk: Report 15 minutes before OPD slot with ABHA / ID.</div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn-primary" onClick={() => setClinicInfo(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Book New Consultation Modal */}
       {showBookingModal && (
@@ -304,7 +324,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
               {/* Doctor Selection */}
               <div style={{ marginBottom: '16px' }}>
                 <label style={{ fontSize: '0.84rem', fontWeight: 600, display: 'block', marginBottom: '8px' }}>
-                  Choose Specialist Doctor *
+                  Choose Clinician *
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   {availableDoctors.map((doc) => {
@@ -325,17 +345,13 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
                           transition: 'all 0.2s'
                         }}
                       >
-                        <img
-                          src={doc.avatar}
-                          alt={doc.name}
-                          style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
-                        />
+                        <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#0d9488', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                          {doc.name.charAt(0)}
+                        </div>
                         <div>
                           <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' }}>{doc.name}</div>
-                          <div style={{ fontSize: '0.72rem', color: '#0d9488' }}>{doc.specialty}</div>
-                          <div style={{ fontSize: '0.7rem', color: '#f59e0b', marginTop: '2px' }}>
-                            ★ {doc.rating} ({doc.reviews} reviews)
-                          </div>
+                          <div style={{ fontSize: '0.72rem', color: '#0d9488' }}>{doc.title}</div>
+                          <div style={{ fontSize: '0.7rem', color: '#64748b' }}>{doc.specialty}</div>
                         </div>
                       </div>
                     );
@@ -383,7 +399,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult }) {
                     value={consultSlot}
                     onChange={(e) => setConsultSlot(e.target.value)}
                   >
-                    {availableDoctors.find((d) => d.id === selectedDoctorId)?.slots.map((s) => (
+                    {(availableDoctors.find((d) => d.id === selectedDoctorId)?.slots || ['09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM']).map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>

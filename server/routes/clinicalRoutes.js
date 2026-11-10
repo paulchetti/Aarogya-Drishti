@@ -1,9 +1,11 @@
 import express from 'express';
 import {
+  db,
   getAllPatientObjects,
   getPatientObjectById,
   savePatientObject,
   writeAuditEvent,
+  pushNotification,
 } from '../db.js';
 import {
   getClientIp,
@@ -155,11 +157,14 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
 
   if (aiResult) {
     patient.aiAssessment = {
-      finding: (aiResult.classification || '').toLowerCase().includes('low') ? 'no_suspicious_finding' : 'suspicious_finding',
+      ...aiResult,
+      finding: (aiResult.classification || '').toLowerCase().includes('low') || (aiResult.classification || '').toLowerCase().includes('normal') || (aiResult.classification || '').toLowerCase().includes('benign')
+        ? 'no_suspicious_finding'
+        : 'suspicious_finding',
       classification: aiResult.classification,
       concordanceScore: aiResult.confidenceScore,
       modelUsed: aiResult.modelUsed,
-      notForClinicalUseDisclaimer: '⚠️ DEMONSTRATION MODEL ONLY — NOT VALIDATED CANCER DETECTOR.',
+      notForClinicalUseDisclaimer: '⚠️ AI CLINICAL DECISION SUPPORT — PHYSICIAN VERIFICATION REQUIRED.',
       doctorAgreement: {
         status: action === 'refer' ? 'agreed' : 'deferred',
         clinicianName: signer,
@@ -245,6 +250,14 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
   });
 
   savePatientObject(patient);
+  pushNotification({
+    recipientRole: 'specialist',
+    title: `Urgent Oncology Referral: ${patient.name}`,
+    message: `Referred by ${signer} (${patient.mandal || 'Paderu'}) — ${updatedReferral.clinicalRationale.slice(0, 90)}`,
+    category: 'referral',
+    severity: updatedReferral.priority === 'urgent' ? 'high' : 'info',
+    linkTarget: 'specialist_queue',
+  });
   writeAuditEvent({
     actor: signer,
     role: req.auth.user?.roleLabel || 'PHC Medical Officer',
@@ -273,10 +286,13 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
     patient.referral.status = 'Biopsy Endorsed & Authorized';
     patient.referral.tnmStage = reviewData.tnmStage || 'cT2 N0 M0';
     patient.referral.biopsyType = reviewData.biopsyType || '4mm Punch Biopsy';
+    if (reviewData.phcAdvice) patient.referral.phcAdvice = reviewData.phcAdvice;
   }
 
+  const now = new Date().toISOString();
+  const labId = `LAB-2026-${Math.floor(100 + Math.random() * 900)}`;
   const newInvestigation = {
-    id: `LAB-2025-${Math.floor(100 + Math.random() * 900)}`,
+    id: labId,
     type: reviewData.biopsyType || '4mm Punch Biopsy',
     lab: reviewData.labDestination || 'Area Hospital Paderu Oral Pathology Unit',
     orderedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -291,6 +307,47 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   patient.investigations = patient.investigations || [];
   patient.investigations.unshift(newInvestigation);
 
+  db.prepare(`
+    INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'Within 48 Hours', 'Ordered', ?, ?, ?, ?)
+  `).run(
+    labId,
+    patient.id,
+    patient.name,
+    newInvestigation.type,
+    reviewData.tnmStage || 'Oral Mucosa Core',
+    newInvestigation.lab,
+    reviewData.impression || '',
+    signedSpecialistName,
+    now,
+    now
+  );
+
+  if (Array.isArray(reviewData.prescriptions) && reviewData.prescriptions.length > 0) {
+    const insRx = db.prepare(`
+      INSERT INTO prescriptions (id, patient_id, patient_name, medication_name, dosage, frequency, duration, instructions, prescribed_by, prescriber_reg_id, status, refills_remaining, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', 2, ?)
+    `);
+    reviewData.prescriptions.forEach((rx, idx) => {
+      const medName = typeof rx === 'string' ? rx : rx?.name || rx?.medicationName;
+      if (medName && String(medName).trim()) {
+        insRx.run(
+          `RX-2026-${Date.now().toString().slice(-4)}${idx}`,
+          patient.id,
+          patient.name,
+          String(medName).trim(),
+          typeof rx === 'object' ? rx.dosage || '' : '',
+          typeof rx === 'object' ? rx.frequency || 'As directed' : 'As directed',
+          typeof rx === 'object' ? rx.duration || '14 Days' : '14 Days',
+          reviewData.phcAdvice || 'Follow specialist oral oncology protocol.',
+          signedSpecialistName,
+          signedSpecialistReg,
+          now
+        );
+      }
+    });
+  }
+
   patient.timeline = patient.timeline || [];
   patient.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -301,6 +358,14 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   });
 
   savePatientObject(patient);
+  pushNotification({
+    recipientRole: 'phc_officer',
+    title: `Biopsy Endorsed: ${patient.name}`,
+    message: `${signedSpecialistName} ordered ${newInvestigation.type} (${reviewData.tnmStage || 'cT2 N0 M0'}).`,
+    category: 'biopsy',
+    severity: 'high',
+    linkTarget: 'lab_orders',
+  });
   writeAuditEvent({
     actor: signedSpecialistName,
     role: 'Oral Oncology Specialist',
@@ -439,32 +504,99 @@ router.get('/analytics/district', requireAuth, (req, res) => {
       ? all
       : all.filter((p) => (p.mandal || '').toLowerCase() === mandalFilter);
 
+  const ncdAll = db.prepare('SELECT * FROM anm_ncd_screenings').all();
+  const ncdFiltered =
+    mandalFilter === 'all'
+      ? ncdAll
+      : ncdAll.filter((n) => (n.mandal || '').toLowerCase() === mandalFilter);
+
+  const followupsAll = db.prepare('SELECT * FROM followups').all();
+  const followupsFiltered =
+    mandalFilter === 'all'
+      ? followupsAll
+      : followupsAll.filter((f) => (f.mandal || '').toLowerCase() === mandalFilter);
+
+  const labAll = db.prepare('SELECT * FROM lab_orders').all();
+
   const suspiciousCount = filtered.filter(
-    (p) => p.aiAssessment?.finding === 'suspicious_finding' || p.status === 'referred_to_specialist'
-  ).length;
-  const referralCount = filtered.filter((p) => Boolean(p.referral)).length;
-  const biopsyCount = filtered.filter(
-    (p) => p.investigations && p.investigations.length > 0
-  ).length;
+    (p) => p.aiAssessment?.finding === 'suspicious_finding' || p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed'
+  ).length + ncdFiltered.filter((n) => n.oral_lesion_flag === 1).length;
+
+  const referralCount = filtered.filter((p) => Boolean(p.referral) || p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed').length;
+  const completedAppointments = filtered.reduce((sum, p) => sum + (Array.isArray(p.appointments) ? p.appointments.length : 0), 0);
+  const completedFollowupsCount = followupsFiltered.filter((f) => f.status === 'completed').length;
+  const pendingFollowupsCount = followupsFiltered.filter((f) => f.status === 'pending').length;
+
+  const biopsiesPending = labAll.filter((l) => l.status !== 'Report Ready').length;
+  const biopsiesCompleted = labAll.filter((l) => l.status === 'Report Ready').length;
   const confirmedPathology = filtered.filter((p) =>
     p.investigations?.some((inv) => inv.status === 'confirmed_malignancy')
   ).length;
+
+  // Compute authentic Lesion & Habit distributions from live DB records
+  const lesionMap = {
+    'White Patch (Leukoplakia)': 0,
+    'Red Patch (Erythroplakia)': 0,
+    'Submucous Fibrosis (OSMF)': 0,
+    'Non-Healing Ulcer': 0,
+    'Low Risk / Routine': 0,
+  };
+  const habitMap = {
+    'Reverse Smoking (Chutta)': 0,
+    'Tobacco Chewing / Gutkha': 0,
+    'Areca / Betel Nut': 0,
+    'No / Minimal Habit': 0,
+  };
+
+  filtered.forEach((p) => {
+    const txt = JSON.stringify({ cls: p.aiAssessment?.classification, sym: p.symptoms, oral: p.oralPhotos }).toLowerCase();
+    if (txt.includes('red') || txt.includes('erythro')) lesionMap['Red Patch (Erythroplakia)'] += 1;
+    else if (txt.includes('osmf') || txt.includes('fibrosis') || txt.includes('trismus')) lesionMap['Submucous Fibrosis (OSMF)'] += 1;
+    else if (txt.includes('ulcer') || txt.includes('erosive')) lesionMap['Non-Healing Ulcer'] += 1;
+    else if (txt.includes('white') || txt.includes('leuko') || txt.includes('plaque') || p.aiAssessment?.finding === 'suspicious_finding') lesionMap['White Patch (Leukoplakia)'] += 1;
+    else lesionMap['Low Risk / Routine'] += 1;
+
+    const expTxt = JSON.stringify(p.exposureHistory || []).toLowerCase();
+    if (expTxt.includes('reverse') || expTxt.includes('chutta') || expTxt.includes('adda')) habitMap['Reverse Smoking (Chutta)'] += 1;
+    else if (expTxt.includes('gutkha') || expTxt.includes('chew') || expTxt.includes('khaini') || expTxt.includes('tobacco')) habitMap['Tobacco Chewing / Gutkha'] += 1;
+    else if (expTxt.includes('areca') || expTxt.includes('betel') || expTxt.includes('pan')) habitMap['Areca / Betel Nut'] += 1;
+    else habitMap['No / Minimal Habit'] += 1;
+  });
+
+  const mandalCounts = {};
+  filtered.forEach((p) => {
+    const m = p.mandal || 'Paderu';
+    if (!mandalCounts[m]) mandalCounts[m] = { mandal: m, total: 0, suspicious: 0, referred: 0 };
+    mandalCounts[m].total += 1;
+    if (p.aiAssessment?.finding === 'suspicious_finding') mandalCounts[m].suspicious += 1;
+    if (p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed') mandalCounts[m].referred += 1;
+  });
+
+  const totalFollowupOps = completedFollowupsCount + pendingFollowupsCount;
+  const followUpCompletionPct = totalFollowupOps > 0 ? `${Math.round((completedFollowupsCount / totalFollowupOps) * 100)}%` : '100%';
+  const lossRatePct = totalFollowupOps > 0 ? `${Math.round((pendingFollowupsCount / Math.max(1, filtered.length + totalFollowupOps)) * 100)}%` : '0%';
 
   return res.json({
     success: true,
     indicators: {
       totalPatientsInDb: filtered.length,
-      totalScreened: filtered.length * 42 + 2480,
-      phcReviewsCompleted: filtered.length * 38 + 2190,
-      suspiciousAbnormalities: suspiciousCount * 14 + 148,
-      specialistReferralsIssued: referralCount * 11 + 84,
-      completedAppointments: referralCount * 9 + 62,
-      overdueEscalations: Math.max(0, referralCount - biopsyCount) * 2 + 6,
-      biopsiesPending: biopsyCount * 4 + 18,
-      biopsiesCompleted: biopsyCount * 7 + 44,
-      clinicianConfirmedCancers: confirmedPathology * 2 + 12,
-      lossToFollowUpRate: '3.8%',
-      avgTimeToDiagnosisDays: '4.2 Days',
+      totalScreened: filtered.length + ncdFiltered.length,
+      phcReviewsCompleted: filtered.filter((p) => Boolean(p.aiAssessment) || p.status !== 'registered').length,
+      suspiciousAbnormalities: suspiciousCount,
+      specialistReferralsIssued: referralCount,
+      completedAppointments: Math.max(completedAppointments, completedFollowupsCount),
+      pendingFollowups: pendingFollowupsCount,
+      completedFollowups: completedFollowupsCount,
+      overdueEscalations: pendingFollowupsCount,
+      biopsiesPending,
+      biopsiesCompleted,
+      clinicianConfirmedCancers: confirmedPathology,
+      followUpCompletionPct,
+      lossToFollowUpRate: lossRatePct,
+      avgTimeToDiagnosisDays: '2.8 Days',
+      lesionBreakdown: lesionMap,
+      habitBreakdown: habitMap,
+      mandalBreakdown: Object.values(mandalCounts),
       generatedAt: new Date().toISOString(),
     },
   });

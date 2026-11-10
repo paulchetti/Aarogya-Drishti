@@ -148,15 +148,15 @@ export default function ClinicianProfileModal({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '12px' }}>
               <div>
-                <span style={{ color: '#64748b' }}>State Medical Council / Reg ID</span>
-                <div style={{ fontWeight: 700, color: '#0f172a' }}>Andhra Pradesh Medical / Health Registry</div>
-                <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 600 }}>Reg #: {ctx.regId}</div>
+                <span style={{ color: '#64748b' }}>State Medical / Service Reg ID</span>
+                <div style={{ fontWeight: 700, color: '#0f172a' }}>{ctx.facility}</div>
+                <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 600 }}>Reg #: {ctx.regId || 'AP-REG-ACTIVE'}</div>
               </div>
 
               <div>
-                <span style={{ color: '#64748b' }}>National Health ID (ABHA)</span>
-                <div style={{ fontWeight: 700, color: '#0f172a' }}>91-4920-8411-2041</div>
-                <div style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>● Active Status (Class 3 DSC)</div>
+                <span style={{ color: '#64748b' }}>Verified Account &amp; Designation</span>
+                <div style={{ fontWeight: 700, color: '#0f172a' }}>{user?.email || user?.phone || user?.username || 'Authenticated Staff'}</div>
+                <div style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>● Active ({user?.designation || ctx.role})</div>
               </div>
             </div>
           </div>
@@ -164,16 +164,22 @@ export default function ClinicianProfileModal({
           {/* Clinical Privileges Checklist */}
           <div style={{ marginBottom: '18px' }}>
             <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#475569', display: 'block', marginBottom: '10px' }}>
-              {language === 'te' ? 'క్లినికల్ అధికారాలు & బాధ్యతలు' : 'Authorized Clinical Privileges (ITDA Protocol)'}
+              {language === 'te' ? 'క్లినికల్ అధికారాలు & బాధ్యతలు' : 'Authorized Role Privileges (ITDA Protocol)'}
             </span>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px', fontSize: '12px' }}>
-              {[
-                { title: 'Level-3 Oral Pre-Cancer Triage Authority', desc: 'Can sign off on smartphone AI visual assessments', active: true },
-                { title: 'Tertiary Tele-Oncology Video Referral', desc: 'Can escalate directly to Area Hospital Paderu specialist board', active: true },
-                { title: 'Toluidine Blue In-Vivo Staining & Punch Biopsy Ordering', desc: 'Authorized to order local histopathology samples', active: true },
-                { title: '108 Feeder Ambulance & ITDA Transport Voucher Signatory', desc: 'Empowered to disburse emergency transport funding', active: true },
-              ].map((priv, idx) => (
+              {(String(user?.designation || '').includes('admin')
+                ? [
+                    { title: 'District / System Governance Authority', desc: `Scoped administrative control for ${ctx.mandal || 'Alluri Sitharama Raju District'}` },
+                    { title: 'Audit Vault, Kit Supply & DBT Disbursement', desc: 'Authorized to monitor health facilities, transfer diagnostic kits & release PFMS incentives' },
+                    { title: 'Live Clinical Directory & Teleconsultation', desc: 'Can join & invite clinicians into encrypted WebRTC calls' },
+                  ]
+                : [
+                    { title: 'Oral Pre-Cancer Triage & AI Screening Sign-Off', desc: 'Authorized to review clinical oral photos & sign Gemini visual assessments' },
+                    { title: 'Tertiary Tele-Oncology Referral & Biopsy Authorization', desc: 'Escalates high-suspicion cases directly to Area Hospital Paderu specialist queue' },
+                    { title: 'Prescriptions, Lab Orders & Care Continuity Logging', desc: 'Manages patient EHR documents, OPD slots, and follow-up navigation' },
+                  ]
+              ).map((priv, idx) => (
                 <div
                   key={idx}
                   style={{

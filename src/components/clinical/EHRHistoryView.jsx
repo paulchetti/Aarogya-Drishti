@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileText,
   Pill,
@@ -14,34 +14,129 @@ import {
   AlertTriangle,
   FolderOpen
 } from 'lucide-react';
-import { activePrescriptions, ehrRecords } from '../../data/mockHealthData';
+import {
+  fetchPrescriptions,
+  requestPrescriptionRefill,
+  fetchEhrDocuments,
+  uploadEhrDocument,
+  downloadEhrDocument,
+} from '../../services/workflowService';
 import PrescriptionModal from './PrescriptionModal';
 
-export default function EHRHistoryView({ onOpenPrescription }) {
+export default function EHRHistoryView({ patient = null, currentUser = null }) {
   const [activeTab, setActiveTab] = useState('prescriptions'); // 'prescriptions' | 'records'
-  const [prescriptions, setPrescriptions] = useState(activePrescriptions);
-  const [records, setRecords] = useState(ehrRecords);
+  const [prescriptions, setPrescriptions] = useState([]);
+  const [records, setRecords] = useState([]);
   const [selectedRx, setSelectedRx] = useState(null);
   const [selectedReport, setSelectedReport] = useState(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [refillNotice, setRefillNotice] = useState('');
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadType, setUploadType] = useState('Diagnostic Lab Report');
+  const [uploadNotes, setUploadNotes] = useState('');
+  const [uploadFile, setUploadFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef(null);
 
-  // Handle refill request
-  const handleRequestRefill = (rxId) => {
-    setPrescriptions((prev) =>
-      prev.map((item) => {
-        if (item.id === rxId) {
-          return {
-            ...item,
-            refillsLeft: Math.max(0, item.refillsLeft - 1),
-            daysRemaining: item.daysRemaining + 30
-          };
-        }
-        return item;
-      })
-    );
-    setRefillNotice('Refill request approved and sent to your preferred pharmacy!');
-    setTimeout(() => setRefillNotice(''), 4000);
+  const patientId = patient?.id || '';
+
+  const loadEhrData = async () => {
+    try {
+      const [rxList, docList] = await Promise.all([
+        fetchPrescriptions(patientId).catch(() => []),
+        fetchEhrDocuments(patientId).catch(() => []),
+      ]);
+
+      setPrescriptions(
+        (rxList || []).map((rx) => ({
+          id: rx.id,
+          medicine: rx.medicationName,
+          dosage: rx.dosage || 'As directed',
+          frequency: rx.frequency || 'Daily',
+          timing: rx.frequency || 'After meals',
+          prescribedBy: rx.prescribedBy || 'Medical Officer',
+          specialty: 'Primary & Oncology Care',
+          instructions: rx.instructions || 'Take with meals and water.',
+          daysRemaining: 21,
+          duration: rx.duration || '30 days',
+          refillsLeft: rx.refillsRemaining ?? 1,
+          status: rx.status || 'Active',
+          startDate: (rx.createdAt || '').slice(0, 10),
+        }))
+      );
+
+      setRecords(
+        (docList || []).map((d) => ({
+          id: d.id,
+          patientId: d.patientId,
+          patientName: d.patientName,
+          title: d.title,
+          docType: d.docType,
+          facility: d.facility,
+          doctor: d.doctor || d.uploadedBy,
+          date: (d.createdAt || '').slice(0, 10),
+          status: 'Verified in Vault',
+          fileName: d.fileName,
+          fileSize: d.docType || 'EHR File',
+          summary: d.notes || 'Digitally archived in Aarogya Drishti Longitudinal Vault.',
+        }))
+      );
+    } catch (e) {
+      console.error('Failed to load EHR data:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadEhrData();
+  }, [patientId]);
+
+  const handleRequestRefill = async (rxId) => {
+    const res = await requestPrescriptionRefill(rxId);
+    if (res) {
+      setRefillNotice(`Prescription refill (${res.status}) persisted to SQLite & sent to PHC pharmacy!`);
+      setTimeout(() => setRefillNotice(''), 4000);
+      await loadEhrData();
+    }
+  };
+
+  const handleUploadSubmit = async (e) => {
+    e.preventDefault();
+    if (!uploadTitle && !uploadFile) return;
+
+    setIsUploading(true);
+    let dataUrl = '';
+    if (uploadFile) {
+      dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(uploadFile);
+      });
+    }
+
+    const doc = await uploadEhrDocument({
+      patientId: patientId || 'ADP-2026-0046',
+      patientName: patient?.name || currentUser?.name || 'Citizen Patient',
+      docType: uploadType,
+      title: uploadTitle || uploadFile?.name || 'Clinical Document',
+      facility: patient?.assignedPhc?.name || 'Aarogya Drishti Health Portal',
+      fileName: uploadFile?.name || `${(uploadTitle || 'record').replace(/\s+/g, '_')}.txt`,
+      mimeType: uploadFile?.type || 'text/plain',
+      dataUrl,
+      notes: uploadNotes || 'Uploaded by user via EHR History Vault',
+    });
+
+    setIsUploading(false);
+    if (doc) {
+      setShowUploadModal(false);
+      setUploadTitle('');
+      setUploadNotes('');
+      setUploadFile(null);
+      setRefillNotice(`Uploaded "${doc.title}" (${doc.id}) to SQLite EHR Vault.`);
+      setTimeout(() => setRefillNotice(''), 4000);
+      setActiveTab('records');
+      await loadEhrData();
+    }
   };
 
   return (
@@ -289,11 +384,11 @@ export default function EHRHistoryView({ onOpenPrescription }) {
                 </button>
                 <button
                   className="btn-primary"
-                  onClick={() => alert(`Downloading verified report ${rec.title}...`)}
+                  onClick={() => downloadEhrDocument(rec)}
                   style={{ padding: '8px 14px', fontSize: '0.82rem' }}
                 >
                   <Download size={14} />
-                  <span>Download PDF</span>
+                  <span>Download File</span>
                 </button>
               </div>
             </div>
@@ -305,6 +400,8 @@ export default function EHRHistoryView({ onOpenPrescription }) {
       {selectedRx && (
         <PrescriptionModal
           rx={selectedRx}
+          patient={patient}
+          currentUser={currentUser}
           onClose={() => setSelectedRx(null)}
         />
       )}
@@ -336,16 +433,16 @@ export default function EHRHistoryView({ onOpenPrescription }) {
             </div>
 
             <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', marginBottom: '20px' }}>
-              <h4 style={{ margin: '0 0 10px', fontSize: '0.95rem', color: '#0b3d2f' }}>Clinical Summary & Findings</h4>
-              <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: '1.6', color: '#334155' }}>
+              <h4 style={{ margin: '0 0 10px', fontSize: '0.95rem', color: '#0b3d2f' }}>Clinical Summary &amp; Findings</h4>
+              <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: '1.6', color: '#334155', whiteSpace: 'pre-wrap' }}>
                 {selectedReport.summary}
               </p>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button className="btn-secondary" onClick={() => window.print()}>
+              <button className="btn-secondary" onClick={() => downloadEhrDocument(selectedReport)}>
                 <Download size={15} />
-                <span>Print Report</span>
+                <span>Download Dossier</span>
               </button>
               <button className="btn-primary" onClick={() => setSelectedReport(null)}>
                 Close
@@ -358,42 +455,72 @@ export default function EHRHistoryView({ onOpenPrescription }) {
       {/* Upload Record Modal */}
       {showUploadModal && (
         <div className="modal-backdrop" onClick={() => setShowUploadModal(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: '1.2rem' }}>Upload External Health Document</h3>
+          <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleUploadSubmit} style={{ maxWidth: '500px' }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: '1.2rem' }}>Upload Health Document to SQLite Vault</h3>
             <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '16px' }}>
-              Supported formats: PDF, JPG, DICOM (Max file size: 25MB). Auto-linked to your ABHA profile.
+              Attach lab PDFs, oral imaging photos, or biopsy reports directly to your EHR profile.
             </p>
 
-            <div
-              style={{
-                border: '2px dashed #0d9488',
-                borderRadius: '16px',
-                padding: '36px',
-                textAlign: 'center',
-                background: '#f0fdfa',
-                cursor: 'pointer',
-                marginBottom: '20px'
-              }}
-              onClick={() => {
-                alert('File uploaded successfully! Analyzed with OCR and added to records.');
-                setShowUploadModal(false);
-              }}
-            >
-              <Upload size={36} color="#0d9488" style={{ margin: '0 auto 12px' }} />
-              <div style={{ fontWeight: 700, color: '#0b3d2f', marginBottom: '4px' }}>
-                Click to browse or drop your lab report here
-              </div>
-              <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                Blood tests, Imaging scans, Discharge summaries
+            <div style={{ display: 'grid', gap: '12px', marginBottom: '16px' }}>
+              <input
+                type="text"
+                placeholder="Document Title (e.g. Complete Blood Count / Oral Scan)"
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                required
+                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              />
+              <select
+                value={uploadType}
+                onChange={(e) => setUploadType(e.target.value)}
+                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              >
+                <option value="Diagnostic Lab Report">Diagnostic Lab Report</option>
+                <option value="Biopsy / Histopathology">Biopsy / Histopathology</option>
+                <option value="Referral Letter / Slip">Referral Letter / Slip</option>
+                <option value="Oral Screening Capture">Oral Screening Capture</option>
+              </select>
+              <textarea
+                rows={2}
+                placeholder="Clinical notes or findings..."
+                value={uploadNotes}
+                onChange={(e) => setUploadNotes(e.target.value)}
+                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.txt"
+                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                style={{ display: 'none' }}
+              />
+              <div
+                style={{
+                  border: '2px dashed #0d9488',
+                  borderRadius: '14px',
+                  padding: '24px',
+                  textAlign: 'center',
+                  background: '#f0fdfa',
+                  cursor: 'pointer',
+                }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={28} color="#0d9488" style={{ margin: '0 auto 8px' }} />
+                <div style={{ fontWeight: 700, color: '#0b3d2f', fontSize: '0.9rem' }}>
+                  {uploadFile ? `Selected: ${uploadFile.name}` : 'Click to browse file (PDF, JPG, PNG, TXT)'}
+                </div>
               </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button className="btn-secondary" onClick={() => setShowUploadModal(false)}>
+              <button type="button" className="btn-secondary" onClick={() => setShowUploadModal(false)}>
                 Cancel
               </button>
+              <button type="submit" className="btn-primary" disabled={isUploading}>
+                {isUploading ? 'Uploading...' : 'Save to EHR Vault'}
+              </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

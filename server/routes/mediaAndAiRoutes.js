@@ -159,14 +159,48 @@ Return strictly valid JSON matching this exact structure (no markdown code fence
 });
 
 /* ==========================================================================
-   CONVERSATIONAL CLINICAL & OPERATIONAL ASSISTANT PROXY (/api/ai/chat)
+   PERSISTED CONVERSATIONAL CLINICAL & OPERATIONAL ASSISTANT (/api/ai/chat)
    ========================================================================== */
 
-router.post('/ai/chat', async (req, res) => {
-  const { prompt, dashboardType = 'phc_dashboard', language = 'en' } = req.body || {};
-  if (!prompt || !String(prompt).trim()) {
-    return res.status(400).json({ success: false, message: 'prompt is required.' });
+router.get('/ai/chat', requireAuth, (req, res) => {
+  const uid = String(req.auth.user?.id || 'anonymous');
+  const patientId = String(req.query.patientId || '');
+  const rows = patientId
+    ? db.prepare('SELECT * FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at ASC LIMIT 60').all(uid, patientId)
+    : db.prepare('SELECT * FROM ai_chat_messages WHERE user_id = ? ORDER BY created_at ASC LIMIT 60').all(uid);
+
+  return res.json({
+    success: true,
+    messages: rows.map((r) => ({
+      id: r.id,
+      role: r.role,
+      text: r.text,
+      attachmentUrl: r.attachment_url,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+router.post('/ai/chat', requireAuth, async (req, res) => {
+  const { message, prompt, dashboardType = 'phc_dashboard', patientContext = null, language = 'en' } = req.body || {};
+  const cleanMsg = String(message || prompt || '').trim();
+  if (!cleanMsg) {
+    return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
   }
+
+  const uid = String(req.auth.user?.id || 'anonymous');
+  const ptId = String(patientContext?.id || '');
+  const now = new Date().toISOString();
+
+  db.prepare('INSERT INTO ai_chat_messages (id, user_id, patient_id, role, text, attachment_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    `MSG-U-${Date.now()}`,
+    uid,
+    ptId,
+    'user',
+    cleanMsg,
+    '',
+    now
+  );
 
   const serverKey =
     process.env.GEMINI_API_KEY ||
@@ -174,85 +208,91 @@ router.post('/ai/chat', async (req, res) => {
     req.headers['x-gemini-key'] ||
     '';
 
-  if (!serverKey || !String(serverKey).trim()) {
-    return res.status(503).json({
-      success: false,
-      fallbackRecommended: true,
-      message: 'No Gemini API key configured on server.',
-    });
-  }
+  const ptSummary = patientContext
+    ? `Active Patient Context: ${patientContext.name} (${patientContext.ageSex || ''}), Village ${patientContext.village || ''}, Status: ${patientContext.status || ''}, Finding: ${patientContext.aiAssessment?.classification || 'Pending'}.`
+    : 'No specific patient open; general Aarogya Drishti tribal rural oncology & primary care guidance.';
 
-  const systemInstruction = `You are Drishti AI, an authoritative, compassionate clinical & operational healthcare assistant for "Aarogya Drishti", an oral cancer early-detection and telemedicine platform active across all 11 tribal mandals of Alluri Sitharama Raju (ASR) District, Andhra Pradesh (Paderu, Araku Valley, Chintapalli, Ananthagiri, Dumbriguda, Hukumpeta, G.Madugula, Pedabayalu, Munchingi Puttu, Koyyuru, G.K.Veedhi).
+  const systemInstruction = `You are Drishti AI, an authoritative, compassionate clinical & operational healthcare assistant for "Aarogya Drishti" helping ${req.auth.user?.name || 'Clinician/Citizen'} (${req.auth.designation || dashboardType}) across all 11 tribal mandals of Alluri Sitharama Raju (ASR) District, Andhra Pradesh (Paderu, Araku Valley, Chintapalli, Ananthagiri, Dumbriguda, Hukumpeta, G.Madugula, Pedabayalu, Munchingi Puttu, Koyyuru, G.K.Veedhi).
+${ptSummary}
+Language preference: ${language === 'te' ? 'Respond clearly in Telugu (తెలుగు) with concise clinical bullet points.' : 'Respond clearly with bullet points and actionable next steps in English.'}
 
-You assist both healthcare workers (ANM, PHC Doctors, Oncologists) and citizens.
-Answer questions directly and thoroughly with clear bullet points for:
+Answer questions directly and thoroughly for:
 1. Where to go for oral testing:
-   - In-app AI test: Use 📷 camera icon below or click "Start AI Screening".
-   - Village Sub-Centre: Local ANM / ASHA worker door-to-door screening.
+   - In-app AI test: Use camera icon or "Start AI Screening".
+   - Village Sub-Centre: Local ANM / ASHA door-to-door screening.
    - PHC: Primary Health Centres across the 11 mandals of ASR district.
-   - Mobile Screening Vans: Active weekly at tribal shandies.
-   - Advanced/Biopsy: Area Hospital Paderu (District Oncology Unit) or King George Hospital (KGH) Visakhapatnam.
-2. How to get work done in the app:
-   - Registration: Click "+ Register Patient" on PHC dashboard or "Register Citizen" in ANM portal.
-   - Oral Screening: Click "Start AI Screening", select mouth site, take clear photo, view AI risk score.
-   - Specialist Referral: Click "Refer Patient" on flagged reports to route directly to oncologist queue.
-   - Teleconsultation: Click "Teleconsultation" tab to start/join HD WebRTC video call with camera flip and live EHR notes.
-3. Medications & Medical Management:
-   - OSMF (Oral Submucous Fibrosis): Lycopene capsules (4-8mg daily), intralesional dexamethasone + hyaluronidase injections, topical triamcinolone acetonide 0.1% oral paste, mouth-opening exercises, complete habit cessation.
-   - Leukoplakia & Erythroplakia: Lycopene, beta-carotene, chlorhexidine 0.2% mouthwash. Note: Erythroplakia has 85-90% malignant risk and requires mandatory punch biopsy.
-   - Mouth Ulcers: Choline salicylate gel, Triamcinolone 0.1% paste (Kenacort), B-complex + B12 + Zinc. Alert: Ulcers persisting >14 days require urgent biopsy.
-   - Candidiasis: Clotrimazole lozenges, Nystatin oral rinse, or Tab Fluconazole 100mg.
-   - Reverse Smoking ("Adda Poga") & Tobacco Cessation: Nicotine Replacement Therapy (NRT gums 2mg/4mg, patches), Bupropion SR 150mg, PHC counseling.
-Always format with clear headings, bullet points, and actionable next steps. When requested in Telugu, provide response in Telugu. Always advise clinical confirmation before starting prescription medications.`;
+   - Mobile Screening Vans & Advanced Biopsy: Area Hospital Paderu or KGH Visakhapatnam.
+2. App Workflows:
+   - Patient Intake registration, Oral AI Screening, Specialist Referral, and Live Teleconsultation.
+3. Medications & Clinical Protocols:
+   - OSMF (Lycopene, intralesional dexamethasone + hyaluronidase, mouth-opening exercises, habit cessation), Leukoplakia & Erythroplakia (Toluidine blue + 4mm punch biopsy), Mouth ulcers (>14 days urgent biopsy), Candidiasis, Reverse smoking cessation.`;
 
-  const modelsToTry = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-3.8-flash',
-    'gemini-3.5-flash-lite',
-  ];
+  let replyText = '';
+  let modelUsed = 'Offline Clinical Rule Engine';
 
-  for (const model of modelsToTry) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [{ text: `${systemInstruction}\n\nUser Question: ${prompt}` }],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 1024,
-          },
-        }),
-      });
-
-      if (!response.ok) continue;
-      const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) continue;
-
-      return res.json({
-        success: true,
-        answer: rawText,
-        citation: `Aarogya Drishti AI (${model} Multimodal Gateway)`,
-      });
-    } catch {
-      // try next model
+  if (serverKey && String(serverKey).trim()) {
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-1.5-flash'];
+    for (const model of modelsToTry) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${systemInstruction}\n\nUser Question: ${cleanMsg}` }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+          }),
+        });
+        if (!response.ok) continue;
+        const data = await response.json();
+        const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (candidateText) {
+          replyText = candidateText.trim();
+          modelUsed = model;
+          break;
+        }
+      } catch {
+        // try next model
+      }
     }
   }
 
-  return res.status(502).json({
-    success: false,
-    fallbackRecommended: true,
-    message: 'Gemini upstream unavailable; use offline clinical chat fallback.',
+  if (!replyText) {
+    const low = cleanMsg.toLowerCase();
+    if (low.includes('osmf') || low.includes('trismus') || low.includes('opening')) {
+      replyText = language === 'te'
+        ? 'ఓరల్ సబ్‌మ్యూకస్ ఫైబ్రోసిస్ (OSMF) లక్షణాలు కనిపిస్తే పాన్/గుట్కా వెంటనే ఆపి, నోటి తెరుచుకునే కొలత (IID) నమోదు చేసి పాడేరు ఏరియా ఆసుపత్రికి రెఫర్ చేయండి.'
+        : 'For suspected OSMF / trismus: record Inter-Incisal Distance (IID), advise immediate cessation of areca nut/gutkha, apply topical antioxidants, and initiate urgent Paderu specialist review.';
+    } else if (low.includes('biopsy') || low.includes('red') || low.includes('white') || low.includes('ulcer') || low.includes('lesion')) {
+      replyText = language === 'te'
+        ? 'అనుమానాస్పద తెలుపు/ఎరుపు మచ్చ లేదా నయం కాని పుండు 2 వారాలకు మించి ఉంటే 4mm పంచ్ బయాప్సీ మరియు టొల్యూడిన్ బ్లూ స్టెయినింగ్ కోసం వెంటనే స్పెషలిస్ట్ రెఫరల్ జారీ చేయండి.'
+        : 'Persistent >2-week leukoplakia/erythroplakia/non-healing ulcer requires Toluidine Blue in-vivo staining, 4mm punch core biopsy in 10% neutral formalin, and specialist oncology staging.';
+    } else {
+      replyText = language === 'te'
+        ? `${patientContext ? `${patientContext.name} కోసం: ` : ''}దయచేసి పోర్టల్‌లో ఉన్న తాజా AI స్క్రీనింగ్, బయాప్సీ ల్యాబ్ ఆర్డర్‌లు మరియు అపాయింట్‌మెంట్‌లను సమీక్షించండి.`
+        : `${patientContext ? `For ${patientContext.name}: ` : ''}Review recent AI screening biomarkers, issue a specialist referral/biopsy order if concordance >65%, or start a live Teleconsultation call for direct oncology review.`;
+    }
+  }
+
+  const replyAt = new Date().toISOString();
+  db.prepare('INSERT INTO ai_chat_messages (id, user_id, patient_id, role, text, attachment_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+    `MSG-A-${Date.now()}`,
+    uid,
+    ptId,
+    'assistant',
+    replyText,
+    '',
+    replyAt
+  );
+
+  return res.json({
+    success: true,
+    reply: replyText,
+    answer: replyText,
+    modelUsed,
+    citation: `Aarogya Drishti AI (${modelUsed})`,
+    createdAt: replyAt,
   });
 });
-
 export default router;
 

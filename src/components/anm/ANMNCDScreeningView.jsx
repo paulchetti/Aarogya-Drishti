@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Activity,
   Heart,
@@ -15,101 +15,67 @@ import {
   ShieldAlert,
   ArrowRight
 } from 'lucide-react';
+import {
+  fetchNcdScreenings,
+  createNcdScreening,
+  createFollowup,
+} from '../../services/workflowService';
 
 export default function ANMNCDScreeningView({ onStartTeleconsult }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRisk, setFilterRisk] = useState('ALL');
   const [showAddForm, setShowAddForm] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [formError, setFormError] = useState('');
+  const [screenings, setScreenings] = useState([]);
 
-  // Initial Mock Village Screenings
-  const [screenings, setScreenings] = useState([
-    {
-      id: 'VHW-2025-01',
-      name: 'Ramu Korra',
-      age: 52,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaId: '91-8842-1923-5510',
-      bp: '158/98',
-      bpStatus: 'Stage 2 HTN',
-      bloodSugar: 215,
-      sugarStatus: 'High (Diabetic)',
-      spo2: 97,
-      oralScreening: 'Suspicious Leukoplakia (White Patch, Right Buccal)',
-      riskLevel: 'HIGH',
-      date: 'Today, 10:15 AM',
-      referredToDoctor: true
-    },
-    {
-      id: 'VHW-2025-02',
-      name: 'Savitri Vanthala',
-      age: 44,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 1 (Main Village)',
-      abhaId: '91-3211-9045-8822',
-      bp: '124/82',
-      bpStatus: 'Normal',
-      bloodSugar: 112,
-      sugarStatus: 'Normal',
-      spo2: 99,
-      oralScreening: 'Normal Mucosa',
-      riskLevel: 'LOW',
-      date: 'Today, 11:20 AM',
-      referredToDoctor: false
-    },
-    {
-      id: 'VHW-2025-03',
-      name: 'Appala Naidu',
-      age: 63,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 4 (Tribal Settlement)',
-      abhaId: '91-5541-2098-7619',
-      bp: '142/92',
-      bpStatus: 'Stage 1 HTN',
-      bloodSugar: 168,
-      sugarStatus: 'Elevated (Pre-Diabetic)',
-      spo2: 95,
-      oralScreening: 'Mild Submucous Fibrosis (Tobacco Chewer)',
-      riskLevel: 'MODERATE',
-      date: 'Today, 12:05 PM',
-      referredToDoctor: true
-    },
-    {
-      id: 'VHW-2025-04',
-      name: 'Gowri Killo',
-      age: 38,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 2 (Pedaguda)',
-      abhaId: '91-7712-4033-9128',
-      bp: '118/76',
-      bpStatus: 'Normal',
-      bloodSugar: 98,
-      sugarStatus: 'Normal',
-      spo2: 98,
-      oralScreening: 'Normal Mucosa',
-      riskLevel: 'LOW',
-      date: 'Yesterday',
-      referredToDoctor: false
-    },
-    {
-      id: 'VHW-2025-05',
-      name: 'Chitti Babu',
-      age: 49,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaId: '91-4432-8819-0092',
-      bp: '162/104',
-      bpStatus: 'Hypertensive Crisis Alert',
-      bloodSugar: 242,
-      sugarStatus: 'High (Diabetic)',
-      spo2: 94,
-      oralScreening: 'Erythroplakia Red Patch (Floor of mouth)',
-      riskLevel: 'HIGH',
-      date: 'Yesterday',
-      referredToDoctor: true
+  const showNotification = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3500);
+  };
+
+  const loadScreenings = async () => {
+    try {
+      const rows = await fetchNcdScreenings();
+      const mapped = (rows || []).map((r) => {
+        const sys = Number(r.bpSystolic) || 120;
+        const dia = Number(r.bpDiastolic) || 80;
+        const sugar = Number(r.bloodSugar) || 110;
+        const bpStatus = sys >= 160 || dia >= 100 ? 'Stage 2 HTN' : sys >= 140 || dia >= 90 ? 'Stage 1 HTN' : 'Normal';
+        const sugarStatus = sugar >= 200 ? 'High (Diabetic)' : sugar >= 140 ? 'Elevated' : 'Normal';
+        const normRisk = String(r.riskLevel || 'Low').toUpperCase().includes('HIGH')
+          ? 'HIGH'
+          : String(r.riskLevel || '').toUpperCase().includes('MODERATE')
+          ? 'MODERATE'
+          : 'LOW';
+
+        return {
+          id: r.id,
+          name: r.citizenName,
+          age: r.age,
+          gender: r.gender,
+          hamlet: `${r.village || 'G. Madugula'} (${r.mandal || 'Paderu'})`,
+          abhaId: r.abhaId || r.id,
+          bp: `${sys}/${dia}`,
+          bpStatus,
+          bloodSugar: sugar,
+          sugarStatus,
+          spo2: 98,
+          oralScreening: r.oralLesionFlag ? (r.notes || 'Suspicious Oral Lesion Flagged') : (r.notes || 'Normal Mucosa'),
+          riskLevel: normRisk,
+          date: (r.createdAt || '').slice(0, 10) || 'Recorded',
+          referredToDoctor: normRisk === 'HIGH',
+        };
+      });
+      setScreenings(mapped);
+    } catch (e) {
+      console.error('Failed to load NCD screenings:', e);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    loadScreenings();
+  }, []);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -128,73 +94,39 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
     complaints: ''
   });
 
-  const showNotification = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3500);
-  };
-
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    setFormError('');
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.age || !formData.systolic || !formData.diastolic) {
-      alert('Please fill citizen name, age, and blood pressure readings.');
+      setFormError('Please fill citizen name, age, and blood pressure readings.');
       return;
     }
 
-    const sys = parseInt(formData.systolic, 10);
-    const dia = parseInt(formData.diastolic, 10);
-    const sugar = parseInt(formData.bloodSugar, 10) || 110;
-
-    let bpStatus = 'Normal';
-    let riskLevel = 'LOW';
-
-    if (sys >= 160 || dia >= 100) {
-      bpStatus = 'Stage 2 HTN';
-      riskLevel = 'HIGH';
-    } else if (sys >= 140 || dia >= 90) {
-      bpStatus = 'Stage 1 HTN';
-      riskLevel = 'MODERATE';
-    } else if (sys >= 130 || dia >= 85) {
-      bpStatus = 'Pre-Hypertension';
-      riskLevel = 'MODERATE';
-    }
-
-    let sugarStatus = 'Normal';
-    if (sugar >= 200) {
-      sugarStatus = 'High (Diabetic)';
-      riskLevel = 'HIGH';
-    } else if (sugar >= 140) {
-      sugarStatus = 'Elevated (Pre-Diabetic)';
-      if (riskLevel === 'LOW') riskLevel = 'MODERATE';
-    }
-
-    if (formData.oralCavity !== 'Normal Mucosa') {
-      riskLevel = 'HIGH';
-    }
-
-    const newRecord = {
-      id: `VHW-2025-${Math.floor(10 + Math.random() * 90)}`,
-      name: formData.name,
-      age: parseInt(formData.age, 10),
+    const oralFlag = formData.oralCavity !== 'Normal Mucosa';
+    const created = await createNcdScreening({
+      citizenName: formData.name,
+      age: parseInt(formData.age, 10) || 40,
       gender: formData.gender,
-      hamlet: formData.hamlet,
-      abhaId: formData.abhaId || `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-      bp: `${sys}/${dia}`,
-      bpStatus,
-      bloodSugar: sugar,
-      sugarStatus,
-      spo2: parseInt(formData.spo2, 10) || 98,
-      oralScreening: formData.oralCavity,
-      riskLevel,
-      date: 'Just Now',
-      referredToDoctor: riskLevel === 'HIGH'
-    };
+      village: formData.hamlet,
+      mandal: 'Paderu',
+      abhaId: formData.abhaId || '',
+      bpSystolic: parseInt(formData.systolic, 10) || 120,
+      bpDiastolic: parseInt(formData.diastolic, 10) || 80,
+      bloodSugar: parseInt(formData.bloodSugar, 10) || 110,
+      oralLesionFlag: oralFlag,
+      notes: `${formData.oralCavity}${formData.complaints ? ` — ${formData.complaints}` : ''}`,
+    });
 
-    setScreenings([newRecord, ...screenings]);
+    if (!created) {
+      setFormError('Failed to save NCD screening to server.');
+      return;
+    }
+
     setShowAddForm(false);
     setFormData({
       name: '',
@@ -212,7 +144,21 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
       complaints: ''
     });
 
-    showNotification(`Recorded screening for ${newRecord.name} (Risk: ${newRecord.riskLevel})`);
+    showNotification(`Saved screening for ${created.citizenName} (${created.riskLevel}) to SQLite.`);
+    await loadScreenings();
+  };
+
+  const handleScheduleFollowup = async (sc) => {
+    await createFollowup({
+      patientName: sc.name,
+      village: sc.hamlet,
+      mandal: 'Paderu',
+      category: '14-Day NCD & BP/Sugar Recheck',
+      priority: sc.riskLevel === 'MODERATE' ? 'High' : 'Moderate',
+      dueDate: 'In 14 Days',
+      notes: `Baseline BP ${sc.bp}, Sugar ${sc.bloodSugar} mg/dL, Oral: ${sc.oralScreening}`,
+    });
+    showNotification(`14-day follow-up scheduled in SQLite for ${sc.name}.`);
   };
 
   const filteredScreenings = screenings.filter((s) => {
@@ -469,6 +415,11 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
             marginBottom: '24px'
           }}
         >
+          {formError && (
+            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '0.82rem', fontWeight: 700 }}>
+              {formError}
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' }}>
             <div style={{ background: '#fff7ed', color: '#ff7a00', padding: '8px', borderRadius: '50%' }}>
               <Activity size={20} />
@@ -781,7 +732,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
                       </button>
                     ) : (
                       <button
-                        onClick={() => showNotification(`Recorded 14-day follow up reminder for ${sc.name}`)}
+                        onClick={() => handleScheduleFollowup(sc)}
                         style={{
                           background: '#f1f5f9',
                           color: '#475569',
@@ -793,7 +744,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
                           cursor: 'pointer'
                         }}
                       >
-                        Follow up
+                        Schedule Follow-up
                       </button>
                     )}
                   </td>

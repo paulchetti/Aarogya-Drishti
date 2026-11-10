@@ -1,33 +1,54 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, Calendar, Bell, ChevronDown, Check, UserCheck, Shield, LayoutGrid } from 'lucide-react';
+import { fetchNotifications, markNotificationsRead } from '../../services/workflowService';
 
 export default function TopNavbar({
   user,
   onRoleToggle,
   onSearch,
   searchQuery,
+  selectedPeriod: propPeriod,
+  onPeriodChange,
   onNavigate,
   onSwitchToCitizenPortal,
   onLogout
 }) {
   const [showMonthMenu, setShowMonthMenu] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState('November 2025');
+  const [localPeriod, setLocalPeriod] = useState('All Time');
+  const selectedPeriod = propPeriod || localPeriod;
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState([]);
 
-  const notifications = [
-    { id: 1, title: 'Teleconsultation Scheduled', time: '10 mins ago', unread: true },
-    { id: 2, title: 'New Lab Report: Lipid Profile Uploaded', time: '1 hour ago', unread: true },
-    { id: 3, title: 'Prescription Refill Approved: Metformin', time: 'Yesterday', unread: false }
-  ];
+  useEffect(() => {
+    fetchNotifications()
+      .then((res) => {
+        setNotifications(
+          (res?.notifications || []).map((n) => ({
+            id: n.id,
+            title: n.title || n.message,
+            time: (n.createdAt || '').slice(0, 16).replace('T', ' '),
+            unread: !n.isRead,
+          }))
+        );
+      })
+      .catch(() => null);
+  }, []);
 
-  const months = ['November 2025', 'October 2025', 'September 2025', 'All Time'];
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const handleMarkAllRead = async () => {
+    await markNotificationsRead({ all: true });
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+  };
+
+  const months = ['All Time', 'This Month', 'Last 7 Days', 'Today'];
 
   return (
     <header className="top-navbar">
       <div className="nav-welcome">
         <span className="welcome-kicker">Welcome back</span>
         <h2 className="welcome-name">
-          {user?.name || 'Dr. Andrew'} <span role="img" aria-label="wave">👋</span>
+          {user?.name || 'Attending Clinician'}
         </h2>
       </div>
 
@@ -95,7 +116,8 @@ export default function TopNavbar({
                 <button
                   key={m}
                   onClick={() => {
-                    setSelectedPeriod(m);
+                    setLocalPeriod(m);
+                    onPeriodChange?.(m);
                     setShowMonthMenu(false);
                   }}
                   style={{
@@ -130,7 +152,7 @@ export default function TopNavbar({
             onClick={() => setShowNotifications(!showNotifications)}
           >
             <Bell size={18} />
-            <span className="notification-dot" />
+            {unreadCount > 0 && <span className="notification-dot" />}
           </button>
 
           {showNotifications && (
@@ -150,11 +172,19 @@ export default function TopNavbar({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <strong style={{ fontSize: '0.9rem' }}>Notifications</strong>
-                <span style={{ fontSize: '0.75rem', color: '#0d9488', fontWeight: 600 }}>Mark all read</span>
+                <strong style={{ fontSize: '0.9rem' }}>Notifications ({unreadCount})</strong>
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  style={{ background: 'none', border: 'none', fontSize: '0.75rem', color: '#0d9488', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  Mark all read
+                </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {notifications.map((n) => (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '240px', overflowY: 'auto' }}>
+                {notifications.length === 0 ? (
+                  <div style={{ fontSize: '0.8rem', color: '#64748b' }}>No active alerts.</div>
+                ) : notifications.map((n) => (
                   <div
                     key={n.id}
                     style={{
@@ -191,9 +221,9 @@ export default function TopNavbar({
             className="user-avatar"
           />
           <div className="user-meta-wrap">
-            <div className="user-meta-name">{user?.name || 'Dr. Andrew'}</div>
+            <div className="user-meta-name">{user?.name || 'Attending Clinician'}</div>
             <div className="user-meta-role">
-              {user?.role === 'citizen' ? 'ABHA Verified' : 'Chief Consultant'}
+              {user?.role === 'citizen' ? 'ABHA Verified' : (user?.roleLabel || 'Medical Officer')}
             </div>
           </div>
         </div>

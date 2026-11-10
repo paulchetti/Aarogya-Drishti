@@ -1,28 +1,28 @@
 import React from 'react';
 import { FileText, Printer, Download, CheckCircle2, ShieldCheck, HeartPulse } from 'lucide-react';
 
-export default function PrescriptionModal({ rx, patient, onClose }) {
+export default function PrescriptionModal({ rx, patient, currentUser = null, onClose }) {
   if (!rx && !patient) return null;
 
   const currentPatient = patient || {
-    name: 'Ethan Walker',
-    age: '25 years',
-    gender: 'Male',
-    abhaId: '91-4829-1029-4501',
-    phone: '+91 98765 43210'
+    name: rx?.patientName || 'Registered Citizen',
+    age: rx?.age || 'Adult',
+    gender: rx?.gender || 'On File',
+    abhaId: rx?.patientId || 'ABHA Pending',
+    phone: 'On File'
   };
 
   const medicine = rx || {
-    medicine: 'Metformin Hydrochloride (Glucophage)',
-    dosage: '500 mg',
-    frequency: 'Twice daily after meals',
-    timing: 'Morning & Night',
-    prescribedBy: 'Dr. Andrew Sharma, MD',
-    specialty: 'Internal Medicine & Endocrinology',
-    startDate: '15 Oct 2025',
-    duration: '30 days',
-    instructions: 'Take with food to minimize gastric discomfort. Maintain low glycemic diet.',
-    refillsLeft: 2
+    medicine: 'Clinical Prescription Order',
+    dosage: 'As directed',
+    frequency: 'Daily',
+    timing: 'After meals',
+    prescribedBy: currentUser?.name || 'Attending Medical Officer',
+    specialty: currentUser?.specialty || 'Primary & Oncology Care',
+    startDate: new Date().toISOString().slice(0, 10),
+    duration: '14 days',
+    instructions: 'Follow attending clinician dosing schedule.',
+    refillsLeft: 1
   };
 
   return (
@@ -92,10 +92,10 @@ export default function PrescriptionModal({ rx, patient, onClose }) {
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>
-                {medicine.prescribedBy || 'Dr. Andrew Sharma'}
+                {medicine.prescribedBy || currentUser?.name || 'Attending Medical Officer'}
               </div>
               <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                Reg. No: MCI-2015-884920
+                Reg. No: {currentUser?.regId || 'APMC-VERIFIED'}
               </div>
               <div style={{ fontSize: '0.75rem', color: '#0d9488', fontWeight: 600 }}>
                 {medicine.specialty || 'General & Internal Medicine'}
@@ -187,8 +187,8 @@ export default function PrescriptionModal({ rx, patient, onClose }) {
               <span>Cryptographically Signed via ABDM Health Locker</span>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <div style={{ fontFamily: 'Brush Script MT, cursive', fontSize: '1.6rem', color: '#0b3d2f' }}>
-                Andrew Sharma
+              <div style={{ fontFamily: 'Brush Script MT, cursive', fontSize: '1.5rem', color: '#0b3d2f' }}>
+                {medicine.prescribedBy || currentUser?.name || 'Medical Officer'}
               </div>
               <div style={{ borderTop: '1px solid #94a3b8', fontSize: '0.75rem', color: '#475569', paddingTop: '4px' }}>
                 Authorized Medical Practitioner

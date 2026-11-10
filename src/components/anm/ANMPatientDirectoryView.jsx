@@ -17,7 +17,9 @@ import {
   Building,
   ShieldCheck
 } from 'lucide-react';
-import { getAllPatients } from '../../services/referralRoutingService';
+import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
+import { bookConsultationSlot, createFollowup } from '../../services/workflowService';
+import { formatClinicianSignature } from '../../services/sessionService';
 import { useLanguage } from '../../context/LanguageContext';
 import PatientProfileView from '../clinical/PatientProfileView';
 
@@ -30,107 +32,7 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
   const [toastMessage, setToastMessage] = useState('');
   const [patients, setPatients] = useState([]);
 
-  // Base fallback village directory records
-  const defaultBasePatients = [
-    {
-      id: 'PT-01',
-      name: 'Ramu Korra',
-      age: 52,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      phone: '9848123450',
-      abhaId: '91-8842-1923-5510',
-      category: 'NCD Patient',
-      vitals: { bp: '158/98', sugar: 215, spo2: 97, bmi: 24.2 },
-      chronic: 'Hypertension (Stage 2) & Type 2 Diabetes',
-      oralScreening: 'Leukoplakia White Patch',
-      lastVisit: '02 Nov 2025',
-      risk: 'HIGH',
-      teleconsultDone: true
-    },
-    {
-      id: 'PT-02',
-      name: 'Kumari Korra',
-      age: 23,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      phone: '9848998811',
-      abhaId: '91-1122-3344-5566',
-      category: 'ANC Mother',
-      vitals: { bp: '136/88', sugar: 94, spo2: 99, bmi: 21.8 },
-      chronic: 'Moderate Anemia (Hb 8.4 g/dL)',
-      oralScreening: 'Normal Mucosa',
-      lastVisit: '01 Nov 2025',
-      risk: 'HIGH',
-      teleconsultDone: false
-    },
-    {
-      id: 'PT-03',
-      name: 'Savitri Vanthala',
-      age: 44,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 1 (Main Village)',
-      phone: '9440129988',
-      abhaId: '91-3211-9045-8822',
-      category: 'General',
-      vitals: { bp: '124/82', sugar: 112, spo2: 99, bmi: 22.4 },
-      chronic: 'None',
-      oralScreening: 'Normal Mucosa',
-      lastVisit: '29 Oct 2025',
-      risk: 'LOW',
-      teleconsultDone: false
-    },
-    {
-      id: 'PT-04',
-      name: 'Appala Naidu',
-      age: 63,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 4 (Tribal Settlement)',
-      phone: '9849001122',
-      abhaId: '91-5541-2098-7619',
-      category: 'Elderly',
-      vitals: { bp: '142/92', sugar: 168, spo2: 95, bmi: 25.1 },
-      chronic: 'Stage 1 HTN & Pre-diabetes',
-      oralScreening: 'Mild Submucous Fibrosis',
-      lastVisit: '28 Oct 2025',
-      risk: 'MODERATE',
-      teleconsultDone: true
-    },
-    {
-      id: 'PT-05',
-      name: 'Gowri Killo',
-      age: 38,
-      gender: 'Female',
-      hamlet: 'Paderu Ward 2 (Pedaguda)',
-      phone: '9490334455',
-      abhaId: '91-7712-4033-9128',
-      category: 'General',
-      vitals: { bp: '118/76', sugar: 98, spo2: 98, bmi: 21.0 },
-      chronic: 'None',
-      oralScreening: 'Normal Mucosa',
-      lastVisit: '25 Oct 2025',
-      risk: 'LOW',
-      teleconsultDone: false
-    },
-    {
-      id: 'PT-06',
-      name: 'Chitti Babu',
-      age: 49,
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      phone: '9848556677',
-      abhaId: '91-4432-8819-0092',
-      category: 'NCD Patient',
-      vitals: { bp: '162/104', sugar: 242, spo2: 94, bmi: 26.5 },
-      chronic: 'Hypertension & Oral Lesion Alert',
-      oralScreening: 'Erythroplakia Red Patch',
-      lastVisit: '24 Oct 2025',
-      risk: 'HIGH',
-      teleconsultDone: true
-    }
-  ];
-
-  // Helper to sync and transform patients from referralRoutingService
+  // Helper to sync and transform live patients from SQLite + referralRoutingService
   const loadPatients = () => {
     try {
       const liveList = getAllPatients();
@@ -149,6 +51,7 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
         const isHighRisk =
           (pt.suspicionScore && parseInt(pt.suspicionScore, 10) >= 60) ||
           pt.status === 'urgent_referral' ||
+          pt.status === 'referred_to_specialist' ||
           pt.referral != null;
 
         return {
@@ -156,16 +59,16 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
           name: language === 'te' && pt.nameTe ? pt.nameTe : pt.name,
           age: ageNum,
           gender: genderStr,
-          hamlet: `${pt.village || 'G. Madugula'} (${pt.mandal || 'ITDA Paderu'})`,
+          hamlet: `${pt.village || pt.habitation || 'G. Madugula'} (${pt.mandal || 'ITDA Paderu'})`,
           mandal: pt.mandal,
           village: pt.village,
-          phone: pt.contact || '9848123450',
-          abhaId: pt.id.startsWith('ADP') ? `91-${pt.id.replace('ADP-', '4421-')}-2026` : '91-8842-1923-5510',
+          phone: pt.contact || 'On File',
+          abhaId: pt.abhaId || pt.id,
           category: pt.referral ? 'Oncology Referral' : 'Oral Screening',
-          vitals: pt.vitals || { bp: '138/88', sugar: 142, spo2: 97, bmi: 23.5 },
+          vitals: pt.vitals || {},
           chronic: pt.suspicionReason || (pt.symptoms && pt.symptoms[0]?.label) || 'Under Active Triage',
-          oralScreening: pt.oralLesionSite ? `${pt.oralLesionSite} Lesion (${pt.suspicionScore || '89%'})` : 'AI Clinical Concordance',
-          lastVisit: pt.registeredDate || 'Today',
+          oralScreening: pt.oralLesionSite ? `${pt.oralLesionSite} Lesion (${pt.suspicionScore || 'Tracked'})` : (pt.aiAssessment?.classification || 'Primary Screening'),
+          lastVisit: pt.registeredDate || 'Active',
           risk: isHighRisk ? 'HIGH' : 'MODERATE',
           teleconsultDone: pt.teleconsult?.status === 'completed',
           assignedAnm: pt.assignedAnm,
@@ -174,23 +77,20 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
           symptoms: pt.symptoms,
           referral: pt.referral,
           isLiveRouted: true,
-          raw: pt
+          raw: pt,
         };
       });
 
-      // Filter out duplicates by id
-      const liveIds = new Set(mappedLive.map((p) => p.id));
-      const filteredDefaults = defaultBasePatients.filter((p) => !liveIds.has(p.id));
-
-      setPatients([...mappedLive, ...filteredDefaults]);
+      setPatients(mappedLive);
     } catch (e) {
       console.error('Failed to load patients for ANM directory:', e);
-      setPatients(defaultBasePatients);
+      setPatients([]);
     }
   };
 
   useEffect(() => {
     loadPatients();
+    syncPatientsFromServer().then(loadPatients).catch(() => null);
     const handleUpdate = () => loadPatients();
     window.addEventListener('aarogya_patients_updated', handleUpdate);
     return () => window.removeEventListener('aarogya_patients_updated', handleUpdate);
@@ -481,11 +381,11 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
         </div>
       </div>
 
-      {/* PATIENT DETAIL VIEW - Source Image 1 View */}
+      {/* PATIENT DETAIL VIEW */}
       {selectedPatientModal && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#f8fafc', overflow: 'auto' }}>
           <PatientProfileView
-            patient={selectedPatientModal}
+            patient={selectedPatientModal.raw || selectedPatientModal}
             currentUser={
               currentUser
                 ? {
@@ -496,7 +396,34 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
                 : { name: 'ANM Lakshmi Devi', role: 'Village Health Worker (ANM)' }
             }
             onBack={() => setSelectedPatientModal(null)}
-            onScheduleVisit={() => alert('Follow-up village visit scheduled for ' + selectedPatientModal.name)}
+            onUpdate={() => syncPatientsFromServer().then(loadPatients).catch(() => null)}
+            onScheduleVisit={async () => {
+              const targetPt = selectedPatientModal;
+              await createFollowup({
+                patientId: targetPt.id,
+                patientName: targetPt.name,
+                village: targetPt.village || 'G. Madugula',
+                mandal: targetPt.mandal || 'G. Madugula',
+                category: 'Home Outreach & Oral Follow-up',
+                priority: targetPt.risk === 'HIGH' ? 'High' : 'Moderate',
+                dueDate: 'Tomorrow 10:30 AM',
+                assignedTo: formatClinicianSignature(currentUser),
+                notes: `Scheduled from ANM Directory (${targetPt.oralScreening})`,
+              });
+              await bookConsultationSlot({
+                patientId: targetPt.id,
+                patientName: targetPt.name,
+                clinicianName: targetPt.assignedPhc?.medicalOfficer || 'Dr. Sandeep Kumar',
+                facility: targetPt.assignedPhc?.name || 'G. Madugula PHC',
+                slotDate: 'Tomorrow',
+                slotTime: '10:30 AM',
+                consultType: 'home_followup',
+                reason: targetPt.chronic,
+              });
+              setSelectedPatientModal(null);
+              showNotification(`Follow-up home visit & PHC slot saved to SQLite for ${targetPt.name}.`);
+              syncPatientsFromServer().then(loadPatients).catch(() => null);
+            }}
             onStartTeleconsult={onStartTeleconsult ? () => {
               const ptToCall = selectedPatientModal;
               setSelectedPatientModal(null);

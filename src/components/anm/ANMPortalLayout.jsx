@@ -11,6 +11,11 @@ import {
   CheckCircle2,
   TrendingUp,
   BarChart3,
+  CreditCard,
+  Baby,
+  Package,
+  Send,
+  Stethoscope,
   ArrowLeft,
   LogOut,
   ChevronRight,
@@ -28,6 +33,13 @@ import ANMResolvedCasesView from './ANMResolvedCasesView';
 import ANMPendingFollowupsView from './ANMPendingFollowupsView';
 import ANMMorbidityTrendsView from './ANMMorbidityTrendsView';
 import ANMFieldAnalyticsView from './ANMFieldAnalyticsView';
+import ANMABHAFamilyRegisterView from './ANMABHAFamilyRegisterView';
+import ANMNCDScreeningView from './ANMNCDScreeningView';
+import ANMMaternalChildView from './ANMMaternalChildView';
+import ANMMedicineStockView from './ANMMedicineStockView';
+import ANMTeleconsultReferralView from './ANMTeleconsultReferralView';
+import { fetchAnmSummary, fetchFollowups } from '../../services/workflowService';
+import { getAllPatients } from '../../services/referralRoutingService';
 import ANMVisitScheduleView from './ANMVisitScheduleView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import AIChatBot from '../Dashboard/AIChatBot';
@@ -78,6 +90,41 @@ export default function ANMPortalLayout({
     }
   };
 
+  const [anmSummary, setAnmSummary] = useState(null);
+  const [livePatients, setLivePatients] = useState([]);
+  const [pendingFollowupsCount, setPendingFollowupsCount] = useState(0);
+
+  const loadAnmMetrics = async () => {
+    try {
+      const [summaryRes, followupsRes] = await Promise.all([
+        fetchAnmSummary().catch(() => null),
+        fetchFollowups().catch(() => []),
+        syncPatientsFromServer().catch(() => null),
+      ]);
+      if (summaryRes) setAnmSummary(summaryRes);
+      if (Array.isArray(followupsRes)) {
+        setPendingFollowupsCount(followupsRes.filter((f) => f.status !== 'completed').length);
+      }
+      setLivePatients(getAllPatients());
+    } catch {
+      setLivePatients(getAllPatients());
+    }
+  };
+
+  useEffect(() => {
+    loadAnmMetrics();
+    window.addEventListener('aarogya_patients_updated', loadAnmMetrics);
+    return () => window.removeEventListener('aarogya_patients_updated', loadAnmMetrics);
+  }, []);
+
+  const highRiskAlertCount = livePatients.filter(
+    (p) =>
+      p.status === 'referred_to_specialist' ||
+      p.status === 'urgent_referral' ||
+      p.aiAssessment?.finding === 'suspicious_finding' ||
+      (p.suspicionScore && parseInt(p.suspicionScore, 10) >= 60)
+  ).length;
+  const citizenDirectoryCount = Math.max(anmSummary?.totalPatients || 0, livePatients.length);
   const workerName = user?.name || 'ANM Lakshmi Devi';
   const workerRegId = user?.regId || 'AP-GNM-94182';
   const workerMandal = user?.mandal || 'G. Madugula';
@@ -333,8 +380,8 @@ export default function ANMPortalLayout({
                 <MapPin size={18} />
               </div>
               <div>
-                <div className="anm-metric-val">4,820</div>
-                <div className="anm-metric-lbl">{language === 'te' ? 'కేటాయించిన జనాభా' : 'Catchment Population'}</div>
+                <div className="anm-metric-val">{citizenDirectoryCount} {language === 'te' ? 'నమోదులు' : 'Registered'}</div>
+                <div className="anm-metric-lbl">{language === 'te' ? 'కేటాయించిన పౌరులు (లైవ్)' : 'Catchment Citizens (Live)'}</div>
               </div>
             </div>
 
@@ -343,7 +390,7 @@ export default function ANMPortalLayout({
                 <Users size={18} />
               </div>
               <div>
-                <div className="anm-metric-val">3,940</div>
+                <div className="anm-metric-val">{anmSummary?.abhaLinkedCount ?? livePatients.filter((p) => p.abhaId).length}</div>
                 <div className="anm-metric-lbl">{language === 'te' ? 'నమోదైన పౌరులు (81.7%)' : 'Registered Citizens (81.7%)'}</div>
               </div>
             </div>
@@ -353,7 +400,7 @@ export default function ANMPortalLayout({
                 <AlertCircle size={18} />
               </div>
               <div>
-                <div className="anm-metric-val">{language === 'te' ? '5 అలర్ట్‌లు' : '5 Alerts'}</div>
+                <div className="anm-metric-val">{language === 'te' ? `${highRiskAlertCount + pendingFollowupsCount} అలర్ట్‌లు` : `${highRiskAlertCount + pendingFollowupsCount} Alerts`}</div>
                 <div className="anm-metric-lbl">{language === 'te' ? 'పెండింగ్ ఫాలో-అప్‌లు' : 'Pending Follow-ups'}</div>
               </div>
             </div>
@@ -409,7 +456,7 @@ export default function ANMPortalLayout({
                   {language === 'te' ? <>గ్రామ రోగుల జాబితా</> : <>Village Patient List</>}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'నమోదైన 3,940 మంది రోగుల జాబితా' : 'View all 3,940 registered village citizens'}
+                  {language === 'te' ? `నమోదైన ${citizenDirectoryCount} మంది రోగుల జాబితా` : `View all ${citizenDirectoryCount} registered village citizens`}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -577,6 +624,129 @@ export default function ANMPortalLayout({
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
             </div>
+
+            {/* CARD 10: ABHA Family Register */}
+            <div
+              className="patient-feature-card"
+              onClick={() => setActiveModule('abha_register')}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-teal">
+                <CreditCard size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>కుటుంబ ఆరోగ్య &amp; ఆభా రిజిస్టర్</> : <>ABHA &amp; Family Folders</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te'
+                    ? `${anmSummary?.familiesCount ?? 0} కుటుంబ ఫోల్డర్లు & ఆభా కార్డులు`
+                    : `${anmSummary?.familiesCount ?? 0} family folders & digital health IDs`}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
+
+            {/* CARD 10: NCD & Oral Screening */}
+            <div
+              className="patient-feature-card"
+              onClick={() => setActiveModule('ncd_screening')}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-amber">
+                <Stethoscope size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>బీపీ, షుగర్ &amp; నోటి తనిఖీలు</> : <>NCD &amp; Oral Screenings</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te'
+                    ? `${anmSummary?.ncdScreenedCount ?? 0} గ్రామీణ పరీక్షలు నమోదు`
+                    : `${anmSummary?.ncdScreenedCount ?? 0} doorstep BP, sugar & oral screenings`}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
+
+            {/* CARD 11: Maternal & Child Care */}
+            <div
+              className="patient-feature-card"
+              onClick={() => setActiveModule('maternal_child')}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-blue">
+                <Baby size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>మాతా &amp; శిశు సంరక్షణ (ANC/UIP)</> : <>Maternal &amp; Child (ANC)</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te'
+                    ? `${anmSummary?.maternalChildActive ?? 0} గర్భిణీ & టీకా కేసులు`
+                    : `${anmSummary?.maternalChildActive ?? 0} active ANC & immunization alerts`}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
+
+            {/* CARD 12: Medicine Kit & Indents */}
+            <div
+              className="patient-feature-card"
+              onClick={() => setActiveModule('medicine_stock')}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-green">
+                <Package size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>మందుల కిట్ &amp; స్టాక్ ఇండెంట్</> : <>Medicine Kit &amp; Indents</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te' ? 'సబ్-సెంటర్ మందుల నిల్వ & ఆర్డర్లు' : 'Live sub-centre stock & PHC indents'}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
+
+            {/* CARD 13: Doctor Referral Queue */}
+            <div
+              className="patient-feature-card"
+              onClick={() => setActiveModule('teleconsult_referrals')}
+              role="button"
+              tabIndex={0}
+            >
+              <div className="patient-card-icon-badge badge-purple">
+                <Send size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>డాక్టర్ రిఫరల్ క్యూ</> : <>Doctor Referral Queue</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te'
+                    ? `${highRiskAlertCount} అత్యవసర రిఫరల్స్`
+                    : `${highRiskAlertCount} high-risk patients queued for MO`}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </div>
           </div>
         </div>
       ) : (
@@ -603,6 +773,11 @@ export default function ANMPortalLayout({
               {activeModule === 'resolved' && (language === 'te' ? 'పరిష్కరించబడిన కేసులు & చికిత్స ఫలితాలు' : 'Resolved Cases & Patient Treatment Outcomes')}
               {activeModule === 'morbidity' && (language === 'te' ? 'వ్యాధి పోకడలు & సర్వైలెన్స్' : 'Epidemiological Morbidity Trends & Surveillance')}
               {activeModule === 'analytics' && (language === 'te' ? 'ఫీల్డ్ హెల్త్ అనలిటిక్స్ & పురోగతి నివేదికలు' : 'Field Health Analytics & Monthly Progress Reports (MPR)')}
+              {activeModule === 'abha_register' && (language === 'te' ? 'కుటుంబ ఆరోగ్య & ఆభా రిజిస్టర్' : 'Village ABHA & Family Folder Register')}
+              {activeModule === 'ncd_screening' && (language === 'te' ? 'బీపీ, షుగర్ & నోటి స్క్రీనింగ్' : 'NCD, Blood Sugar & Oral Screening Log')}
+              {activeModule === 'maternal_child' && (language === 'te' ? 'మాతా & శిశు సంరక్షణ' : 'Maternal Care (ANC) & Child Immunization')}
+              {activeModule === 'medicine_stock' && (language === 'te' ? 'మందుల కిట్ & స్టాక్ ఇండెంట్' : 'Field Medicine Kit & PHC Indents')}
+              {activeModule === 'teleconsult_referrals' && (language === 'te' ? 'డాక్టర్ టెలికన్సల్ట్ రిఫరల్ క్యూ' : 'PHC & Specialist Teleconsult Referrals')}
               {activeModule === 'live_teleconsult' && (language === 'te' ? 'లైవ్ వీడియో టెలికన్సల్టేషన్ విభాగం' : 'Live Video Teleconsultation Suite')}
             </div>
 
@@ -676,6 +851,26 @@ export default function ANMPortalLayout({
               <ANMFieldAnalyticsView />
             )}
 
+            {activeModule === 'abha_register' && (
+              <ANMABHAFamilyRegisterView />
+            )}
+
+            {activeModule === 'ncd_screening' && (
+              <ANMNCDScreeningView onStartTeleconsult={handleStartTeleconsult} />
+            )}
+
+            {activeModule === 'maternal_child' && (
+              <ANMMaternalChildView onStartTeleconsult={handleStartTeleconsult} />
+            )}
+
+            {activeModule === 'medicine_stock' && (
+              <ANMMedicineStockView />
+            )}
+
+            {activeModule === 'teleconsult_referrals' && (
+              <ANMTeleconsultReferralView onStartTeleconsult={handleStartTeleconsult} />
+            )}
+
             {activeModule === 'live_teleconsult' && (
               <TeleconsultationSuite
                 patientData={teleconsultPatient}
@@ -689,7 +884,10 @@ export default function ANMPortalLayout({
       )}
 
       {/* Floating Waving AI Copilot Bot */}
-      <AIChatBot dashboardType="anm_portal" />
+      <AIChatBot
+        dashboardType="anm_portal"
+        activePatient={teleconsultPatient || livePatients[0] || null}
+      />
     </div>
   );
 }

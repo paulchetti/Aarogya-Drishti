@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Calendar,
   Clock,
@@ -22,6 +22,7 @@ import {
   schedulePatientAppointment,
 } from '../../services/referralRoutingService';
 import { formatClinicianSignature } from '../../services/sessionService';
+import { fetchSchedules, bookConsultationSlot } from '../../services/workflowService';
 
 export default function AppointmentSchedulingModal({
   isOpen,
@@ -40,18 +41,18 @@ export default function AppointmentSchedulingModal({
   const currentPatient =
     allPatients.find((p) => p.id === selectedPatientId) || initialPatient || allPatients[0];
 
-  const [consultType, setConsultType] = useState('teleconsult'); // 'teleconsult' | 'physical_opd'
+  const [consultType, setConsultType] = useState('teleconsult');
   const [specialty, setSpecialty] = useState('Head & Neck Surgical Oncology');
   const [facility, setFacility] = useState(TERTIARY_SPECIALIST_CENTER.name);
-  const [selectedDoctor, setSelectedDoctor] = useState(
-    'Dr. Ananya Varma, MD (Surgical Oncology)'
-  );
+  const [selectedDoctor, setSelectedDoctor] = useState('Dr. Ananya Varma, MD (Surgical Oncology)');
   const [slotDate, setSlotDate] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.toISOString().split('T')[0];
   });
   const [slotTime, setSlotTime] = useState('10:30 AM');
+  const [selectedSlotId, setSelectedSlotId] = useState('');
+  const [serverSlots, setServerSlots] = useState([]);
   const [priority, setPriority] = useState('Urgent (Within 48h)');
   const [transportAssistance, setTransportAssistance] = useState(true);
   const [assignNavigator, setAssignNavigator] = useState(true);
@@ -60,19 +61,49 @@ export default function AppointmentSchedulingModal({
   const [isBooked, setIsBooked] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    fetchSchedules()
+      .then((res) => setServerSlots(res.slots || []))
+      .catch(() => {});
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const availableSlots = [
-    { time: '09:30 AM', status: 'Available' },
-    { time: '10:30 AM', status: 'Available' },
-    { time: '11:45 AM', status: 'Available' },
-    { time: '02:15 PM', status: 'Available' },
-    { time: '03:45 PM', status: 'Fast-Track Slot' },
-  ];
+  const availableSlots =
+    serverSlots.filter((s) => s.status === 'available').length > 0
+      ? serverSlots.filter((s) => s.status === 'available').map((s) => ({
+          id: s.id,
+          time: s.slotTime,
+          status: `${s.slotDate} • Available`,
+          doctor: s.clinicianName,
+          facility: s.facility,
+        }))
+      : [
+          { time: '09:30 AM', status: 'Available' },
+          { time: '10:30 AM', status: 'Available' },
+          { time: '11:45 AM', status: 'Available' },
+          { time: '02:15 PM', status: 'Available' },
+          { time: '03:45 PM', status: 'Fast-Track Slot' },
+        ];
 
-  const handleBookAppointment = (e) => {
+  const handleBookAppointment = async (e) => {
     e.preventDefault();
-    const tokenNumber = `TK-${Math.floor(1000 + Math.random() * 9000)}`;
+    const bookedApi = await bookConsultationSlot({
+      slotId: selectedSlotId || undefined,
+      patientId: currentPatient.id,
+      patientName: currentPatient.name,
+      clinicianName: selectedDoctor,
+      facility,
+      slotDate,
+      slotTime,
+      consultType,
+      reason: priority,
+    }).catch(() => null);
+
+    const tokenNumber = bookedApi?.tokenNumber || `OPD-${Date.now().toString().slice(-4)}`;
+    const navigatorName = currentPatient.assignedAnm?.name || 'Village ANM / ASHA Navigator';
+    const navigatorPhone = currentPatient.assignedAnm?.contact || '+91 94912 38012';
     const confirmation = {
       tokenNumber,
       patientId: currentPatient.id,
@@ -85,13 +116,12 @@ export default function AppointmentSchedulingModal({
       slotTime,
       priority,
       transportAssistance,
-      navigatorAssigned: assignNavigator ? 'ASHA Facilitator Parvathi Devi (98480-11223)' : 'Self-Arranged',
+      navigatorAssigned: assignNavigator ? `${navigatorName} (${navigatorPhone})` : 'Self-Arranged',
       smsDispatched: smsNotification,
       meetingRoomId: `paderu-telemed-${currentPatient.id.slice(-4)}`,
       meetingLink: `${window.location.origin}/?teleconsult=true&room=paderu-telemed-${currentPatient.id.slice(-4)}&role=specialist`,
     };
 
-    // Persist to patient longitudinal record & backend SQLite API
     try {
       schedulePatientAppointment(currentPatient.id, confirmation, formatClinicianSignature(currentUser));
     } catch (err) {

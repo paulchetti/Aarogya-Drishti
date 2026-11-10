@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BarChart3,
   Download,
@@ -10,29 +10,98 @@ import {
   Share2,
   FileText
 } from 'lucide-react';
+import {
+  exportRowsToCsv,
+  fetchAnmSummary,
+  fetchFollowups,
+  fetchInventoryStock,
+  fetchMaternalChildRecords,
+} from '../../services/workflowService';
+import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
 
 export default function ANMFieldAnalyticsView() {
   const [toastMessage, setToastMessage] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState('October 2025');
+  const [selectedMonth, setSelectedMonth] = useState('Current Cycle (Live SQLite)');
+  const [summary, setSummary] = useState(null);
+  const [patients, setPatients] = useState([]);
+  const [followups, setFollowups] = useState([]);
+  const [stock, setStock] = useState([]);
+  const [mchRecords, setMchRecords] = useState([]);
 
   const showNotification = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
   };
 
+  useEffect(() => {
+    Promise.all([
+      fetchAnmSummary().catch(() => null),
+      fetchFollowups().catch(() => []),
+      fetchInventoryStock().catch(() => ({ stock: [] })),
+      fetchMaternalChildRecords().catch(() => []),
+      syncPatientsFromServer().catch(() => null),
+    ]).then(([sum, fols, inv, mch]) => {
+      setSummary(sum);
+      setFollowups(fols || []);
+      setStock(inv?.stock || []);
+      setMchRecords(mch || []);
+      setPatients(getAllPatients());
+    });
+  }, [selectedMonth]);
+
+  const totalPts = Math.max(summary?.totalPatients || 0, patients.length);
+  const abhaLinked = patients.filter((p) => p.abhaId).length;
+  const abhaPct = totalPts > 0 ? Math.round((abhaLinked / totalPts) * 100) : 0;
+  const completedFollowups = followups.filter((f) => f.status === 'completed').length;
+  const followupsPct = followups.length > 0 ? Math.round((completedFollowups / followups.length) * 100) : 100;
+  const teleconsulted = patients.filter((p) => p.teleconsult?.status === 'completed' || p.status === 'biopsy_endorsed').length;
+  const highRiskReferred = patients.filter((p) => p.status === 'referred_to_specialist' || p.aiAssessment?.finding === 'suspicious_finding').length;
+  const adequateStock = stock.filter((s) => (s.quantity || 0) > (s.minThreshold || 0)).length;
+  const stockPct = stock.length > 0 ? Math.round((adequateStock / stock.length) * 100) : 100;
+  const mchDone = mchRecords.filter((m) => m.status === 'completed').length;
+
   const kpis = [
-    { label: 'Early ANC Registration (<12 Wks)', value: '92.4%', target: '>90%', status: 'TARGET ACHIEVED', color: '#16a34a' },
-    { label: '4+ Antenatal Care (ANC) Visits', value: '94.8%', target: '>90%', status: 'TARGET ACHIEVED', color: '#16a34a' },
-    { label: 'Institutional Delivery Rate', value: '100%', target: '100%', status: 'PERFECT RECORD', color: '#16a34a' },
-    { label: 'Full Infant Immunization (UIP)', value: '96.5%', target: '>95%', status: 'TARGET ACHIEVED', color: '#16a34a' },
-    { label: 'NCD Screening (30+ Population)', value: '84.2%', target: '>80%', status: 'TARGET ACHIEVED', color: '#0052cc' },
-    { label: 'ABHA Digital Health Saturation', value: '81.7%', target: '>80%', status: 'ON TRACK', color: '#0052cc' },
-    { label: 'Teleconsultation Completed', value: '46 Cases', target: '>30/mo', status: 'ACTIVE ADOPTION', color: '#7c3aed' },
-    { label: 'TB DOTS Treatment Success', value: '100%', target: '>85%', status: 'ZERO DEFAULT', color: '#16a34a' }
+    { label: 'Registered Catchment Citizens', value: `${totalPts} Citizens`, target: 'ITDA Paderu', status: 'SQLITE LIVE', color: '#0052cc' },
+    { label: 'ABHA Digital Health Coverage', value: `${abhaPct}%`, target: '>80%', status: abhaPct >= 80 ? 'TARGET ACHIEVED' : 'IN PROGRESS', color: '#16a34a' },
+    { label: 'Field Follow-Up Completion', value: `${followupsPct}% (${completedFollowups}/${followups.length})`, target: '>85%', status: followupsPct >= 85 ? 'TARGET ACHIEVED' : 'ACTIVE QUEUE', color: '#16a34a' },
+    { label: 'NCD Doorstep Screenings', value: `${summary?.ncdScreenedCount ?? 0} Screened`, target: '30+ Cohort', status: 'SYNCED', color: '#0052cc' },
+    { label: 'Oral High-Risk Detections', value: `${highRiskReferred} Flagged`, target: 'Rapid Triage', status: 'ROUTED TO PHC', color: '#dc2626' },
+    { label: 'Teleconsultations / Endorsed', value: `${teleconsulted} Cases`, target: 'Hub-Spoke Link', status: 'COMPLETED', color: '#7c3aed' },
+    { label: 'ANC & UIP Immunizations', value: `${mchDone}/${mchRecords.length} Logged`, target: '100% Tracked', status: 'RCH ACTIVE', color: '#16a34a' },
+    { label: 'Essential Medicine & Kit Stock', value: `${stockPct}% Healthy`, target: '>85%', status: stockPct >= 85 ? 'STOCKED' : 'INDENT NEEDED', color: stockPct >= 85 ? '#16a34a' : '#d97706' },
   ];
 
   const handleExportReport = (type) => {
-    showNotification(`Generated & Downloaded Sub-Centre Paderu ${type} for ${selectedMonth}`);
+    if (type.includes('CSV')) {
+      exportRowsToCsv(
+        `anm_field_analytics_${selectedMonth.replace(/\s+/g, '_').toLowerCase()}.csv`,
+        ['Indicator', 'Measured Value', 'Benchmark', 'Status', 'Reporting Window'],
+        kpis.map((k) => [k.label, k.value, k.target, k.status, selectedMonth])
+      );
+      showNotification(`Downloaded CSV report for ${selectedMonth}.`);
+      return;
+    }
+
+    const lines = [
+      '============================================================',
+      `AAROGYA DRISHTI — ANM MONTHLY PROGRESS REPORT (${selectedMonth})`,
+      '============================================================',
+      ...kpis.map((k) => `${k.label.padEnd(36, ' ')}: ${k.value} [${k.status}]`),
+      '------------------------------------------------------------',
+      `Active Families Registered: ${summary?.familiesCount ?? 0}`,
+      `Total Screened Citizens: ${totalPts}`,
+      `Generated At: ${new Date().toISOString()}`,
+    ].join('\n');
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `subcentre_mpr_report_${selectedMonth.replace(/\s+/g, '_').toLowerCase()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showNotification(`Generated & downloaded Sub-Centre MPR report for ${selectedMonth}.`);
   };
 
   return (
@@ -78,9 +147,9 @@ export default function ANMFieldAnalyticsView() {
             onChange={(e) => setSelectedMonth(e.target.value)}
             style={{ padding: '9px 14px', borderRadius: '20px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.82rem', fontWeight: 700, color: '#334155' }}
           >
-            <option value="November 2025">November 2025 (MTD)</option>
-            <option value="October 2025">October 2025 (Complete)</option>
-            <option value="September 2025">September 2025 (Complete)</option>
+            <option value="Current Cycle (Live SQLite)">Current Cycle (Live SQLite)</option>
+            <option value="ITDA Paderu Quarter">ITDA Paderu Quarter</option>
+            <option value="Rolling 30 Days">Rolling 30 Days</option>
           </select>
 
           <button
@@ -179,26 +248,26 @@ export default function ANMFieldAnalyticsView() {
       {/* SUB-CENTRE MONTHLY PERFORMANCE AUDIT */}
       <div style={{ background: '#ffffff', borderRadius: '18px', padding: '24px', border: '1px solid #e2e8f0' }}>
         <h4 style={{ margin: '0 0 12px', fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>
-          National Rural Health Mission (NRHM) Grading: Grade A+ Sub-Centre
+          National Health Mission Live Registry Audit ({selectedMonth})
         </h4>
         <p style={{ margin: '0 0 16px', fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
-          Sub-Centre Paderu has fulfilled all primary healthcare delivery benchmarks for maternal survival, zero vaccine-preventable outbreaks, and proactive oral pre-malignant triage across tribal habitations.
+          Real-time performance metrics computed directly from SQLite patient records, ABHA family folders, ANC/UIP immunization encounters, and sub-centre medicine stock.
         </p>
 
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <div style={{ background: '#f8fafc', padding: '12px 18px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>ASHA Workers Coordinated:</span>
-            <div style={{ fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>5 ASHA Activists</div>
+            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>Active Family Folders:</span>
+            <div style={{ fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{summary?.familiesCount ?? 0} Families</div>
           </div>
 
           <div style={{ background: '#f8fafc', padding: '12px 18px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>Village Health Days Conducted:</span>
-            <div style={{ fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>4 Sessions / Month</div>
+            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>Follow-Ups Resolved:</span>
+            <div style={{ fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{completedFollowups} of {followups.length} Visits</div>
           </div>
 
           <div style={{ background: '#f8fafc', padding: '12px 18px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
             <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>Drug Stock Availability:</span>
-            <div style={{ fontWeight: 800, color: '#16a34a', marginTop: '2px' }}>96.8% Stocked</div>
+            <div style={{ fontWeight: 800, color: '#16a34a', marginTop: '2px' }}>{stockPct}% Healthy ({adequateStock}/{stock.length})</div>
           </div>
         </div>
       </div>

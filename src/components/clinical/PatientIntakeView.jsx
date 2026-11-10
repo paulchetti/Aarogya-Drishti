@@ -21,16 +21,25 @@ import {
   resolveGeoRouting,
   registerPatient,
   getAllPatients,
+  syncPatientsFromServer,
   TERTIARY_SPECIALIST_CENTER,
 } from '../../services/referralRoutingService';
 
-export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening }) {
+export default function PatientIntakeView({
+  onStartTeleconsult,
+  onOpenScreening,
+  currentUser = null,
+  matchedPatient = null,
+  isCitizen = false,
+}) {
   const { language, t } = useLanguage();
   const [patients, setPatients] = useState(() => getAllPatients());
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(true);
   const [selectedPatientForCard, setSelectedPatientForCard] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State strictly adhering to Hackathon PDF Module A
   const [formData, setFormData] = useState({
@@ -68,11 +77,12 @@ export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening 
     dataProcessingConsent: true,
   });
 
-  // Keep patients list synchronized across tab events
+  // Keep patients list synchronized across server & tab events
   useEffect(() => {
     const handleUpdate = () => {
       setPatients(getAllPatients());
     };
+    syncPatientsFromServer().then(handleUpdate).catch(() => null);
     window.addEventListener('aarogya_patients_updated', handleUpdate);
     return () => window.removeEventListener('aarogya_patients_updated', handleUpdate);
   }, []);
@@ -101,12 +111,14 @@ export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening 
     }));
   };
 
-  const handleRegisterPatient = (e) => {
+  const handleRegisterPatient = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.contact) {
-      alert(language === 'te' ? 'దయచేసి రోగి పేరు మరియు ఫోన్ నంబర్ నమోదు చేయండి' : 'Please fill in patient name and phone number');
+      setFormError(language === 'te' ? 'దయచేసి రోగి పేరు మరియు ఫోన్ నంబర్ నమోదు చేయండి' : 'Please fill in patient name and phone number.');
       return;
     }
+    setFormError('');
+    setIsSubmitting(true);
 
     // Prepare structured exposure habits
     const exposureHistory = [];
@@ -215,36 +227,53 @@ export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening 
         durationWeeks: formData.symptomDurationWeeks || 2,
       });
     }
+    if (formData.dysphagia) {
+      symptoms.push({
+        type: 'dysphagia',
+        label: 'Difficulty Swallowing (Dysphagia)',
+        labelTe: 'మింగడంలో ఇబ్బంది',
+        durationWeeks: formData.symptomDurationWeeks || 2,
+      });
+    }
 
-    // Call service to register and auto-route
-    const createdPatient = registerPatient({
-      name: formData.name,
-      nameTe: formData.name,
-      age: formData.age,
-      sex: formData.sex,
-      contact: formData.contact,
-      guardian: formData.guardian,
-      abhaId: formData.abhaId,
-      mandal: formData.mandal,
-      village: formData.village,
-      exposureHistory,
-      symptoms,
-      consents: {
-        examinationConsent: formData.examinationConsent,
-        photoConsent: formData.photoConsent,
-        teleconsultConsent: formData.teleconsultConsent,
-        dataProcessingConsent: formData.dataProcessingConsent,
-      },
-    });
+    // Call service to register and auto-route to SQLite
+    try {
+      const regResult = await registerPatient({
+        name: formData.name,
+        nameTe: formData.name,
+        age: formData.age,
+        sex: formData.sex,
+        contact: formData.contact,
+        guardian: formData.guardian,
+        abhaId: formData.abhaId,
+        mandal: formData.mandal,
+        village: formData.village,
+        exposureHistory,
+        symptoms,
+        consents: {
+          examinationConsent: formData.examinationConsent,
+          imagingConsent: formData.photoConsent,
+          photoConsent: formData.photoConsent,
+          teleconsultConsent: formData.teleconsultConsent,
+          dataProcessingConsent: formData.dataProcessingConsent,
+        },
+        actor: currentUser?.name || formData.name,
+      });
 
-    setPatients(getAllPatients());
-    setSelectedPatientForCard(createdPatient);
-    setShowForm(false);
-    setToastMessage(
-      language === 'te'
-        ? `రోగి ${formData.name} విజయవంతంగా నమోదయ్యారు! దరఖాస్తు సంబంధిత ANM (${routing.anm.name}) మరియు PHC (${routing.phc.name})కి పంపబడింది.`
-        : `Patient ${formData.name} registered! Auto-routed to local ANM (${routing.anm.name}) and ${routing.phc.name} triage queue.`
-    );
+      const createdPatient = regResult?.patient || regResult;
+      setPatients(getAllPatients());
+      setSelectedPatientForCard(createdPatient);
+      setShowForm(false);
+      setToastMessage(
+        language === 'te'
+          ? `రోగి ${formData.name} విజయవంతంగా నమోదయ్యారు! దరఖాస్తు సంబంధిత ANM (${routing.anm.name}) మరియు PHC (${routing.phc.name})కి పంపబడింది.`
+          : `Patient ${formData.name} registered (${createdPatient?.id || 'Synced'})! Auto-routed to ${routing.anm.name} & ${routing.phc.name}.`
+      );
+    } catch (err) {
+      setFormError(err?.message || 'Could not register patient.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handlePreloadDemoCase = () => {
@@ -281,11 +310,23 @@ export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening 
     });
   };
 
-  const filteredPatients = patients.filter(
+  const visibleBasePatients = isCitizen
+    ? patients.filter((p) => {
+        const uName = (currentUser?.name || '').toLowerCase();
+        return (
+          (matchedPatient && p.id === matchedPatient.id) ||
+          (selectedPatientForCard && p.id === selectedPatientForCard.id) ||
+          (currentUser?.abhaId && p.abhaId === currentUser.abhaId) ||
+          (uName && (p.name || '').toLowerCase().includes(uName.split(' ')[0]))
+        );
+      })
+    : patients;
+
+  const filteredPatients = visibleBasePatients.filter(
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       p.id.toLowerCase().includes(search.toLowerCase()) ||
-      p.village.toLowerCase().includes(search.toLowerCase())
+      (p.village || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -310,6 +351,12 @@ export default function PatientIntakeView({ onStartTeleconsult, onOpenScreening 
         >
           <CheckCircle size={22} color="#059669" />
           <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {formError && (
+        <div style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', padding: '12px 16px', borderRadius: '10px', marginBottom: '18px', fontWeight: 700, fontSize: '0.88rem' }}>
+          {formError}
         </div>
       )}
 

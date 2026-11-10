@@ -62,6 +62,11 @@ import {
   syncPatientsFromServer,
   flushOfflineSyncQueue,
 } from '../../services/referralRoutingService';
+import {
+  fetchSystemState,
+  createSystemBackup,
+  runSystemBenchmark,
+} from '../../services/workflowService';
 import { apiRequest } from '../../services/apiClient';
 
 export default function SystemAdminDashboard({
@@ -91,8 +96,9 @@ export default function SystemAdminDashboard({
   const [isEdgeSyncModalOpen, setIsEdgeSyncModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
-  // Dynamic IAM Employees State (Zero dummy - persisted in localStorage)
+  // Dynamic IAM Employees State (Zero dummy - persisted in SQLite)
   const [employees, setEmployees] = useState(() => getEmployees());
+  const [systemMeta, setSystemMeta] = useState(null);
 
   const refreshAuditLogsFromServer = async () => {
     const res = await apiRequest('/admin/audit-logs');
@@ -109,10 +115,11 @@ export default function SystemAdminDashboard({
     window.addEventListener('aarogya_employee_accounts_updated', handleSync);
 
     const hydrateBackend = async () => {
-      const [emps, auditRes, edgeRes] = await Promise.all([
+      const [emps, auditRes, edgeRes, sysState] = await Promise.all([
         fetchEmployeesFromServer(),
         apiRequest('/admin/audit-logs'),
         apiRequest('/admin/edge-nodes'),
+        fetchSystemState(),
         syncPatientsFromServer(),
       ]);
       if (!active) return;
@@ -122,6 +129,21 @@ export default function SystemAdminDashboard({
       }
       if (edgeRes.ok && Array.isArray(edgeRes.data?.edgeNodes)) {
         setEdgeNodes(edgeRes.data.edgeNodes);
+      }
+      if (sysState) {
+        setSystemMeta(sysState);
+        if (sysState.kmsState?.keyHash) setCurrentKeyHash(sysState.kmsState.keyHash);
+        if (sysState.lastBenchmark) {
+          const b = sysState.lastBenchmark;
+          setBenchmarkResult({
+            geminiTime: b.primaryModel || 'Configured',
+            geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Offline Rule Fallback',
+            yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
+            yoloConcordance: `${b.rssMemoryMb} MB RSS`,
+            agreementScore: `${b.recordsIndexed} records indexed`,
+            device: `Node.js SQLite Vault • Last Run ${new Date(b.runAt).toLocaleTimeString()}`,
+          });
+        }
       }
     };
     hydrateBackend();
@@ -265,51 +287,65 @@ export default function SystemAdminDashboard({
     { name: 'Server Health & Diagnostics', icon: <CalendarIcon /> },
   ];
 
+  const pendingEdgeCount = edgeNodes.reduce((s, n) => s + (n.pendingRecords || 0), 0);
+
   const systemStats = [
     {
       title: language === 'te' ? 'వైద్యులు & సిబ్బంది ఖాతాలు' : 'Active Staff & Doctors',
-      value: `${employees.length + 1416}`,
-      trend: '↑ 8%',
+      value: String(employees.length),
+      trend: `${employees.filter((e) => e.status === 'Active').length} Active`,
       trendColor: 'green',
-      subtext: 'across 48 facilities',
+      subtext: 'Verified SQLite IAM',
       icon: <UserIcon className="w-5 h-5" />,
       colorClass: 'orange',
       cardBorder: 'orange-bottom',
     },
     {
-      title: language === 'te' ? 'ఆఫ్‌లైన్ రికార్డుల సింక్' : 'Offline Synced Records',
-      value: '342',
-      trend: '100% Synced',
-      trendColor: 'green',
-      subtext: 'zero data loss',
+      title: language === 'te' ? 'ఆఫ్‌లైన్ రికార్డుల సింక్' : 'Edge Sync Queue',
+      value: `${edgeNodes.length} Nodes`,
+      trend: pendingEdgeCount === 0 ? '100% Synced' : `${pendingEdgeCount} Queued`,
+      trendColor: pendingEdgeCount === 0 ? 'green' : 'amber',
+      subtext: systemMeta ? `SQLite ${systemMeta.dbSizeKb} KB` : 'Real-Time Journal',
       icon: <TargetIcon className="w-5 h-5" />,
       colorClass: 'teal',
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'నేటి AI స్కాన్లు' : 'AI Scans Performed Today',
-      value: '864',
-      trend: 'Avg 420ms',
-      trendColor: 'amber',
-      subtext: 'Edge + Cloud Dual Mode',
+      title: language === 'te' ? 'నేటి AI స్కాన్లు' : 'AI & Audit Telemetry',
+      value: String(auditEvents.length),
+      trend: systemMeta?.geminiConfigured ? 'Gemini Connected' : 'Local Rule Fallback',
+      trendColor: 'green',
+      subtext: systemMeta?.lastBenchmark ? `DB ${systemMeta.lastBenchmark.sqliteLatencyMs}ms` : 'Live Server Events',
       icon: <AIIcon className="w-5 h-5" />,
       colorClass: 'amber',
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'సిస్టమ్ భద్రత స్కోరు' : 'System Security Score',
-      value: '100%',
-      trend: 'Zero Breaches',
+      title: language === 'te' ? 'సిస్టమ్ భద్రత స్కోరు' : 'KMS Vault & Backups',
+      value: `v${systemMeta?.kmsState?.version || 1}`,
+      trend: systemMeta?.lastBackup ? `Backup ${systemMeta.lastBackup.sizeKb}KB` : 'AES-256 Active',
       trendColor: 'green',
-      subtext: 'ABDM & SOC2 Ready',
+      subtext: `${systemMeta?.activeSessions || 1} Active Session(s)`,
       icon: <WarningIcon className="w-5 h-5" />,
       colorClass: 'blue',
       cardBorder: 'blue-bottom',
     },
   ];
 
+  const handleTriggerDatabaseBackup = async () => {
+    const bkp = await createSystemBackup();
+    const updatedState = await fetchSystemState();
+    if (updatedState) setSystemMeta(updatedState);
+    await refreshAuditLogsFromServer();
+    if (bkp && onToast) {
+      onToast(`💾 Snapshot created on server: ${bkp.fileName} (${bkp.sizeKb} KB, ${bkp.counts?.patients || 0} patients)!`);
+    }
+    setIsAuditModalOpen(true);
+  };
+
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
+    setIsMenuOpen(false);
     if (navName === 'Staff User Accounts' || navName === 'Identity and Access Management (IAM) & Provisioning Console') {
       setIsIAMModalOpen(true);
     } else if (navName === 'Security Keys & Passwords' || navName === 'End-to-End Encryption Key Rotation') {
@@ -318,17 +354,16 @@ export default function SystemAdminDashboard({
       setIsAIBenchmarkModalOpen(true);
     } else if (navName === 'Offline Data Sync' || navName === 'Offline Edge Sync & Queue Diagnostics') {
       setIsEdgeSyncModalOpen(true);
+    } else if (navName === 'Database Backups') {
+      handleTriggerDatabaseBackup();
     } else if (
       navName === 'Security Activity History' ||
       navName === 'Government Health ID Status' ||
-      navName === 'Database Backups' ||
       navName === 'Server Health & Diagnostics' ||
       navName === 'Security & HIPAA Audit Event Log' ||
       navName === 'ABDM Gateway & ABHA Token Health'
     ) {
       setIsAuditModalOpen(true);
-    } else if (onToast) {
-      onToast(`System Admin: Accessing ${navName}...`);
     }
   };
 
@@ -344,7 +379,7 @@ export default function SystemAdminDashboard({
         setIsAIBenchmarkModalOpen(true);
         break;
       case 'trigger-backup':
-        setIsIAMModalOpen(true);
+        handleTriggerDatabaseBackup();
         break;
       default:
         break;
@@ -571,61 +606,43 @@ export default function SystemAdminDashboard({
     handleAutoGeneratePassword();
   };
 
-  // 2. Trigger Cryptographic Key Rotation
-  const handleStartKeyRotation = () => {
+  // 2. Trigger Cryptographic Key Rotation (Real Server KMS State Persistence)
+  const handleStartKeyRotation = async () => {
     setIsRotatingKey(true);
     setKeyRotationStep(1);
-
-    setTimeout(() => setKeyRotationStep(2), 500);
-    setTimeout(() => setKeyRotationStep(3), 1000);
-    setTimeout(async () => {
-      const apiRes = await apiRequest('/admin/rotate-keys', { method: 'POST' });
-      setKeyRotationStep(4);
-      const newHash =
-        apiRes.ok && apiRes.data?.keyHash
-          ? apiRes.data.keyHash
-          : Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-      setCurrentKeyHash(newHash);
-      setIsRotatingKey(false);
-
-      if (apiRes.ok && apiRes.data?.auditEvent) {
-        await refreshAuditLogsFromServer();
-      } else {
-        setAuditEvents((prev) => [
-          {
-            id: `AUD-${Math.floor(99490 + Math.random() * 100)}`,
-            time: new Date().toLocaleTimeString() + ', Today',
-            actor: `${sysAdminName} (${sysAdminRegId})`,
-            role: sysAdminRole,
-            event: 'RSA-4096 Master Token Rotation',
-            resource: `Vault HSM Slot #4 / Hash: ${newHash.substring(0, 12)}...`,
-            ip: '10.0.1.5 (Secure Console)',
-            status: 'ROTATED',
-            statusClass: 'normal',
-          },
-          ...prev,
-        ]);
-      }
-      if (onToast) onToast('🔐 Cryptographic Master Token Rotated and Persisted on Server!');
-    }, 1500);
+    const apiRes = await apiRequest('/admin/rotate-keys', { method: 'POST' });
+    setKeyRotationStep(4);
+    setIsRotatingKey(false);
+    if (apiRes.ok && apiRes.data?.keyHash) {
+      setCurrentKeyHash(apiRes.data.keyHash);
+      const st = await fetchSystemState();
+      if (st) setSystemMeta(st);
+      await refreshAuditLogsFromServer();
+      if (onToast) onToast(`🔐 Master Key Rotated (${apiRes.data.kmsState?.version ? `v${apiRes.data.kmsState.version}` : 'Saved'}) on Server!`);
+    } else if (onToast) {
+      onToast(apiRes.data?.message || 'Key rotation requires authenticated System Admin session.');
+    }
   };
 
-  // 3. Run AI Inference Benchmark
-  const handleRunAIBenchmark = () => {
+  // 3. Run Real Live Server & DB Diagnostics Benchmark
+  const handleRunAIBenchmark = async () => {
     setIsBenchmarking(true);
-    setTimeout(() => {
-      setIsBenchmarking(false);
+    const b = await runSystemBenchmark();
+    setIsBenchmarking(false);
+    if (b) {
       setBenchmarkResult({
-        geminiTime: '388 ms',
-        geminiConcordance: '96.8%',
-        yoloTime: '76 ms',
-        yoloConcordance: '92.4%',
-        agreementScore: '98.2%',
-        vram: '2.1 GB / 16 GB',
-        device: 'Edge WebAssembly + Gemini Vision Cloud',
+        geminiTime: b.primaryModel || 'Configured',
+        geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Offline Rule Fallback',
+        yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
+        yoloConcordance: `${b.rssMemoryMb} MB RSS`,
+        agreementScore: `${b.recordsIndexed} records indexed`,
+        device: `Live Server Benchmark • ${new Date(b.runAt).toLocaleTimeString()}`,
       });
-      if (onToast) onToast('⚡ Dual AI Model Latency Profiling Benchmark Completed!');
-    }, 1200);
+      const st = await fetchSystemState();
+      if (st) setSystemMeta(st);
+      await refreshAuditLogsFromServer();
+      if (onToast) onToast(`⚡ Live Server Diagnostic Completed (SQLite ${b.sqliteLatencyMs}ms, RSS ${b.rssMemoryMb}MB)!`);
+    }
   };
 
   // 4. Force Edge Database Resync
@@ -677,7 +694,7 @@ export default function SystemAdminDashboard({
         userMandal={sysAdminMandal}
         userAvatar={sysAdminAvatar}
         demoMode={demoMode}
-        notificationCount={2}
+        notificationCount={0}
         onSwitchDashboard={onSwitchDashboard}
         onChangePassword={onChangePassword}
         onLogout={onLogout}
@@ -735,7 +752,7 @@ export default function SystemAdminDashboard({
                     <p>Hourly network throughput & automated SQLite-to-Cloud re-sync (Click to inspect)</p>
                   </div>
                   <span className="chart-badge" style={{ backgroundColor: '#ede9fe', color: '#6d28d9' }}>
-                    99.98% Uptime SLA
+                    {edgeNodes.filter((n) => n.pendingRecords === 0).length}/{edgeNodes.length} Nodes Synced
                   </span>
                 </div>
 
@@ -846,8 +863,8 @@ export default function SystemAdminDashboard({
                       />
                     </svg>
                     <div className="donut-center-label">
-                      <span className="donut-big-num">864</span>
-                      <span className="donut-small-sub">Inferences</span>
+                      <span className="donut-big-num">{auditEvents.length}</span>
+                      <span className="donut-small-sub">Events</span>
                     </div>
                   </div>
 
@@ -973,17 +990,38 @@ export default function SystemAdminDashboard({
                             </div>
                           </td>
                           <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                              <code style={{ fontFamily: 'monospace', fontSize: '0.78rem', fontWeight: 700, color: '#b45309', background: '#fef3c7', padding: '2px 5px', borderRadius: '4px', letterSpacing: isRevealed ? 'normal' : '2px' }}>
-                                {isRevealed ? emp.password : '••••••••'}
-                              </code>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontFamily: 'monospace',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  color: '#065f46',
+                                  background: '#ecfdf5',
+                                  border: '1px solid #a7f3d0',
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                }}
+                              >
+                                <Lock size={11} />
+                                <span>SHA-256 Hashed</span>
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => toggleRevealPassword(emp.id)}
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '1px' }}
-                                title={isRevealed ? 'Hide Password' : 'Show Password'}
+                                onClick={async () => {
+                                  const resetRes = await resetEmployeePasswordAsync(emp.id);
+                                  if (resetRes?.success) {
+                                    await refreshAuditLogsFromServer();
+                                    if (onToast) onToast(`Temporary password issued for ${emp.username}: ${resetRes.temporaryPassword}`);
+                                  }
+                                }}
+                                style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: '6px', cursor: 'pointer', color: '#92400e', padding: '2px 7px', fontSize: '0.7rem', fontWeight: 700 }}
+                                title="Issue temporary password reset"
                               >
-                                {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                                Reset Pass
                               </button>
                             </div>
                           </td>
@@ -2141,10 +2179,10 @@ export default function SystemAdminDashboard({
                     <span style={{ fontSize: '0.72rem', background: '#8b5cf6', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>MULTI-MODAL</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '8px', lineHeight: 1.5 }}>
-                    <div><strong>Architecture:</strong> Vision-Language Transformer</div>
-                    <div><strong>Quantization:</strong> FP32 Cloud API Endpoint</div>
-                    <div><strong>Typical Latency:</strong> 380 - 420 ms</div>
-                    <div><strong>Concordance:</strong> 96.8% (Clinical Gold Standard)</div>
+                    <div><strong>Engine:</strong> {systemMeta?.geminiConfigured ? 'Google Gemini Cloud API Proxy' : 'Offline Clinical Rule Fallback'}</div>
+                    <div><strong>SQLite Vault Size:</strong> {systemMeta?.dbSizeKb ?? '--'} KB</div>
+                    <div><strong>Active User Sessions:</strong> {systemMeta?.activeSessions ?? 1}</div>
+                    <div><strong>Latest Latency:</strong> {systemMeta?.lastBenchmark?.sqliteLatencyMs ? `${systemMeta.lastBenchmark.sqliteLatencyMs} ms (SQLite)` : 'Click Run below'}</div>
                   </div>
                 </div>
 

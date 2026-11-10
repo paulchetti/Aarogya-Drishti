@@ -18,13 +18,15 @@ export default function ClinicalSidebar({
   onNavigate,
   onLogout,
   onToggleCollapse,
-  isCollapsed = false
+  isCollapsed = false,
+  ehrCount = 0,
+  consultCount = 0,
 }) {
   const navItems = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'intake', label: 'Patient Intake & Reg', icon: UserPlus, badge: 'New' },
-    { id: 'ehr', label: 'EHR & Prescriptions', icon: FileText, badgeCount: 4 },
-    { id: 'consultations', label: 'Consultations', icon: CalendarCheck, badgeCount: 3 },
+    { id: 'intake', label: 'Patient Intake & Reg', icon: UserPlus },
+    { id: 'ehr', label: 'EHR & Prescriptions', icon: FileText, badgeCount: ehrCount > 0 ? ehrCount : null },
+    { id: 'consultations', label: 'Consultations', icon: CalendarCheck, badgeCount: consultCount > 0 ? consultCount : null },
     { id: 'questionnaire', label: 'Intake Questionnaire', icon: ClipboardList },
     { id: 'teleconsult', label: 'Teleconsult Suite', icon: Video, isLive: true },
   ];

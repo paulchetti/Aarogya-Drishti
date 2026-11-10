@@ -623,19 +623,30 @@ export default function CitizenPortalLayout({
               <PatientIntakeView
                 onStartTeleconsult={handleStartTeleconsult}
                 onOpenScreening={() => setIsScreeningOpen(true)}
+                currentUser={user}
+                matchedPatient={matchedPatient}
+                isCitizen={true}
               />
             )}
 
-            {activeModule === 'ehr' && <EHRHistoryView />}
+            {activeModule === 'ehr' && (
+              <EHRHistoryView patient={matchedPatient} currentUser={user} />
+            )}
 
             {activeModule === 'consultations' && (
-              <ScheduledConsultationsView onStartTeleconsult={handleStartTeleconsult} />
+              <ScheduledConsultationsView
+                onStartTeleconsult={handleStartTeleconsult}
+                patient={matchedPatient}
+                currentUser={user}
+              />
             )}
 
             {activeModule === 'questionnaire' && (
               <ClinicalQuestionnaireView
                 onStartTeleconsult={handleStartTeleconsult}
                 onNavigate={(view) => setActiveModule(view)}
+                patient={matchedPatient}
+                currentUser={user}
               />
             )}
 
@@ -674,7 +685,7 @@ export default function CitizenPortalLayout({
       />
 
       {/* AI Copilot Floating Chatbot */}
-      <AIChatBot dashboardType="phc_dashboard" />
+      <AIChatBot dashboardType="citizen_portal" activePatient={matchedPatient} />
     </div>
   );
 }

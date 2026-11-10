@@ -19,6 +19,7 @@ import CareContinuityModal from './CareContinuityModal';
 import PatientProfileView from '../clinical/PatientProfileView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
+import { fetchFollowups } from '../../services/workflowService';
 
 export default function PHCDashboard({
   user = null,
@@ -53,44 +54,48 @@ export default function PHCDashboard({
     return p.get('teleconsult') === 'true' || !!p.get('room');
   });
   const [selectedPatient, setSelectedPatient] = useState(null);
-  const [, setPatientSyncTick] = useState(0);
+  const [livePatients, setLivePatients] = useState(() => getAllPatients());
+  const [liveFollowups, setLiveFollowups] = useState([]);
 
   useEffect(() => {
-    const refresh = () => setPatientSyncTick((v) => v + 1);
+    const refresh = () => setLivePatients(getAllPatients());
     window.addEventListener('aarogya_patients_updated', refresh);
     syncPatientsFromServer();
+    fetchFollowups().then((rows) => setLiveFollowups(rows || [])).catch(() => {});
     return () => window.removeEventListener('aarogya_patients_updated', refresh);
   }, []);
 
-  const defaultDemoPatient = getAllPatients().find((p) => p.id === 'ADP-2026-0046') || getAllPatients()[0];
+  const activePatient = selectedPatient || livePatients.find((p) => p.id === 'ADP-2026-0046') || livePatients[0];
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
+    setIsMenuOpen(false);
     if (navName === 'Register New Patient' || navName === 'Direct / Walk-in Registration') {
       setIsPatientModalOpen(true);
     } else if (navName === 'Oral Checkup & AI Scan' || navName === 'Diagnostic & Triage Assessment') {
       setIsScreeningModalOpen(true);
     } else if (navName === 'Patient Medical Records' || navName === 'EHR Clinical Documentation') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsProfileViewOpen(true);
     } else if (navName === 'Patient Follow-Up & Care' || navName === 'Care Continuity Tracking') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsNavigationModalOpen(true);
     } else if (navName === 'Book Doctor Appointment' || navName === 'Appointment Scheduling & Slot Management') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsAppointmentModalOpen(true);
     } else if (navName === 'Clinic Reports & Summary' || navName === 'Facility Utilization & Clinical Reports') {
       setIsFacilityReportModalOpen(true);
     } else if (navName === 'Doctor Profile' || navName === 'Clinician Profile & Credentials') {
       setIsProfileModalOpen(true);
     } else if (navName === 'Video Call with Doctor' || navName === 'Virtual Consultation Queue') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsTelehealthOpen(true);
     } else if (navName === 'Referred Patients List' || navName === 'Inbound Referral Triage Queue') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsReferralModalOpen(true);
-    } else if (onToast) {
-      onToast(`Navigating to ${navName}`);
+    } else {
+      setIsTelehealthOpen(false);
+      setIsProfileViewOpen(false);
     }
   };
 
@@ -103,15 +108,15 @@ export default function PHCDashboard({
         setIsScreeningModalOpen(true);
         break;
       case 'initiate-referral':
-        setSelectedPatient(defaultDemoPatient);
+        setSelectedPatient(activePatient);
         setIsReferralModalOpen(true);
         break;
       case 'appointment-scheduling':
-        setSelectedPatient(defaultDemoPatient);
+        setSelectedPatient(activePatient);
         setIsAppointmentModalOpen(true);
         break;
       case 'virtual-consultation-queue':
-        setSelectedPatient(defaultDemoPatient);
+        setSelectedPatient(activePatient);
         setIsTelehealthOpen(true);
         break;
       case 'facility-reports':
@@ -121,7 +126,7 @@ export default function PHCDashboard({
         setIsProfileModalOpen(true);
         break;
       case 'care-continuity':
-        setSelectedPatient(defaultDemoPatient);
+        setSelectedPatient(activePatient);
         setIsNavigationModalOpen(true);
         break;
       default:
@@ -130,13 +135,16 @@ export default function PHCDashboard({
   };
 
   const handlePatientSaved = (patient) => {
+    setSelectedPatient(patient);
+    setLivePatients(getAllPatients());
     if (onToast) onToast(`Registration complete for ${patient.name} (${patient.id})`);
   };
 
   const handleScreeningComplete = (payload) => {
     const action = typeof payload === 'string' ? payload : payload?.action;
+    setLivePatients(getAllPatients());
     if (action === 'refer') {
-      setSelectedPatient(defaultDemoPatient);
+      setSelectedPatient(activePatient);
       setIsReferralModalOpen(true);
       if (onToast) onToast('Opening Specialist Referral Form...');
     } else {
@@ -165,7 +173,7 @@ export default function PHCDashboard({
         userMandal={clinicianMandal}
         userAvatar={clinicianAvatar}
         demoMode={demoMode}
-        notificationCount={3}
+        notificationCount={0}
         onSwitchDashboard={onSwitchDashboard}
         onChangePassword={onChangePassword}
         onLogout={onLogout}
@@ -195,7 +203,7 @@ export default function PHCDashboard({
             {isTelehealthOpen ? (
               <div style={{ marginBottom: '24px' }}>
                 <TeleconsultationSuite
-                  patientData={selectedPatient || defaultDemoPatient}
+                  patientData={activePatient}
                   currentUser={user}
                   currentUserRole="doctor"
                   onEndCall={() => setIsTelehealthOpen(false)}
@@ -212,19 +220,19 @@ export default function PHCDashboard({
                   mandal={clinicianMandal}
                 />
 
-                {/* 4 Stat Metric Cards with Exact Bottom Colored Lines */}
-                <StatCards />
+                {/* 4 Stat Metric Cards computed live from SQLite registry */}
+                <StatCards patients={livePatients} />
 
-                {/* Middle 2 Charts (Screening Overview + Lesion Types) */}
+                {/* Middle 2 Charts computed live from SQLite registry */}
                 <div className="charts-dual-row">
-                  <ScreeningChart />
-                  <LesionDonutChart />
+                  <ScreeningChart patients={livePatients} followups={liveFollowups} />
+                  <LesionDonutChart patients={livePatients} />
                 </div>
 
                 {/* Recent Patients Table */}
                 <RecentPatientsTable
                   onViewPatient={(p) => {
-                    setSelectedPatient(p || defaultDemoPatient);
+                    setSelectedPatient(p || activePatient);
                     setIsProfileViewOpen(true);
                   }}
                 />
@@ -260,14 +268,14 @@ export default function PHCDashboard({
         isOpen={isScreeningModalOpen}
         onClose={() => setIsScreeningModalOpen(false)}
         onComplete={handleScreeningComplete}
-        patient={selectedPatient || defaultDemoPatient}
+        patient={activePatient}
         currentUser={user}
       />
 
       {/* Escalate Specialist Referral Modal */}
       <InitiateReferralModal
         isOpen={isReferralModalOpen}
-        patient={selectedPatient || defaultDemoPatient}
+        patient={activePatient}
         currentUser={user}
         onClose={() => setIsReferralModalOpen(false)}
         onReferralCreated={(updated) => {
@@ -283,7 +291,7 @@ export default function PHCDashboard({
       {/* Appointment Scheduling & Slot Management Modal (Modules E & F) */}
       <AppointmentSchedulingModal
         isOpen={isAppointmentModalOpen}
-        initialPatient={selectedPatient || defaultDemoPatient}
+        initialPatient={activePatient}
         currentUser={user}
         onClose={() => setIsAppointmentModalOpen(false)}
         onAppointmentBooked={(confirmation) => {
@@ -318,7 +326,7 @@ export default function PHCDashboard({
       {/* Care Continuity Tracking & Longitudinal Patient Navigation Console (Modules H & I) */}
       <CareContinuityModal
         isOpen={isNavigationModalOpen}
-        initialPatient={selectedPatient || defaultDemoPatient}
+        initialPatient={activePatient}
         currentUser={user}
         onClose={() => setIsNavigationModalOpen(false)}
       />
@@ -326,7 +334,7 @@ export default function PHCDashboard({
       {/* Patient Profile View (Matching Source Image 1) */}
       {isProfileViewOpen && (
         <PatientProfileView
-          patient={selectedPatient || defaultDemoPatient}
+          patient={activePatient}
           currentUser={{
             name: clinicianName,
             role: `${clinicianRole} (${clinicianRegId})`,
@@ -342,7 +350,7 @@ export default function PHCDashboard({
       )}
 
       {/* AI Clinical Copilot Chatbot */}
-      <AIChatBot dashboardType="phc_dashboard" />
+      <AIChatBot dashboardType="phc_dashboard" activePatient={activePatient} />
     </div>
   );
 }

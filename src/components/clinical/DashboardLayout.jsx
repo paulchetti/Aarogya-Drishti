@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './clinicalDashboard.css';
 import ClinicalSidebar from './ClinicalSidebar';
 import TopNavbar from './TopNavbar';
@@ -9,29 +9,62 @@ import ScheduledConsultationsView from './ScheduledConsultationsView';
 import ClinicalQuestionnaireView from './ClinicalQuestionnaireView';
 import TeleconsultationSuite from './TeleconsultationSuite';
 import PrescriptionModal from './PrescriptionModal';
+import {
+  fetchUserSettings,
+  saveUserSettings,
+  fetchEhrDocuments,
+  fetchSchedules,
+} from '../../services/workflowService';
+import { syncPatientsFromServer } from '../../services/referralRoutingService';
 
 export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPortal }) {
   const [currentView, setCurrentView] = useState('overview'); // 'overview' | 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'settings' | 'help'
   const [activePatientForTeleconsult, setActivePatientForTeleconsult] = useState(null);
   const [selectedReportForModal, setSelectedReportForModal] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedPeriod, setSelectedPeriod] = useState('All Time');
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
+  const [badgeCounts, setBadgeCounts] = useState({ ehr: 0, consults: 0 });
   const [currentUser, setCurrentUser] = useState(
     user || {
-      name: 'Dr. Andrew',
-      fullName: 'Dr. Andrew Sharma',
-      email: 'andrew.sharma@aarogyadrishti.in',
+      name: 'Attending Clinician',
+      fullName: 'Attending Medical Officer',
+      email: 'clinician@aarogyadrishti.in',
       role: 'doctor',
-      avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80'
     }
   );
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
-  // Toggle user role between citizen and doctor/staff
+  useEffect(() => {
+    if (user) setCurrentUser(user);
+  }, [user]);
+
+  useEffect(() => {
+    Promise.all([
+      syncPatientsFromServer().catch(() => null),
+      fetchEhrDocuments().catch(() => []),
+      fetchSchedules().catch(() => ({ slots: [] })),
+      fetchUserSettings().catch(() => null),
+    ]).then(([, docs, sched, settings]) => {
+      setBadgeCounts({
+        ehr: Array.isArray(docs) ? docs.length : 0,
+        consults: (sched?.slots || []).filter((s) => s.status === 'booked').length,
+      });
+      if (settings?.displayName) {
+        setCurrentUser((prev) => ({
+          ...prev,
+          name: settings.displayName || prev.name,
+          email: settings.email || prev.email,
+        }));
+      }
+    });
+  }, []);
+
+  // Toggle user role view cleanly while preserving identity
   const handleRoleToggle = () => {
     setCurrentUser((prev) => ({
       ...prev,
       role: prev.role === 'citizen' ? 'doctor' : 'citizen',
-      name: prev.role === 'citizen' ? 'Dr. Andrew' : 'Citizen Rahul'
     }));
   };
 
@@ -46,6 +79,18 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
     setSelectedReportForModal(patient);
   };
 
+  const handleSaveSettings = async () => {
+    const saved = await saveUserSettings({
+      displayName: currentUser.name,
+      email: currentUser.email,
+      facilityName: currentUser.facility || 'ITDA Paderu Health Network',
+    });
+    if (saved) {
+      setSettingsSavedMsg('Settings persisted to SQLite successfully.');
+      setTimeout(() => setSettingsSavedMsg(''), 3500);
+    }
+  };
+
   return (
     <div className="dashboard-root">
       {/* Left Navigation Sidebar */}
@@ -55,6 +100,8 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
         onLogout={onLogout}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
         isCollapsed={isSidebarCollapsed}
+        ehrCount={badgeCounts.ehr}
+        consultCount={badgeCounts.consults}
       />
 
       {/* Main Wrapper */}
@@ -64,6 +111,8 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
           onRoleToggle={handleRoleToggle}
           onSearch={setSearchQuery}
           searchQuery={searchQuery}
+          selectedPeriod={selectedPeriod}
+          onPeriodChange={setSelectedPeriod}
           onNavigate={setCurrentView}
           onSwitchToCitizenPortal={onSwitchToCitizenPortal}
           onLogout={onLogout}
@@ -75,24 +124,29 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
             onNavigate={setCurrentView}
             onStartTeleconsult={handleStartTeleconsult}
             onOpenReport={handleOpenReport}
+            searchQuery={searchQuery}
+            selectedPeriod={selectedPeriod}
           />
         )}
 
         {currentView === 'intake' && (
           <PatientIntakeView
             onStartTeleconsult={handleStartTeleconsult}
+            currentUser={currentUser}
           />
         )}
 
         {currentView === 'ehr' && (
           <EHRHistoryView
             onOpenPrescription={(rx) => setSelectedReportForModal(rx)}
+            currentUser={currentUser}
           />
         )}
 
         {currentView === 'consultations' && (
           <ScheduledConsultationsView
             onStartTeleconsult={handleStartTeleconsult}
+            currentUser={currentUser}
           />
         )}
 
@@ -168,8 +222,11 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
                 </div>
               </div>
 
-              <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                <button className="btn-primary" onClick={() => alert('Settings saved successfully!')}>
+              <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                {settingsSavedMsg ? (
+                  <span style={{ color: '#059669', fontWeight: 700, fontSize: '0.88rem' }}>{settingsSavedMsg}</span>
+                ) : <span />}
+                <button className="btn-primary" onClick={handleSaveSettings}>
                   Save Changes
                 </button>
               </div>
@@ -204,6 +261,7 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
       {selectedReportForModal && (
         <PrescriptionModal
           patient={selectedReportForModal}
+          currentUser={currentUser}
           onClose={() => setSelectedReportForModal(null)}
         />
       )}
