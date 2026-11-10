@@ -75,6 +75,29 @@ export function getMimeType(dataUrl) {
   return match ? match[1] : 'image/jpeg';
 }
 
+// Convert local/relative sample URL into Data URL so backend AI proxy receives real image bytes
+async function resolveImageDataUrl(input) {
+  if (!input || typeof input !== 'string') return input;
+  if (input.startsWith('data:')) return input;
+  if (typeof fetch !== 'undefined' && (input.startsWith('/') || input.startsWith('http'))) {
+    try {
+      const resp = await fetch(input);
+      if (resp.ok && typeof FileReader !== 'undefined') {
+        const blob = await resp.blob();
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+    } catch {
+      // ignore conversion errors
+    }
+  }
+  return input;
+}
+
 /**
  * Perform Multimodal Oral Cancer Diagnostic Analysis using Gemini API
  *
@@ -84,8 +107,9 @@ export function getMimeType(dataUrl) {
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
   const apiKey = getGeminiApiKey();
-  const rawBase64 = cleanBase64(imageBase64);
-  const mimeType = getMimeType(imageBase64);
+  const normalizedDataUrl = await resolveImageDataUrl(imageBase64);
+  const rawBase64 = cleanBase64(normalizedDataUrl);
+  const mimeType = getMimeType(normalizedDataUrl);
 
   const site = patientMeta.site || 'Oral Cavity (Unspecified)';
   const habits = patientMeta.habits || 'Unspecified (e.g. tobacco chewing, betel nut, reverse smoking, alcohol)';
@@ -98,7 +122,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
       method: 'POST',
       headers: apiKey ? { 'x-gemini-key': apiKey } : {},
       body: {
-        imageBase64,
+        imageBase64: normalizedDataUrl,
         mimeType,
         patientContext: { site, habits, ageSex, patientId },
       },
@@ -179,8 +203,8 @@ You MUST output ONLY a valid JSON object matching the exact structure below, wit
   "summaryNarrative": "A concise 2-3 sentence paragraph summarizing the oncological evaluation and guidance for the attending clinician or patient."
 }`;
 
-  // Try modern Gemini model endpoints in order of preference
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+  // Try current Gemini 3.x models in order of capability & availability
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
   let lastError = null;
 
   for (const model of modelsToTry) {
@@ -221,7 +245,7 @@ You MUST output ONLY a valid JSON object matching the exact structure below, wit
       if (!response.ok) {
         const errorBody = await response.text();
         console.warn(`Gemini API error on model ${model}:`, response.status, errorBody);
-        if (response.status === 400 || response.status === 403 || response.status === 404) {
+        if ([400, 403, 404, 429, 503].includes(response.status)) {
           lastError = new Error(`API Error (${response.status}): ${errorBody}`);
           continue; // try next model
         }

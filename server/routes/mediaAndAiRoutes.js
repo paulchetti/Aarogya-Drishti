@@ -76,13 +76,17 @@ Patient Context:
 - Demographic: ${patientContext.ageSex || 'Adult Rural Tribal Patient'}
 - Risk Habits / Exposure: ${patientContext.habits || 'Tobacco chewing / Reverse smoking'}
 
-Return strictly valid JSON:
+Return strictly valid JSON matching this exact structure (no markdown code fences):
 {
+  "classification": "NORMAL" | "BENIGN" | "OPMD_LOW_RISK" | "OPMD_HIGH_RISK" | "SUSPICIOUS_MALIGNANCY",
+  "categoryName": "<Clinical Category Name>",
+  "clinicalImpression": "<Concise presumptive diagnosis headline>",
   "confidenceScore": <number 0-100>,
-  "classification": "<High Suspicion | Moderate Suspicion | Low Suspicion | Routine>",
-  "clinicalImpression": "<Concise clinical diagnosis headline>",
+  "urgency": "ROUTINE" | "MODERATE" | "HIGH_PRIORITY" | "CRITICAL_URGENT",
+  "urgencyLabel": "<Short urgency banner text>",
+  "anatomicalSite": "<Specific anatomical location>",
+  "visualBiomarkers": ["Visual feature 1", "Visual feature 2", "Visual feature 3"],
   "lesionColorTexture": "<Observation of color & surface morphology>",
-  "anatomicalLocationDetail": "<Specific anatomical location>",
   "riskFactorCorrelation": "<Correlation with patient habits>",
   "cancerRiskAssessment": "<Scientific malignancy progression risk statement>",
   "clinicalActionPlan": ["Step 1", "Step 2", "Step 3", "Step 4"],
@@ -95,7 +99,7 @@ Return strictly valid JSON:
   "summaryNarrative": "<Concise 2-3 sentence summary>"
 }`;
 
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
   for (const model of modelsToTry) {
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;

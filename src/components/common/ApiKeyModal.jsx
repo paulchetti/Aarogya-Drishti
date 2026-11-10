@@ -27,21 +27,13 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }) {
     setTestResult(null);
 
     try {
-      // Test the key with a quick test prompt to Gemini 2.5 Flash
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${trimmed}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: 'Ping test. Reply with: OK' }] }],
-          generationConfig: { maxOutputTokens: 10 },
-        }),
-      });
+      const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+      let verified = false;
+      let lastStatus = 0;
 
-      if (!res.ok) {
-        // Fallback test on gemini-1.5-flash
-        const endpoint15 = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${trimmed}`;
-        const res15 = await fetch(endpoint15, {
+      for (const model of models) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${trimmed}`;
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -49,11 +41,15 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }) {
             generationConfig: { maxOutputTokens: 10 },
           }),
         });
-
-        if (!res15.ok) {
-          const errText = await res.text();
-          throw new Error(`API verification failed (${res.status}): Please check that your key is correct and has Gemini API access.`);
+        lastStatus = res.status;
+        if (res.ok) {
+          verified = true;
+          break;
         }
+      }
+
+      if (!verified) {
+        throw new Error(`API verification failed (${lastStatus}): Please check that your key is correct and has Gemini API access.`);
       }
 
       setGeminiApiKey(trimmed);

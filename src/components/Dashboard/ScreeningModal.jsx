@@ -313,25 +313,18 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     };
 
     try {
-      if (hasGeminiApiKey()) {
-        // Real Gemini Multimodal AI API Call
-        const result = await analyzeOralLesionWithGemini(capturedImage, patientMeta);
-        setGeminiResult(result);
-        setStep(2);
-      } else {
-        // If no API key configured yet, prompt or run comprehensive clinical literature fallback
-        console.info('No Gemini API key found. Using grounded clinical oncology rule-engine fallback.');
-        const fallback = getOfflineClinicalEvaluation(selectedSite, selectedHabit);
-        fallback.isFallback = true;
-        setGeminiResult(fallback);
-        setStep(2);
-      }
+      // Always try Render/Express backend proxy (/api/ai/analyze) first (uses server-side GEMINI_API_KEY),
+      // or optional local API key, before falling back to the offline clinical oncology rule engine.
+      const result = await analyzeOralLesionWithGemini(capturedImage, patientMeta);
+      setGeminiResult(result);
+      setStep(2);
     } catch (err) {
-      console.error('Gemini oral oncology analysis failed:', err);
-      // Graceful fallback to peer-reviewed clinical knowledge base if network or key issue
+      console.info('Falling back to grounded clinical oncology rule-engine:', err?.message || err);
       const fallback = getOfflineClinicalEvaluation(selectedSite, selectedHabit);
       fallback.isFallback = true;
-      fallback.apiErrorMessage = err.message;
+      if (err?.message && err.message !== 'MISSING_API_KEY') {
+        fallback.apiErrorMessage = err.message;
+      }
       setGeminiResult(fallback);
       setStep(2);
     } finally {
