@@ -224,6 +224,22 @@ export default function ANMPortalLayout({
 
             {/* Right: Worker Profile + Switchers + Logout */}
             <div className="patient-header-right">
+              <button
+                type="button"
+                className="patient-logout-btn"
+                onClick={handleOpenTeleconsultLobby}
+                aria-label={language === 'te' ? 'వీడియో కాల్ ప్రారంభించండి లేదా చేరండి' : 'Start or join a video call'}
+                title={language === 'te' ? 'వీడియో సంప్రదింపు' : 'Video Consultation'}
+                style={{
+                  background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)',
+                }}
+              >
+                <Video size={15} />
+                <span>{language === 'te' ? 'వీడియో కాల్' : 'Video Call'}</span>
+              </button>
               {ringingInvites.length > 0 && (
                 <button
                   type="button"
