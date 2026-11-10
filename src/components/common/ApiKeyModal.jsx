@@ -1,76 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { getGeminiApiKey, setGeminiApiKey, hasGeminiApiKey } from '../../services/geminiOralCancerService';
+import React, { useEffect } from 'react';
 
-export default function ApiKeyModal({ isOpen, onClose, onKeySaved }) {
-  const [apiKey, setApiKey] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null); // { success: boolean, message: string }
-
+export default function ApiKeyModal({ isOpen, onClose }) {
   useEffect(() => {
-    if (isOpen) {
-      setApiKey(getGeminiApiKey());
-      setTestResult(null);
+    if (isOpen && typeof localStorage !== 'undefined') {
+      localStorage.removeItem('aarogya_gemini_api_key');
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  const handleSave = async () => {
-    const trimmed = apiKey.trim();
-    if (!trimmed) {
-      setTestResult({ success: false, message: 'Please enter a valid Gemini API key.' });
-      return;
-    }
-
-    setTesting(true);
-    setTestResult(null);
-
-    try {
-      const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-      let verified = false;
-      let lastStatus = 0;
-
-      for (const model of models) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${trimmed}`;
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Ping test. Reply with: OK' }] }],
-            generationConfig: { maxOutputTokens: 10 },
-          }),
-        });
-        lastStatus = res.status;
-        if (res.ok) {
-          verified = true;
-          break;
-        }
-      }
-
-      if (!verified) {
-        throw new Error(`API verification failed (${lastStatus}): Please check that your key is correct and has Gemini API access.`);
-      }
-
-      setGeminiApiKey(trimmed);
-      setTestResult({ success: true, message: 'Gemini AI successfully connected! Real multimodal diagnostic engine is active.' });
-      if (onKeySaved) onKeySaved(trimmed);
-      setTimeout(() => {
-        onClose();
-      }, 1400);
-    } catch (err) {
-      setTestResult({ success: false, message: err.message || 'Verification failed. Please check your key.' });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const handleRemoveKey = () => {
-    setGeminiApiKey('');
-    setApiKey('');
-    setTestResult({ success: true, message: 'API key removed. Using clinical knowledge fallback engine.' });
-    if (onKeySaved) onKeySaved('');
-  };
 
   return (
     <div
@@ -122,10 +59,10 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }) {
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
-                Connect Gemini AI Engine
+                Connect Gemini AI Screening
               </h3>
               <p style={{ margin: '3px 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                Real-time Multimodal Oral Cancer &amp; OPMD Diagnostic Detection
+                AI-assisted oral image screening (not a diagnosis)
               </p>
             </div>
           </div>
@@ -163,166 +100,37 @@ export default function ApiKeyModal({ isOpen, onClose, onKeySaved }) {
             lineHeight: 1.45,
           }}
         >
-          <strong>Clinical Diagnostic Engine:</strong>
+          <strong>Image-screening service:</strong>
           <div>
-            Powered by Google Gemini multimodal AI, trained to evaluate oral mucosal photographs against WHO,
-            American Cancer Society, Cleveland Clinic, and National Oral Cancer Registry (NOCR) criteria.
+            Uses Google Gemini to describe visible features for clinician review. A photograph cannot confirm or rule out cancer;
+            clinical examination and, when indicated, biopsy are required.
           </div>
         </div>
 
-        {/* Input Field */}
-        <div style={{ marginBottom: '16px' }}>
-          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-            Google Gemini API Key
-          </label>
-          <div style={{ position: 'relative' }}>
-            <input
-              type={showKey ? 'text' : 'password'}
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Enter your Gemini API Key (e.g. AIzaSy...)"
-              style={{
-                width: '100%',
-                padding: '10px 42px 10px 14px',
-                borderRadius: '10px',
-                border: '1.5px solid #cbd5e1',
-                fontSize: '0.88rem',
-                outline: 'none',
-                color: '#0f172a',
-                fontFamily: showKey ? 'monospace' : 'inherit',
-                boxSizing: 'border-box',
-              }}
-              onFocus={(e) => (e.target.style.borderColor = '#0d9488')}
-              onBlur={(e) => (e.target.style.borderColor = '#cbd5e1')}
-            />
-            <button
-              type="button"
-              onClick={() => setShowKey((prev) => !prev)}
-              style={{
-                position: 'absolute',
-                right: '10px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                color: '#64748b',
-                cursor: 'pointer',
-                fontSize: '14px',
-                padding: '4px',
-              }}
-              title={showKey ? 'Hide key' : 'Show key'}
-            >
-              {showKey ? '👁️' : '🔒'}
-            </button>
-          </div>
-
-          <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-              Your key is saved locally in your browser.
-            </span>
-            <a
-              href="https://aistudio.google.com/app/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                color: '#0d9488',
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              Get free Gemini Key ↗
-            </a>
-          </div>
+        <div style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: '#f8fafc', color: '#334155', fontSize: '0.82rem', lineHeight: 1.5 }}>
+          Configure <code>GEMINI_API_KEY</code> in the backend environment and restart the server. API keys are never entered or stored in the browser. If the server is not configured, no image-based report will be generated.
         </div>
-
-        {/* Test Result Message */}
-        {testResult && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: '10px',
-              marginBottom: '16px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              backgroundColor: testResult.success ? '#dcfce7' : '#fee2e2',
-              color: testResult.success ? '#15803d' : '#b91c1c',
-              border: `1px solid ${testResult.success ? '#86efac' : '#fca5a5'}`,
-            }}
-          >
-            {testResult.success ? '✓ ' : '⚠ '}
-            {testResult.message}
-          </div>
-        )}
 
         {/* Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '10px' }}>
-          {hasGeminiApiKey() ? (
-            <button
-              type="button"
-              onClick={handleRemoveKey}
-              style={{
-                background: '#fef2f2',
-                color: '#dc2626',
-                border: '1px solid #fecaca',
-                padding: '8px 14px',
-                borderRadius: '10px',
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Remove Key
-            </button>
-          ) : (
-            <div />
-          )}
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                background: '#f8fafc',
-                color: '#475569',
-                border: '1px solid #cbd5e1',
-                padding: '8px 16px',
-                borderRadius: '10px',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={testing || !apiKey.trim()}
-              style={{
-                background: testing ? '#94a3b8' : 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
-                color: '#ffffff',
-                border: 'none',
-                padding: '8px 20px',
-                borderRadius: '10px',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                cursor: testing ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 12px rgba(13, 148, 136, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              {testing ? 'Verifying Key...' : 'Verify & Connect Gemini AI'}
-            </button>
-          </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: '#f8fafc',
+              color: '#475569',
+              border: '1px solid #cbd5e1',
+              padding: '8px 16px',
+              borderRadius: '10px',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Close
+          </button>
         </div>
       </div>
     </div>
   );
 }
-

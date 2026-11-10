@@ -746,27 +746,7 @@ export const INITIAL_DEMO_PATIENTS = [
         quality: { lighting: 'Optimal', blur: 'Clear Focus', glare: 'Controlled' },
       },
     ],
-    aiAssessment: {
-      finding: 'suspicious_finding',
-      classification: 'High Suspicion - Potentially Malignant (Precancer)',
-      concordanceScore: 89.4,
-      visualBiomarkers: [
-        'Localized mucosal thickening with irregular indurated margins',
-        'Stippled erythematous ulceration on hard palate',
-        'Keratotic leukoplakic border around minor salivary gland orifices',
-      ],
-      riskFactorCorrelation: 'Strong correlation with Adda Poga reverse smoking practice prevalent in tribal agency',
-      cancerRiskAssessment: 'Requires urgent histopathological biopsy confirmation to rule out early micro-invasive SCC',
-      modelUsed: 'Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)',
-      modelProvenance: 'Research & Screening Decision Support Model • Non-Diagnostic',
-      notForClinicalUseDisclaimer: '⚠️ DEMONSTRATION MODEL ONLY — NOT VALIDATED CANCER DETECTOR. Does not replace biopsy/pathology.',
-      doctorAgreement: {
-        status: 'agreed',
-        clinicianName: 'Dr. Sandeep Kumar, MBBS',
-        signedAt: 'Today, 09:15 AM',
-        notes: 'Confirmed clinical presentation matches Adda Poga keratosis. Urgent 3-way teleconsultation initiated.',
-      },
-    },
+    aiAssessment: null,
     referral: {
       referralId: 'REF-ITDA-2026-0046',
       referralDate: 'Today, 09:15 AM',
@@ -927,20 +907,7 @@ export const INITIAL_DEMO_PATIENTS = [
         quality: { lighting: 'Optimal', blur: 'Clear Focus', glare: 'Controlled' },
       },
     ],
-    aiAssessment: {
-      finding: 'suspicious_finding',
-      classification: 'High Suspicion - Erythroplakic Lesion',
-      concordanceScore: 94.2,
-      modelUsed: 'Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)',
-      modelProvenance: 'Research & Screening Decision Support Model • Non-Diagnostic',
-      notForClinicalUseDisclaimer: '⚠️ DEMONSTRATION MODEL ONLY — NOT VALIDATED CANCER DETECTOR.',
-      doctorAgreement: {
-        status: 'agreed',
-        clinicianName: 'Dr. M. Prasad, MBBS',
-        signedAt: 'Yesterday, 05:00 PM',
-        notes: 'Erythroplakia has >85% histological dysplasia risk. Immediate specialist biopsy authorized.',
-      },
-    },
+    aiAssessment: null,
     referral: {
       referralId: 'REF-2025-089',
       referralDate: '14 Apr 2025',
@@ -1027,15 +994,7 @@ export const INITIAL_DEMO_PATIENTS = [
     ],
     consents: { examinationConsent: true, imagingConsent: true, teleconsultConsent: true, dataProcessingConsent: true },
     oralPhotos: [],
-    aiAssessment: {
-      finding: 'suspicious_finding',
-      classification: 'Malignancy Alert - Invasive Carcinoma Suspicion',
-      concordanceScore: 96.8,
-      modelUsed: 'Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)',
-      modelProvenance: 'Research & Screening Decision Support Model • Non-Diagnostic',
-      notForClinicalUseDisclaimer: '⚠️ DEMONSTRATION MODEL ONLY — NOT VALIDATED CANCER DETECTOR.',
-      doctorAgreement: { status: 'agreed', clinicianName: 'Dr. Kavitha S., MBBS', signedAt: '14 Apr 2025' },
-    },
+    aiAssessment: null,
     referral: {
       referralId: 'REF-2025-088',
       referralDate: '14 Apr 2025',
@@ -1076,6 +1035,7 @@ export const INITIAL_DEMO_PATIENTS = [
 ];
 
 const STORAGE_KEY = 'aarogya_patients_db';
+const LEGACY_SYNTHETIC_AI_MODEL_MARKERS = ['Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)', 'Offline Fallback'];
 
 // Initialize and retrieve all patients from localStorage
 export function getAllPatients() {
@@ -1092,6 +1052,13 @@ export function getAllPatients() {
     INITIAL_DEMO_PATIENTS.forEach((demo) => {
       if (!parsed.some((p) => p.id === demo.id)) {
         parsed.push(demo);
+        updated = true;
+      }
+    });
+    parsed.forEach((patient) => {
+      const modelUsed = typeof patient.aiAssessment?.modelUsed === 'string' ? patient.aiAssessment.modelUsed : '';
+      if (LEGACY_SYNTHETIC_AI_MODEL_MARKERS.some((marker) => modelUsed.includes(marker))) {
+        patient.aiAssessment = null;
         updated = true;
       }
     });
@@ -1534,14 +1501,23 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
       site: site || 'Oral Cavity',
       url: image,
       capturedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      quality: { lighting: 'Optimal', blur: 'Clear Focus', glare: 'Controlled' },
     });
   }
   if (aiResult) {
+    const classification = String(aiResult.classification || '').toUpperCase();
     target.aiAssessment = {
-      finding: (aiResult.classification || '').toLowerCase().includes('low') ? 'no_suspicious_finding' : 'suspicious_finding',
+      finding: classification === 'INDETERMINATE'
+        ? 'assessment_inconclusive'
+        : classification === 'NORMAL' || classification === 'BENIGN'
+        ? 'no_suspicious_finding'
+        : 'suspicious_finding',
       classification: aiResult.classification,
-      concordanceScore: aiResult.confidenceScore,
+      clinicalImpression: aiResult.clinicalImpression,
+      imageQuality: aiResult.imageQuality,
+      anatomicalSite: aiResult.anatomicalSite,
+      visualBiomarkers: aiResult.visualBiomarkers,
+      urgency: aiResult.urgency,
+      urgencyLabel: aiResult.urgencyLabel,
       modelUsed: aiResult.modelUsed,
       doctorAgreement: {
         status: action === 'refer' ? 'agreed' : 'deferred',
@@ -1556,7 +1532,7 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: clinicianSignature || 'Attending Medical Officer',
     action: `Oral Cavity Screening (${site || 'Oral Mucosa'})`,
-    details: `${aiResult?.classification || 'Visual Exam'} (${aiResult?.confidenceScore || '--'}%).`,
+    details: `${aiResult?.classification || 'Visual Exam'}${aiResult?.imageQuality ? ` • Image quality: ${aiResult.imageQuality}` : ''}.`,
   });
 
   all[index] = target;

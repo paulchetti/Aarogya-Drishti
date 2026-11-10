@@ -2,9 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/aiChatBot.css';
 import { useLanguage } from '../../context/LanguageContext';
 import {
-  hasGeminiApiKey,
   analyzeOralLesionWithGemini,
-  getOfflineClinicalEvaluation,
   askDrishtiClinicalAssistant,
 } from '../../services/geminiOralCancerService';
 import {
@@ -564,21 +562,12 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
       setIsTyping(true);
 
       try {
-        let result = null;
-        try {
-          result = await analyzeOralLesionWithGemini(dataUrl, {
-            site: 'Oral Cavity',
-            habits: 'Habit history under review',
-            patientId: activePatient?.id || 'CHAT-UPLOAD',
-          });
-        } catch {
-          result = getOfflineClinicalEvaluation('Buccal Mucosa (Cheek)', 'tobacco');
-          result.isFallback = true;
-        }
+        const result = await analyzeOralLesionWithGemini(dataUrl, {});
 
         const botMsgText = `**${result.categoryName || 'Oral Oncology Diagnostic Assessment'}**
 • **Clinical Impression:** ${result.clinicalImpression}
-• **Classification:** \`${result.classification}\` (Concordance: **${result.confidenceScore}%**)
+• **Visual screening category:** \`${result.classification}\`
+• **Image quality:** ${result.imageQuality}
 • **Urgency:** ${result.urgencyLabel || 'Clinical review indicated'}
 
 **Detected Visual Biomarkers:**
@@ -596,9 +585,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
           sender: 'bot',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           text: botMsgText,
-          citation: result.modelUsed
-            ? `Multimodal Engine: Google Gemini (${result.modelUsed}) • WHO 5th Ed`
-            : `Grounded in NOCR India & ScienceDirect Oncology Literature`,
+          citation: `AI-assisted image screening only—not a diagnosis • ${result.modelUsed || 'Model not reported'}`,
           diagnosticResult: result,
         };
 
@@ -608,8 +595,8 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
         const errorMessage = {
           sender: 'bot',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          text: `⚠️ Could not complete Gemini multimodal photo evaluation: ${err.message}. Please verify your Gemini API key using the 🔑 button in the header.`,
-          citation: 'Error Diagnostic Fallback',
+          text: `⚠️ No image-based report was generated: ${err.message}. Retry after the live analysis service is configured, or arrange a clinician examination.`,
+          citation: 'No screening result available',
         };
         setMessages((prev) => [...prev, errorMessage]);
       } finally {

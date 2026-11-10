@@ -146,7 +146,9 @@ export default function SpecialistDashboard({
       lesion: p.symptoms?.[0]?.label || p.aiAssessment?.classification || 'Oral Mucosal Lesion',
       risk: p.aiAssessment?.finding === 'suspicious_finding' ? 'High Suspicion' : 'Under Review',
       riskClass: p.aiAssessment?.finding === 'suspicious_finding' ? 'suspicious' : 'under-review',
-      aiConfidence: `${p.aiAssessment?.concordanceScore || 85}%`,
+      aiConfidence: p.aiAssessment?.concordanceScore != null
+        ? `${p.aiAssessment.concordanceScore}%`
+        : 'Not reported',
       triageDate: p.referral?.referralDate || p.registrationDate || 'Active',
       status: p.status === 'biopsy_endorsed' ? 'Biopsy Endorsed' : 'Urgent Review',
       statusClass: p.status === 'biopsy_endorsed' ? 'follow-up' : 'under-review',
@@ -636,7 +638,7 @@ export default function SpecialistDashboard({
                           <th>{language === 'te' ? 'రోగి పేరు' : 'Patient Name'}</th>
                           <th>{language === 'te' ? 'రిఫర్ చేసిన పీహెచ్‌సీ' : 'Referring PHC'}</th>
                           <th>{language === 'te' ? 'అనుమానిత గాయం' : 'Suspected Lesion'}</th>
-                          <th>{language === 'te' ? 'ఏఐ కచ్చితత్వం' : 'AI Confidence'}</th>
+                          <th>{language === 'te' ? 'ఏఐ స్కోరు' : 'AI score'}</th>
                           <th>{language === 'te' ? 'ట్రయాజ్ స్థితి' : 'Triage Status'}</th>
                           <th style={{ textAlign: 'right' }}>{language === 'te' ? 'స్పెషలిస్ట్ చర్య' : 'Specialist Action'}</th>
                         </tr>
@@ -1072,7 +1074,7 @@ export default function SpecialistDashboard({
                               alignSelf: 'flex-start',
                             }}
                           >
-                            AI: {selectedReviewCase.aiConfidence} Concordance
+                            AI score: {selectedReviewCase.aiConfidence}
                           </span>
                           <span
                             style={{

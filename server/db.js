@@ -433,6 +433,19 @@ function seedIfEmpty() {
     }
   }
 
+  const legacyDemoReports = db.prepare(
+    "SELECT id, data_json FROM patients WHERE data_json LIKE '%Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)%' OR data_json LIKE '%Offline Fallback%'"
+  ).all();
+  const updateLegacyReport = db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?');
+  for (const row of legacyDemoReports) {
+    const patient = JSON.parse(row.data_json);
+    const modelUsed = typeof patient.aiAssessment?.modelUsed === 'string' ? patient.aiAssessment.modelUsed : '';
+    if (modelUsed.includes('Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)') || modelUsed.includes('Offline Fallback')) {
+      patient.aiAssessment = null;
+      updateLegacyReport.run(JSON.stringify(patient), new Date().toISOString(), row.id);
+    }
+  }
+
   const audCount = db.prepare('SELECT COUNT(*) AS cnt FROM audit_logs').get().cnt;
   if (audCount === 0) {
     const insertAud = db.prepare(`
@@ -726,4 +739,3 @@ export function saveTelemetryState(key, value) {
     ON CONFLICT(key) DO UPDATE SET json_value = excluded.json_value, updated_at = excluded.updated_at
   `).run(key, jsonStr, now);
 }
-

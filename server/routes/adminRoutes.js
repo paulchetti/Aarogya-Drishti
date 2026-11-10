@@ -339,8 +339,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
     runBy: req.auth.user.name,
     sqliteLatencyMs: dbQueryMs,
     geminiProxyConfigured: geminiReady,
-    primaryModel: geminiReady ? 'gemini-3.8-flash (Live)' : 'Offline Rule Fallback',
-    offlineFallbackMs: Math.round((dbQueryMs + 18) * 10) / 10,
+    primaryModel: geminiReady ? 'gemini-2.5-flash (configured)' : 'Not configured',
     rssMemoryMb: memMb,
     recordsIndexed: ptCnt + docCnt,
   };
@@ -416,4 +415,3 @@ router.patch('/fleet/vans/:id', requireRole('district_admin', 'system_admin'), (
 });
 
 export default router;
-

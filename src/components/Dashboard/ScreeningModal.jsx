@@ -1,10 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  hasGeminiApiKey,
-  getGeminiApiKey,
-  analyzeOralLesionWithGemini,
-  getOfflineClinicalEvaluation,
-} from '../../services/geminiOralCancerService';
+import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
+import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
 import { saveScreeningAssessment } from '../../services/referralRoutingService';
@@ -12,21 +8,21 @@ import { saveScreeningAssessment } from '../../services/referralRoutingService';
 export default function ScreeningModal({ isOpen = true, onClose, onComplete, patient, currentUser = null }) {
   const signedEvaluator = formatClinicianSignature(currentUser);
   const { language, toggleLanguage, t, isOffline, speakText } = useLanguage();
-  const [selectedSite, setSelectedSite] = useState(patient?.site || 'Buccal Mucosa (Cheek)');
-  const [selectedHabit, setSelectedHabit] = useState('Tobacco Chewing (Gutkha/Khaini/Paan)');
-  const [patientId, setPatientId] = useState(patient?.id || patient?.abhaId || 'ADP-2026-0046');
+  const [selectedSite, setSelectedSite] = useState(patient?.site || '');
+  const [selectedHabit, setSelectedHabit] = useState('');
+  const [patientId, setPatientId] = useState(patient?.id || patient?.abhaId || '');
   const [patientAgeSex, setPatientAgeSex] = useState(
-    patient ? `${patient.age || '45'} Yrs / ${patient.gender || 'Adult'}` : '48 Yrs / Male'
+    patient ? [patient.age, patient.gender].filter(Boolean).join(' Yrs / ') : ''
   );
 
   useEffect(() => {
     if (patient) {
       if (patient.id || patient.abhaId) setPatientId(patient.id || patient.abhaId);
-      if (patient.age || patient.gender) setPatientAgeSex(`${patient.age || '45'} Yrs / ${patient.gender || 'Adult'}`);
+      if (patient.age || patient.gender) setPatientAgeSex([patient.age, patient.gender].filter(Boolean).join(' Yrs / '));
       if (patient.site) setSelectedSite(patient.site);
     }
   }, [patient]);
-  const [step, setStep] = useState(1); // 1: Camera Capture, 2: Real Gemini AI Oncology Evaluation
+  const [step, setStep] = useState(1); // 1: capture image, 2: live screening report
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [geminiResult, setGeminiResult] = useState(null);
@@ -44,12 +40,13 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
 
   // Capture & Quality states
   const [capturedImage, setCapturedImage] = useState(null);
+  const [isSampleImage, setIsSampleImage] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [qualityStats, setQualityStats] = useState({
-    lighting: 'Optimal',
-    blur: 'Clear Focus',
-    glare: 'Controlled',
-    brightness: 72,
+    lighting: 'Not assessed',
+    blur: 'Not assessed',
+    glare: 'Not assessed',
+    brightness: null,
   });
 
   const videoRef = useRef(null);
@@ -244,13 +241,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     const isTooDark = avgBrightness < 12;
     setQualityStats({
       lighting: avgBrightness > 45 ? 'Optimal' : isTooDark ? 'Dark / Obstructed' : 'Low Light',
-      blur: 'Clear Focus',
-      glare: 'Controlled',
+      blur: 'Not assessed',
+      glare: 'Not assessed',
       brightness: Math.round(avgBrightness),
     });
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
     setCapturedImage(dataUrl);
+    setIsSampleImage(false);
     setDarkCaptureWarning(isTooDark);
     stopCamera();
   };
@@ -259,88 +257,88 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const handleFileUpload = (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        setAnalysisError('Upload a JPEG, PNG, or WebP image.');
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = (event) => {
         setCapturedImage(event.target.result);
+        setIsSampleImage(false);
         setDarkCaptureWarning(false);
         setQualityStats({
-          lighting: 'Optimal',
-          blur: 'Clear Focus',
-          glare: 'Controlled',
-          brightness: 70,
+          lighting: 'Not assessed',
+          blur: 'Not assessed',
+          glare: 'Not assessed',
+          brightness: null,
         });
         stopCamera();
       };
+      reader.onerror = () => setAnalysisError('The selected image could not be read. Please choose another image.');
       reader.readAsDataURL(file);
     }
   };
 
   // Load sample image
-  const handleLoadSample = (sampleFilename, siteName = 'Buccal Mucosa (Cheek)', habit = 'Tobacco Chewing (Gutkha/Khaini/Paan)') => {
+  const handleLoadSample = (sampleFilename, siteName = '') => {
     setSelectedSite(siteName);
-    setSelectedHabit(habit);
+    setSelectedHabit('');
     setCapturedImage(`/samples/${sampleFilename}`);
+    setIsSampleImage(true);
     setDarkCaptureWarning(false);
     setQualityStats({
-      lighting: 'Optimal',
-      blur: 'Clear Focus',
-      glare: 'Controlled',
-      brightness: 75,
+      lighting: 'Not assessed',
+      blur: 'Not assessed',
+      glare: 'Not assessed',
+      brightness: null,
     });
     stopCamera();
   };
 
   const handleRetake = () => {
     setCapturedImage(null);
+    setIsSampleImage(false);
     setDarkCaptureWarning(false);
     setGeminiResult(null);
     setAnalysisError(null);
     startCamera(selectedDeviceId, facingMode);
   };
 
-  // REAL GEMINI AI MULTIMODAL ONCOLOGY ANALYSIS
+  // Only present an image-based screening when the live model returns a valid report.
   const handleStartAnalysis = async () => {
     if (!capturedImage) return;
 
     setAnalyzing(true);
     setAnalysisError(null);
 
-    const patientMeta = {
-      site: selectedSite,
-      habits: selectedHabit,
-      ageSex: patientAgeSex,
-      patientId: patientId,
-    };
+    const patientMeta = { site: selectedSite, habits: selectedHabit };
 
     try {
-      // Always try Render/Express backend proxy (/api/ai/analyze) first (uses server-side GEMINI_API_KEY),
-      // or optional local API key, before falling back to the offline clinical oncology rule engine.
       const result = await analyzeOralLesionWithGemini(capturedImage, patientMeta);
+      if (!isValidOralScreeningReport(result)) {
+        throw new Error('The screening service returned an incomplete report. Please retry.');
+      }
       setGeminiResult(result);
       setStep(2);
     } catch (err) {
-      console.info('Falling back to grounded clinical oncology rule-engine:', err?.message || err);
-      const fallback = getOfflineClinicalEvaluation(selectedSite, selectedHabit);
-      fallback.isFallback = true;
-      if (err?.message && err.message !== 'MISSING_API_KEY') {
-        fallback.apiErrorMessage = err.message;
-      }
-      setGeminiResult(fallback);
-      setStep(2);
+      setAnalysisError(err?.message || 'Live image analysis could not be completed. Please retry or arrange a clinician examination.');
     } finally {
       setAnalyzing(false);
     }
   };
 
   const handleFinish = (action) => {
-    saveScreeningAssessment(patientId, {
-      site: selectedSite,
-      image: capturedImage,
-      aiResult: geminiResult,
-      action,
-      clinicianSignature: signedEvaluator,
-    });
-    if (onComplete) {
+    if (!isSampleImage && patientId.trim()) {
+      saveScreeningAssessment(patientId, {
+        site: selectedSite,
+        image: capturedImage,
+        aiResult: geminiResult,
+        action,
+        clinicianSignature: signedEvaluator,
+      });
+    }
+    if (!isSampleImage && patientId.trim() && onComplete) {
       onComplete({
         action,
         result: geminiResult,
@@ -351,8 +349,10 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     }
     setStep(1);
     setCapturedImage(null);
+    setIsSampleImage(false);
     setGeminiResult(null);
     setDarkCaptureWarning(false);
+    setAnalysisError(null);
     stopCamera();
     onClose();
   };
@@ -360,7 +360,9 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const handleModalClose = () => {
     stopCamera();
     setCapturedImage(null);
+    setIsSampleImage(false);
     setGeminiResult(null);
+    setAnalysisError(null);
     setDarkCaptureWarning(false);
     setStep(1);
     onClose();
@@ -372,16 +374,18 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const getBadgeStyle = (classification) => {
     switch (classification) {
       case 'SUSPICIOUS_MALIGNANCY':
-        return { bg: '#fee2e2', text: '#b91c1c', border: '#f87171', label: '🚨 SUSPICIOUS FOR MALIGNANCY (URGENT BIOPSY)' };
+        return { bg: '#fee2e2', text: '#b91c1c', border: '#f87171', label: 'SUSPICIOUS VISUAL APPEARANCE — PROMPT CLINICIAN REVIEW' };
       case 'OPMD_HIGH_RISK':
-        return { bg: '#ffedd5', text: '#c2410c', border: '#fb923c', label: '⚠️ ORAL POTENTIALLY MALIGNANT DISORDER (HIGH RISK)' };
+        return { bg: '#ffedd5', text: '#c2410c', border: '#fb923c', label: 'POTENTIALLY HIGH-RISK APPEARANCE — CLINICIAN REVIEW' };
       case 'OPMD_LOW_RISK':
-        return { bg: '#fef3c7', text: '#b45309', border: '#fcd34d', label: '🔍 OPMD / FRICTIONAL KERATOSIS (MODERATE RISK)' };
+        return { bg: '#fef3c7', text: '#b45309', border: '#fcd34d', label: 'POSSIBLE ORAL MUCOSAL DISORDER — CLINICIAN REVIEW' };
       case 'BENIGN':
         return { bg: '#e0f2fe', text: '#0369a1', border: '#7dd3fc', label: 'ℹ️ BENIGN ORAL LESION' };
       case 'NORMAL':
+        return { bg: '#dcfce7', text: '#15803d', border: '#86efac', label: 'NO ABNORMALITY VISIBLE IN THIS IMAGE' };
+      case 'INDETERMINATE':
       default:
-        return { bg: '#dcfce7', text: '#15803d', border: '#86efac', label: '✅ NORMAL / HEALTHY ORAL MUCOSA' };
+        return { bg: '#e2e8f0', text: '#334155', border: '#94a3b8', label: 'INDETERMINATE — CLINICIAN REVIEW NEEDED' };
     }
   };
 
@@ -414,7 +418,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
-                  {language === 'te' ? 'నోటి క్యాన్సర్ ఏఐ స్క్రీనింగ్ & పరీక్ష' : 'Oral Cancer AI Diagnostic Screening'}
+                  {language === 'te' ? 'నోటి ఆరోగ్య చిత్రం స్క్రీనింగ్' : 'Oral Image Screening'}
                 </h2>
                 <span
                   style={{
@@ -427,7 +431,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     fontWeight: 700,
                   }}
                 >
-                  ✨ Gemini AI Multimodal Active
+                  AI-assisted screening — not a diagnosis
                 </span>
                 <span
                   style={{
@@ -445,8 +449,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
               </div>
               <span style={{ fontSize: '11.5px', color: '#0d9488', fontWeight: 600, display: 'block', marginTop: '2px' }}>
                 {language === 'te'
-                  ? 'ఐటీడీఏ పాడేరు • డబ్ల్యూహెచ్‌ఓ వర్గీకరణ • ఎన్‌వోసీఆర్ ఇండియా మార్గదర్శకాలు'
-                  : 'WHO Classification (5th Ed) • NOCR India • ScienceDirect Oncology Meta-Analysis'}
+                  ? 'చిత్ర ఆధారిత సహాయం మాత్రమే • వైద్యుని పరీక్షకు ప్రత్యామ్నాయం కాదు'
+                  : 'Image-based decision support only • does not replace a clinician examination'}
               </span>
             </div>
 
@@ -485,59 +489,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
 
           {step === 1 ? (
             <div style={{ marginTop: '12px' }}>
-              {/* HACKATHON 2026 COMPULSORY JURY DEMONSTRATION CASE PRESET (G. MADUGULA) */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
-                  border: '1.5px solid #f59e0b',
-                  borderRadius: '10px',
-                  padding: '9px 12px',
-                  marginBottom: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  boxShadow: '0 2px 6px rgba(245, 158, 11, 0.15)',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span>🎯</span>
-                    <span>{language === 'te' ? 'హ్యాకథాన్ జ్యూరీ డెమో కేస్ (జి. మాడుగుల):' : 'AAROHAN 2026 JURY DEMO CASE:'}</span>
-                  </div>
-                  <div style={{ fontSize: '10.5px', color: '#b45309', marginTop: '2px' }}>
-                    {language === 'te'
-                      ? 'జి. మాడుగుల మండలానికి చెందిన 46 ఏళ్ల రోగి • తగ్గని తెల్లటి బుగ్గ మచ్చ (ల్యూకోప్లాకియా) & పొగాకు నమలే అలవాటు.'
-                      : '46-year-old male from G. Madugula with persistent white cheek patch (buccal leukoplakia) & tobacco-chewing history.'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPatientId(patient?.id || 'ADP-2026-0046');
-                    setPatientAgeSex(language === 'te' ? '46 సంవత్సరాలు / పురుషుడు (జి. మాడుగుల)' : '46 Yrs / Male (G. Madugula)');
-                    setSelectedSite('Buccal Mucosa (Cheek)');
-                    setSelectedHabit('Tobacco Chewing (Gutkha/Khaini/Paan)');
-                    handleLoadSample('sample_buccal.jpg', 'Buccal Mucosa (Cheek)', 'Tobacco Chewing (Gutkha/Khaini/Paan)');
-                  }}
-                  style={{
-                    background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '6px 13px',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 6px rgba(180, 83, 9, 0.3)',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  ⚡ {language === 'te' ? 'జి. మాడుగుల కేస్‌ను లోడ్ చేయండి' : 'Load G. Madugula Case →'}
-                </button>
-              </div>
-
               {/* Patient Metadata Grid */}
               <div
                 style={{
@@ -558,6 +509,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   <input
                     type="text"
                     value={patientId}
+                    placeholder="Required to save to a patient record"
                     onChange={(e) => setPatientId(e.target.value)}
                     style={{
                       width: '100%',
@@ -579,6 +531,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   <input
                     type="text"
                     value={patientAgeSex}
+                    placeholder="Optional; not used for image analysis"
                     onChange={(e) => setPatientAgeSex(e.target.value)}
                     style={{
                       width: '100%',
@@ -595,7 +548,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
 
                 <div>
                   <label style={{ fontSize: '10.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '3px' }}>
-                    Reported High-Risk Habit (NOCR / ACS):
+                    Reported habit (optional):
                   </label>
                   <select
                     value={selectedHabit}
@@ -611,11 +564,12 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       background: 'white',
                     }}
                   >
+                    <option value="">Not reported / unknown</option>
                     <option value="Tobacco Chewing (Gutkha/Khaini/Paan)">Tobacco Chewing (Gutkha/Khaini/Paan)</option>
-                    <option value="Areca Nut / Betel Quid without Tobacco (OSMF)">Areca Nut / Betel Quid (OSMF Etiology)</option>
+                    <option value="Areca Nut / Betel Quid without Tobacco">Areca Nut / Betel Quid without tobacco</option>
                     <option value="Reverse Smoking (Adda Poga / Chutta - Tribal Agency)">Reverse Smoking (Adda Poga / Chutta)</option>
                     <option value="Bidi / Cigarette Smoking">Bidi / Cigarette Smoking</option>
-                    <option value="Alcohol Consumption (Synergistic)">Alcohol + Tobacco (High Synergistic Risk)</option>
+                    <option value="Alcohol and tobacco use (both reported)">Alcohol and tobacco use (both reported)</option>
                     <option value="No Reported Tobacco or Areca Nut Habits">Non-User / No Known Habits</option>
                   </select>
                 </div>
@@ -694,6 +648,11 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     </button>
                   ))}
                 </div>
+                {!selectedSite && (
+                  <div style={{ fontSize: '10px', color: '#64748b', marginTop: '4px' }}>
+                    Site not specified; the AI will report it only if it can identify it in the image.
+                  </div>
+                )}
               </div>
 
               {/* DARK / BLACK CAPTURE WARNING BANNER */}
@@ -714,7 +673,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     <span>⚠️ Camera Captured A Dark / Black Image</span>
                   </div>
                   <div style={{ color: '#7f1d1d', fontSize: '11px' }}>
-                    If your device has a privacy slider, please slide it open or switch to another camera. You can also load an instant clinical sample photo below:
+                    If your device has a privacy slider, please slide it open or switch to another camera. You can also load a demo image below:
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
                     <button
@@ -824,7 +783,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                         backdropFilter: 'blur(4px)',
                       }}
                     >
-                      ✓ Photo Captured ({selectedSite})
+                      {isSampleImage ? 'DEMO IMAGE — not a patient photo' : 'Photo captured'}
                     </div>
                   </div>
                 )}
@@ -916,7 +875,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       {cameraLoading ? 'Connecting to Camera...' : cameraError ? 'Camera Notice' : 'Clinical Camera Ready'}
                     </div>
                     <p style={{ fontSize: '11px', color: '#94a3b8', maxWidth: '340px', margin: '0 auto 14px', lineHeight: 1.4 }}>
-                      {cameraError || 'Allow camera permission or load an instant clinical sample photo below to test.'}
+                      {cameraError || 'Allow camera permission or load a demo image below to test the interface.'}
                     </p>
 
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -950,7 +909,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                           cursor: 'pointer',
                         }}
                       >
-                        Use Clinical Sample
+                        Use demo image
                       </button>
                     </div>
                   </div>
@@ -983,14 +942,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                           : '#f87171',
                     }}
                   >
-                    ✓ Lighting: {qualityStats.lighting}
+                    Lighting: {qualityStats.lighting}
                   </span>
-                  <span style={{ color: '#4ade80' }}>✓ Focus: {qualityStats.blur}</span>
-                  <span style={{ color: '#4ade80' }}>✓ Glare: {qualityStats.glare}</span>
+                  <span>Focus: {qualityStats.blur}</span>
+                  <span>Glare: {qualityStats.glare}</span>
                 </div>
               </div>
 
-              {/* Quick Presets: 4 Realistic Clinical Demonstration Photos */}
+              {/* Samples are for interface testing only and must not enter patient records. */}
               <div
                 style={{
                   marginTop: '10px',
@@ -1006,7 +965,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                 }}
               >
                 <span style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
-                  Quick Clinical Benchmarks:
+                  Demo images only — not patient records:
                 </span>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   <button
@@ -1014,8 +973,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     onClick={() =>
                       handleLoadSample(
                         'sample_buccal.jpg',
-                        'Buccal Mucosa (Cheek)',
-                        'Tobacco Chewing (Gutkha/Khaini/Paan)'
+                        'Buccal Mucosa (Cheek)'
                       )
                     }
                     style={{
@@ -1029,15 +987,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       cursor: 'pointer',
                     }}
                   >
-                    📸 Buccal Leukoplakia
+                    Demo image — buccal
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       handleLoadSample(
                         'sample_tongue.jpg',
-                        'Lateral Tongue',
-                        'Tobacco Chewing (Gutkha/Khaini/Paan)'
+                        'Lateral Tongue'
                       )
                     }
                     style={{
@@ -1051,15 +1008,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       cursor: 'pointer',
                     }}
                   >
-                    📸 Lateral Tongue Erythroplakia
+                    Demo image — tongue
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       handleLoadSample(
                         'sample_normal.jpg',
-                        'Gingiva / Gums',
-                        'No Reported Tobacco or Areca Nut Habits'
+                        'Gingiva / Gums'
                       )
                     }
                     style={{
@@ -1073,16 +1029,12 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       cursor: 'pointer',
                     }}
                   >
-                    📸 Normal Healthy Mucosa
+                    Demo image — oral mucosa
                   </button>
                   <button
                     type="button"
                     onClick={() =>
-                      handleLoadSample(
-                        'sample_buccal.jpg',
-                        'Hard & Soft Palate',
-                        'Reverse Smoking (Adda Poga / Chutta - Tribal Agency)'
-                      )
+                      handleLoadSample('sample_buccal.jpg', 'Buccal Mucosa (Cheek)')
                     }
                     style={{
                       background: '#fff1f2',
@@ -1095,7 +1047,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       cursor: 'pointer',
                     }}
                   >
-                    📸 Reverse Smoker Palate
+                    Demo image — buccal (repeat)
                   </button>
                 </div>
               </div>
@@ -1115,7 +1067,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     }}
                   >
                     📁 {language === 'te' ? 'పరికరం నుండి ఫోటోను ఎంచుకోండి' : 'Upload Photo from Device'}
-                    <input type="file" accept="image/*" onChange={handleFileUpload} style={{ display: 'none' }} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileUpload} style={{ display: 'none' }} />
                   </label>
                 </div>
 
@@ -1198,36 +1150,42 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   )}
                 </div>
               </div>
-            </div>
-          ) : (
-            /* Step 2: Real Gemini AI Multimodal Clinical Oncology Report */
-            <div style={{ marginTop: '12px' }}>
-              {/* Fallback Notice if API key was not configured */}
-              {geminiResult?.isFallback && (
+              {analysisError && (
                 <div
+                  role="alert"
                   style={{
-                    background: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    padding: '8px 12px',
+                    marginTop: '10px',
+                    padding: '9px 12px',
                     borderRadius: '8px',
-                    marginBottom: '12px',
-                    fontSize: '11px',
-                    color: '#92400e',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    color: '#991b1b',
+                    fontSize: '11.5px',
                   }}
                 >
-                  <div>
-                    <strong>Offline Knowledge Base Active:</strong> Showing evaluation grounded in WHO, NOCR &amp; Cleveland Clinic clinical pathways.
-                    {geminiResult?.apiErrorMessage && (
-                      <span style={{ display: 'block', fontSize: '10px', color: '#b45309' }}>
-                        Notice: {geminiResult.apiErrorMessage}
-                      </span>
-                    )}
-                  </div>
+                  <strong>No report was generated.</strong> {analysisError}
                 </div>
               )}
+            </div>
+          ) : (
+            /* Step 2: Live AI-assisted visual screening report */
+            <div style={{ marginTop: '12px' }}>
+              <div
+                role="note"
+                style={{
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  marginBottom: '12px',
+                  fontSize: '11px',
+                  color: '#9a3412',
+                  lineHeight: 1.45,
+                }}
+              >
+                <strong>AI-assisted visual screening, not a diagnosis.</strong> This image cannot confirm or rule out cancer or replace an in-person examination. A clinician must verify findings; biopsy decisions require clinical assessment.
+                {isSampleImage && <div style={{ fontWeight: 800, marginTop: '4px' }}>DEMO IMAGE — this report cannot be saved to a patient record or used to start a referral.</div>}
+              </div>
 
               {/* Classification Urgency Banner */}
               {badge && (
@@ -1251,16 +1209,12 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       {badge.label}
                     </div>
                     <div style={{ fontSize: '14px', fontWeight: 900, marginTop: '2px' }}>
-                      {geminiResult?.clinicalImpression || 'Clinical Impression Pending'}
+                      {geminiResult?.clinicalImpression}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '10.5px', fontWeight: 700, opacity: 0.85 }}>
-                      DIAGNOSTIC CONCORDANCE
-                    </div>
-                    <div style={{ fontSize: '18px', fontWeight: 900 }}>
-                      {geminiResult?.confidenceScore ? `${geminiResult.confidenceScore}%` : '85%'}
-                    </div>
+                    <div style={{ fontSize: '10.5px', fontWeight: 700, opacity: 0.85 }}>IMAGE QUALITY</div>
+                    <div style={{ fontSize: '14px', fontWeight: 900 }}>{geminiResult?.imageQuality || 'Not reported'}</div>
                   </div>
                 </div>
               )}
@@ -1278,8 +1232,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     }}
                   >
                     <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', marginBottom: '6px', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>EXAMINED REGION ({selectedSite.toUpperCase()})</span>
-                      <span style={{ color: '#0d9488' }}>{patientId}</span>
+                      <span>SCREENING IMAGE{selectedSite ? ` • OPERATOR SITE: ${selectedSite.toUpperCase()}` : ''}</span>
+                      {!isSampleImage && patientId && <span style={{ color: '#0d9488' }}>{patientId}</span>}
                     </div>
 
                     <div
@@ -1297,66 +1251,40 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       {capturedImage && (
                         <img
                           src={capturedImage}
-                          alt="Patient Oral Lesion"
+                          alt={isSampleImage ? 'Demo oral image' : 'Uploaded oral screening image'}
                           style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                         />
                       )}
 
-                      {/* ROI Annotation Box for Suspicious or OPMD */}
-                      {geminiResult?.classification !== 'NORMAL' && (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: '22%',
-                            left: '26%',
-                            width: '48%',
-                            height: '52%',
-                            border: `2px solid ${badge ? badge.text : '#ef4444'}`,
-                            borderRadius: '6px',
-                            background: 'rgba(239, 68, 68, 0.12)',
-                            pointerEvents: 'none',
-                          }}
-                        >
-                          <span
-                            style={{
-                              position: 'absolute',
-                              top: '-16px',
-                              left: '0',
-                              background: badge ? badge.text : '#ef4444',
-                              color: 'white',
-                              fontSize: '8.5px',
-                              padding: '1px 5px',
-                              borderRadius: '3px',
-                              fontWeight: 700,
-                            }}
-                          >
-                            AI Identified Region of Interest
-                          </span>
-                        </div>
-                      )}
                     </div>
 
-                    {/* Patient Context Tag */}
-                    <div style={{ marginTop: '8px', fontSize: '10.5px', color: '#475569', background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                      <div><strong>Demographics:</strong> {patientAgeSex}</div>
-                      <div><strong>Habit Profile:</strong> {selectedHabit}</div>
-                    </div>
+                    {(patientAgeSex || selectedHabit) && (
+                      <div style={{ marginTop: '8px', fontSize: '10.5px', color: '#475569', background: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                        {patientAgeSex && <div><strong>Recorded demographics:</strong> {patientAgeSex}</div>}
+                        {selectedHabit && <div><strong>Reported habit:</strong> {selectedHabit}</div>}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Right: Detected Visual Biomarkers & Risk Factor Correlation */}
+                {/* Right: AI-reported image observations and contextual limits */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '10px 12px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 800, color: '#334155', marginBottom: '4px', textTransform: 'uppercase' }}>
+                      Site identified in image
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#475569', lineHeight: 1.45 }}>
+                      {geminiResult?.anatomicalSite}
+                    </div>
+                  </div>
+
                   {/* Biomarkers Card */}
                   <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px' }}>
                     <div style={{ fontSize: '11px', fontWeight: 800, color: '#334155', marginBottom: '6px', textTransform: 'uppercase' }}>
-                      🔬 Multimodal Visual Biomarkers
+                      Visible image observations
                     </div>
                     <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '11px', color: '#475569', lineHeight: 1.5 }}>
-                      {(geminiResult?.visualBiomarkers || [
-                        'Mucosal alteration matching anatomical site profile',
-                        'Epithelial architecture change',
-                        'Tissue margin characteristics evaluated',
-                      ]).map((marker, idx) => (
+                      {geminiResult?.visualBiomarkers?.map((marker, idx) => (
                         <li key={idx} style={{ marginBottom: '3px' }}>
                           {marker}
                         </li>
@@ -1367,28 +1295,26 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   {/* Habit & Epidemiological Risk Correlation */}
                   <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '10px', padding: '10px 12px' }}>
                     <div style={{ fontSize: '11px', fontWeight: 800, color: '#9a3412', marginBottom: '4px', textTransform: 'uppercase' }}>
-                      📊 Habit &amp; Epidemiological Risk Correlation (NOCR)
+                      Reported habit context
                     </div>
                     <div style={{ fontSize: '11px', color: '#7c2d12', lineHeight: 1.45 }}>
-                      {geminiResult?.riskFactorCorrelation ||
-                        'Risk factor correlation with habitual tobacco chewing or areca nut usage based on ICMR/NOCR registry data.'}
+                      {geminiResult?.riskFactorCorrelation}
                     </div>
                   </div>
 
-                  {/* Malignant Potential Assessment */}
+                  {/* Limits of image-only assessment */}
                   <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '10px 12px' }}>
                     <div style={{ fontSize: '11px', fontWeight: 800, color: '#1e40af', marginBottom: '4px', textTransform: 'uppercase' }}>
-                      📈 Malignant Progression Assessment (ScienceDirect / ACS)
+                      What this image cannot determine
                     </div>
                     <div style={{ fontSize: '11px', color: '#1e3a8a', lineHeight: 1.45 }}>
-                      {geminiResult?.cancerRiskAssessment ||
-                        'Requires clinical correlation and histopathological evaluation for definitive risk scoring.'}
+                      A photograph cannot assess persistence, pain, induration, or histology and cannot confirm or exclude cancer. A clinician must examine the patient and decide whether further tests are needed.
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Action Plan & Differential Diagnoses */}
+              {/* Clinician follow-up */}
               <div
                 style={{
                   display: 'grid',
@@ -1400,14 +1326,10 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                 {/* Actionable Clinical Recommendations */}
                 <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '10px 12px' }}>
                   <div style={{ fontSize: '11px', fontWeight: 800, color: '#166534', marginBottom: '6px', textTransform: 'uppercase' }}>
-                    📋 Recommended Clinical Action Plan
+                    Next steps suggested for clinician review
                   </div>
                   <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '11px', color: '#14532d', lineHeight: 1.5 }}>
-                    {(geminiResult?.clinicalActionPlan || [
-                      'Physical clinical inspection by Dental Surgeon or MO',
-                      'Vital mucosal staining or incisional punch biopsy',
-                      'Habit cessation counseling with tobacco cessation clinic',
-                    ]).map((action, idx) => (
+                    {(geminiResult?.clinicalActionPlan || []).map((action, idx) => (
                       <li key={idx} style={{ marginBottom: '4px' }}>
                         {action}
                       </li>
@@ -1415,41 +1337,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   </ol>
                 </div>
 
-                {/* Differential Diagnoses & Evidence Basis */}
-                <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '10px', padding: '10px 12px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 800, color: '#6b21a8', marginBottom: '6px', textTransform: 'uppercase' }}>
-                    🔎 Differential Diagnoses Considered
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                    {(geminiResult?.differentialDiagnosis || [
-                      'Homogeneous Leukoplakia',
-                      'Frictional Keratosis',
-                      'Erythroplakia',
-                    ]).map((diff, idx) => (
-                      <span
-                        key={idx}
-                        style={{
-                          background: 'white',
-                          border: '1px solid #d8b4fe',
-                          color: '#581c87',
-                          padding: '2px 8px',
-                          borderRadius: '6px',
-                          fontSize: '10.5px',
-                          fontWeight: 600,
-                        }}
-                      >
-                        {diff}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div style={{ fontSize: '10px', color: '#7e22ce', lineHeight: 1.35 }}>
-                    <strong>Scientific Grounding:</strong>
-                    <div style={{ marginTop: '2px', color: '#6b21a8' }}>
-                      ScienceDirect pii/S2772906024001390 • NOCR Risk Factors • Cleveland Clinic Oral Oncology • PMC8000242 • American Cancer Society Guidelines
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* Narrative Summary */}
@@ -1483,7 +1370,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                 }}
               >
                 <span>
-                  Diagnostic Engine: <strong>{geminiResult?.modelUsed ? `Google Gemini (${geminiResult.modelUsed})` : 'Aarogya Clinical Oncology Ruleset'}</strong>
+                  AI model: <strong>{geminiResult?.modelUsed || 'Not reported'}</strong>
                 </span>
                 <span>Timestamp: {geminiResult?.timestamp ? new Date(geminiResult.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString()}</span>
               </div>
@@ -1515,7 +1402,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       printWindow.document.write(`
                         <html>
                           <head>
-                            <title>Aarogya Drishti - Oral Cancer AI Diagnostic Report</title>
+                            <title>Aarogya Drishti - AI-assisted Oral Image Screening</title>
                             <style>
                               body { font-family: system-ui, sans-serif; padding: 24px; color: #0f172a; }
                               h1 { color: #0d9488; }
@@ -1524,20 +1411,25 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                             </style>
                           </head>
                           <body>
-                            <h1>Aarogya Drishti - AI Diagnostic Screening Summary</h1>
-                            <p><strong>Patient ID:</strong> ${patientId} | <strong>Demographics:</strong> ${patientAgeSex}</p>
-                            <p><strong>Site:</strong> ${selectedSite} | <strong>Habits:</strong> ${selectedHabit}</p>
+                            <h1>Aarogya Drishti - AI-assisted Visual Screening</h1>
+                            <p><strong>Patient ID:</strong> ${isSampleImage ? 'DEMO IMAGE — not a patient' : patientId || 'Not recorded'}</p>
+                            <p><strong>Operator-selected site:</strong> ${selectedSite || 'Not specified'}</p>
+                            <p><strong>Reported habits:</strong> ${selectedHabit || 'Not reported'}</p>
                             <hr/>
-                            <h2>Impression: ${geminiResult?.clinicalImpression || 'Diagnostic Screening'}</h2>
-                            <p><strong>Classification:</strong> ${geminiResult?.classification} (Concordance: ${geminiResult?.confidenceScore}%)</p>
-                            <p><strong>Habit Correlation:</strong> ${geminiResult?.riskFactorCorrelation || 'N/A'}</p>
-                            <p><strong>Malignancy Risk:</strong> ${geminiResult?.cancerRiskAssessment || 'N/A'}</p>
-                            <h3>Clinical Action Plan:</h3>
+                            <h2>Visual impression: ${geminiResult?.clinicalImpression || ''}</h2>
+                            <p><strong>Screening category:</strong> ${geminiResult?.classification || ''} — ${geminiResult?.categoryName || ''}</p>
+                            <p><strong>Image quality:</strong> ${geminiResult?.imageQuality || 'Not reported'}</p>
+                            <p><strong>Visible site:</strong> ${geminiResult?.anatomicalSite || 'Not identified'}</p>
+                            <p><strong>Reported habit context:</strong> ${geminiResult?.riskFactorCorrelation || 'Not assessed'}</p>
+                            <h3>Visible observations:</h3>
+                            <ul>${(geminiResult?.visualBiomarkers || []).map((item) => `<li>${item}</li>`).join('')}</ul>
+                            <h3>Suggested clinician follow-up:</h3>
                             <ol>
                               ${(geminiResult?.clinicalActionPlan || []).map((a) => `<li>${a}</li>`).join('')}
                             </ol>
-                            <p><em>Engine: ${geminiResult?.modelUsed || 'Aarogya Oncology AI'}</em></p>
-                            <p><strong>Clinically Reviewed &amp; E-Signed By:</strong> ${signedEvaluator}</p>
+                            <p>${geminiResult?.summaryNarrative || ''}</p>
+                            <p><strong>Important:</strong> AI-assisted image screening only—not a diagnosis. A photograph cannot confirm or rule out cancer. A clinician must examine the patient and decide whether further tests are needed.</p>
+                            <p><em>AI model: ${geminiResult?.modelUsed || 'Not reported'}</em></p>
                           </body>
                         </html>
                       `);
@@ -1562,9 +1454,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   <button
                     type="button"
                     onClick={() => {
-                      const advice = language === 'te'
-                        ? `రోగికి క్లినికల్ సలహా: ${geminiResult?.clinicalImpression || ''}. ట్రయాజ్ వర్గీకరణ: ${geminiResult?.classification || ''}. సిఫార్సు చేసిన చర్య: పాడేరు ఏరియా ఆసుపత్రి ఆంకాలజీ విభాగానికి తక్షణ రిఫరల్ మరియు బయాప్సీ. పొగాకు మరియు గుట్కా వాడకాన్ని వెంటనే మానేయండి.`
-                        : `Clinical guidance for patient: ${geminiResult?.clinicalImpression || ''}. Classification: ${geminiResult?.classification || ''}. Recommendation: Urgent referral to Area Hospital Paderu for oncology review and indicated biopsy. Stop all tobacco and areca nut habits immediately.`;
+                      const advice = `${geminiResult?.summaryNarrative || ''} ${geminiResult?.urgencyLabel || ''} ${(geminiResult?.clinicalActionPlan || []).join('. ')}. This is an AI-assisted image screening, not a diagnosis.`;
                       speakText(advice);
                     }}
                     style={{
@@ -1586,7 +1476,9 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     <span>{language === 'te' ? 'సలహాను వినండి (ఆడియో)' : 'Listen to Advice (Audio)'}</span>
                   </button>
 
-                  <button
+                  {(!isSampleImage && patientId.trim()) ? (
+                    <>
+                      <button
                     type="button"
                     onClick={() => handleFinish('routine')}
                     style={{
@@ -1600,9 +1492,9 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     }}
                   >
                     {language === 'te' ? 'సాధారణ తనిఖీని నమోదు చేయండి' : 'Log Routine Follow-up'}
-                  </button>
+                      </button>
 
-                  <button
+                      <button
                     type="button"
                     onClick={() => handleFinish('refer')}
                     style={{
@@ -1616,9 +1508,15 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       cursor: 'pointer',
                       boxShadow: '0 2px 8px rgba(234, 88, 12, 0.3)',
                     }}
-                  >
-                    {language === 'te' ? 'అత్యవసర రిఫరల్ పంపండి →' : 'Initiate Urgent Referral Request →'}
-                  </button>
+                      >
+                        {language === 'te' ? 'వైద్యుని సమీక్షకు పంపండి →' : 'Refer for clinician review →'}
+                      </button>
+                    </>
+                  ) : (
+                    <span style={{ fontSize: '10.5px', color: '#92400e', maxWidth: '240px' }}>
+                      {isSampleImage ? 'Demo reports cannot be saved or referred.' : 'Enter a patient identifier before saving or referring.'}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

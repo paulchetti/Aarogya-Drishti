@@ -137,7 +137,7 @@ export default function SystemAdminDashboard({
           const b = sysState.lastBenchmark;
           setBenchmarkResult({
             geminiTime: b.primaryModel || 'Configured',
-            geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Offline Rule Fallback',
+            geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Not configured',
             yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
             yoloConcordance: `${b.rssMemoryMb} MB RSS`,
             agreementScore: `${b.recordsIndexed} records indexed`,
@@ -313,7 +313,7 @@ export default function SystemAdminDashboard({
     {
       title: language === 'te' ? 'నేటి AI స్కాన్లు' : 'AI & Audit Telemetry',
       value: String(auditEvents.length),
-      trend: systemMeta?.geminiConfigured ? 'Gemini Connected' : 'Local Rule Fallback',
+      trend: systemMeta?.geminiConfigured ? 'Gemini Connected' : 'Not configured',
       trendColor: 'green',
       subtext: systemMeta?.lastBenchmark ? `DB ${systemMeta.lastBenchmark.sqliteLatencyMs}ms` : 'Live Server Events',
       icon: <AIIcon className="w-5 h-5" />,
@@ -641,7 +641,7 @@ export default function SystemAdminDashboard({
     if (b) {
       setBenchmarkResult({
         geminiTime: b.primaryModel || 'Configured',
-        geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Offline Rule Fallback',
+        geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Not configured',
         yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
         yoloConcordance: `${b.rssMemoryMb} MB RSS`,
         agreementScore: `${b.recordsIndexed} records indexed`,
@@ -2254,7 +2254,7 @@ export default function SystemAdminDashboard({
                     <span style={{ fontSize: '0.72rem', background: '#8b5cf6', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>MULTI-MODAL</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '8px', lineHeight: 1.5 }}>
-                    <div><strong>Engine:</strong> {systemMeta?.geminiConfigured ? 'Google Gemini Cloud API Proxy' : 'Offline Clinical Rule Fallback'}</div>
+                    <div><strong>Image-screening service:</strong> {systemMeta?.geminiConfigured ? 'Google Gemini Cloud API Proxy' : 'Not configured — image reports unavailable'}</div>
                     <div><strong>SQLite Vault Size:</strong> {systemMeta?.dbSizeKb ?? '--'} KB</div>
                     <div><strong>Active User Sessions:</strong> {systemMeta?.activeSessions ?? 1}</div>
                     <div><strong>Latest Latency:</strong> {systemMeta?.lastBenchmark?.sqliteLatencyMs ? `${systemMeta.lastBenchmark.sqliteLatencyMs} ms (SQLite)` : 'Click Run below'}</div>
@@ -2283,7 +2283,7 @@ export default function SystemAdminDashboard({
                     ⚡ LIVE BENCHMARK METRICS CAPTURED:
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', color: '#cbd5e1' }}>
-                    <div>Gemini 1.5 Flash Latency: <strong style={{ color: '#38bdf8' }}>{benchmarkResult.geminiTime}</strong></div>
+                    <div>Primary Gemini model: <strong style={{ color: '#38bdf8' }}>{benchmarkResult.geminiTime}</strong></div>
                     <div>YOLOv8n Edge Latency: <strong style={{ color: '#4ade80' }}>{benchmarkResult.yoloTime}</strong></div>
                     <div>Dual Agreement Concordance: <strong>{benchmarkResult.agreementScore}</strong></div>
                     <div>Execution Mode: <strong>{benchmarkResult.device}</strong></div>

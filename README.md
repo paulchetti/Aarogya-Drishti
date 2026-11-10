@@ -7,7 +7,7 @@ Full-stack web application for tribal primary healthcare screening, oral oncolog
 - **Frontend**: React 18 + Vite (`src/`) with role-based portals (`ANMPortalLayout`, `PHCDashboard`, `SpecialistDashboard`, `DistrictAdminDashboard`, `SystemAdminDashboard`, `CitizenPortalLayout`), bilingual English/Telugu context, offline-first cache & sync queue, and live Gemini Vision oral screening UI.
 - **Backend**: Express 5 (`server/index.js`) running on Node.js (`>=22.5.0`) with built-in SQLite (`node:sqlite` `DatabaseSync` at `server/data/aarogya.db`).
 - **Authentication & RBAC**: Server-side PBKDF2 password hashing, HMAC-signed Bearer session tokens, forced first-login password change, in-app 6-digit verification code workflows (for employee password recovery and citizen OTP sign-in), and persistent audit logging.
-- **Media & AI Proxy**: Data-URL clinical photos are persisted to disk (`server/uploads/`) and served via `/api/media/:id`; oral lesion AI evaluation calls `/api/ai/analyze` so `GEMINI_API_KEY` stays server-side (falling back cleanly to the offline clinical rule engine when unconfigured).
+- **Media & AI Proxy**: Data-URL clinical photos are persisted to disk (`server/uploads/`) and served via `/api/media/:id`; live oral image screening calls `/api/ai/analyze`. A configured `GEMINI_API_KEY` is required for a report; if analysis is unavailable, the application reports an error instead of generating an offline assessment.
 - **Production Single-Server Hosting**: In production (or whenever `dist/` exists), Express serves the REST API under `/api/*` and the compiled Vite SPA from `dist/` on a single port (`PORT`, default `4000`).
 
 ---
@@ -21,7 +21,7 @@ Full-stack web application for tribal primary healthcare screening, oral oncolog
 
 ## Local Development
 
-1. Copy `.env.example` to `.env` (optional for offline mode; add a valid server-side `GEMINI_API_KEY` to enable live conversational AI and Gemini image analysis):
+1. Copy `.env.example` to `.env`; set a server-side `GEMINI_API_KEY` for live conversational AI and image screening:
    ```bash
    cp .env.example .env
    ```
@@ -89,6 +89,8 @@ Express starts on `http://localhost:4000` (or `$PORT`), serves `/api/*`, healthc
 1. Push the repository to GitHub.
 2. Create a new **Blueprint** or **Web Service** on Render pointing to the repo (`render.yaml` configures `NODE_VERSION: 22.14.0`, `/api/health`, build/start commands, auto-generated `AUTH_SECRET`, and a persistent disk mounted at `/var/data/aarogya-drishti`).
 3. Set `GEMINI_API_KEY` in Render Environment Variables to enable live conversational AI and Gemini image analysis.
+
+AI oral image screening is decision support only, not a medical diagnosis. It can describe visible features but cannot confirm or rule out cancer or assess symptoms, persistence, palpation findings, or histology. A qualified clinician must examine the patient and determine whether further tests are needed. Demo images are not patient records and cannot be saved or referred.
 
 ### Option 2: Docker (`Dockerfile`)
 

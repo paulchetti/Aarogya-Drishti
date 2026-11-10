@@ -83,7 +83,9 @@ export default function PatientProfileView({
       name: `${srcPatient.aiAssessment.clinicalImpression || srcPatient.aiAssessment.classification}`,
       time: srcPatient.registrationDate || 'Latest Screening',
       icon: isHighRisk ? 'rose' : 'blue',
-      status: `${srcPatient.aiAssessment.concordanceScore || '--'}% AI Concordance`,
+      status: srcPatient.aiAssessment.concordanceScore != null
+        ? `${srcPatient.aiAssessment.concordanceScore}% AI Concordance`
+        : 'AI score not available',
     });
   }
   if (srcPatient.referral) {
@@ -137,7 +139,11 @@ export default function PatientProfileView({
   const milestonesList = [
     {
       name: 'Visual AI & Clinical Screening',
-      current: srcPatient.aiAssessment ? `${srcPatient.aiAssessment.concordanceScore || 85}% Concordance` : 'Pending Exam',
+      current: srcPatient.aiAssessment
+        ? srcPatient.aiAssessment.concordanceScore != null
+          ? `${srcPatient.aiAssessment.concordanceScore}% Concordance`
+          : 'Image screening completed — no score reported'
+        : 'Pending Exam',
       pct: srcPatient.aiAssessment ? 100 : 25,
       color: 'blue',
     },
@@ -174,7 +180,7 @@ export default function PatientProfileView({
     tertiaryHospital: srcPatient.referral?.destinationHospital || 'Area Hospital Paderu (Oral Oncology Unit)',
     diagnoses: realDiagnoses,
     disorders: { category: 'Clinical Profile', items: realDisordersItems },
-    performancePercent: srcPatient.aiAssessment?.concordanceScore || completionScore,
+    performancePercent: srcPatient.aiAssessment?.concordanceScore ?? null,
     completionPercent: completionScore,
     milestones: milestonesList,
     isHighRisk,
@@ -807,7 +813,7 @@ export default function PatientProfileView({
                             setSelectedHotspot('buccal');
                           }}
                         >
-                          AI concordance ({p.performancePercent}%)
+                          AI score ({p.performancePercent == null ? 'not reported' : `${p.performancePercent}%`})
                         </button>
                         <button
                           type="button"
@@ -1031,7 +1037,7 @@ export default function PatientProfileView({
                         <span style={{ fontSize: '9px', color: '#94a3b8' }}>
                           {chartWindow === '12m' ? '12M Index' : 'Latest'}
                         </span>
-                        <span>{p.performancePercent}%</span>
+                        <span>{p.performancePercent == null ? 'Not reported' : `${p.performancePercent}%`}</span>
                       </div>
 
                       {/* X-Axis Month Labels */}
@@ -1119,7 +1125,11 @@ export default function PatientProfileView({
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#2563eb' }}>PHASE 1 • AI SCREENING</span>
                     <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Frontline Visual Screening</h4>
                     <span style={{ color: srcPatient.aiAssessment ? '#16a34a' : '#f59e0b', fontSize: '12px', fontWeight: 700 }}>
-                      ● {srcPatient.aiAssessment ? `Completed (${p.performancePercent}% Concordance)` : 'Awaiting Capture'}
+                      ● {srcPatient.aiAssessment
+                        ? p.performancePercent == null
+                          ? 'Completed — no AI score reported'
+                          : `Completed (${p.performancePercent}% AI score)`
+                        : 'Awaiting Capture'}
                     </span>
                   </div>
                   <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>

@@ -16,6 +16,7 @@ import {
   resolveGeoRouting,
   TERTIARY_SPECIALIST_CENTER,
 } from '../../src/services/referralRoutingService.js';
+import { normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
 
@@ -182,6 +183,14 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
   const { site, image, aiResult, action = 'routine' } = req.body || {};
+  const report = aiResult ? normalizeOralScreeningReport(aiResult) : null;
+  if (aiResult && !report) {
+    return res.status(400).json({ success: false, message: 'A complete live image-screening report is required.' });
+  }
+  if (report) {
+    if (typeof aiResult.modelUsed === 'string') report.modelUsed = aiResult.modelUsed;
+    if (typeof aiResult.timestamp === 'string') report.timestamp = aiResult.timestamp;
+  }
   const signer = actorSignature(req.auth);
   const storedUrl = persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer });
 
@@ -191,26 +200,25 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
       site: site || 'Oral Cavity',
       url: storedUrl,
       capturedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      quality: { lighting: 'Optimal', blur: 'Clear Focus', glare: 'Controlled' },
     });
   }
 
-  if (aiResult) {
-    const scoreVal = aiResult.confidenceScore ?? aiResult.concordanceScore ?? 0;
+  if (report) {
+    const classification = String(report.classification).toUpperCase();
     patient.aiAssessment = {
-      ...aiResult,
-      finding: (aiResult.classification || '').toLowerCase().includes('low') || (aiResult.classification || '').toLowerCase().includes('normal') || (aiResult.classification || '').toLowerCase().includes('benign')
+      ...report,
+      finding: classification === 'INDETERMINATE'
+        ? 'assessment_inconclusive'
+        : classification === 'NORMAL' || classification === 'BENIGN'
         ? 'no_suspicious_finding'
         : 'suspicious_finding',
-      classification: aiResult.classification,
-      concordanceScore: scoreVal,
       modelUsed: aiResult.modelUsed,
-      notForClinicalUseDisclaimer: '⚠️ AI CLINICAL DECISION SUPPORT — PHYSICIAN VERIFICATION REQUIRED.',
+      notForClinicalUseDisclaimer: 'AI-assisted image screening only—not a diagnosis. Clinician examination is required.',
       doctorAgreement: {
         status: action === 'refer' ? 'agreed' : 'deferred',
         clinicianName: signer,
         signedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        notes: aiResult.summaryNarrative || 'Visual screening logged.',
+        notes: report.summaryNarrative || 'Visual screening logged.',
       },
     };
   }
@@ -219,8 +227,8 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
   patient.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: signer,
-    action: `Oral Cavity Screening (${site || 'Buccal Mucosa'})`,
-    details: `${aiResult?.classification || 'Visual Exam'} (${aiResult?.confidenceScore ?? aiResult?.concordanceScore ?? '--'}%). E-Signed by ${signer}.`,
+    action: `Oral Cavity Screening (${site || 'Oral Mucosa'})`,
+    details: `${report?.classification || 'Visual Exam'}${report?.imageQuality ? ` • Image quality: ${report.imageQuality}` : ''}. Reviewed by ${signer}.`,
   });
 
   savePatientObject(patient);
@@ -228,7 +236,7 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
     actor: signer,
     role: req.auth.user?.roleLabel || 'Clinician',
     event: `Completed Oral AI Screening for ${patient.id}`,
-    resource: `${site || 'Oral Mucosa'} • ${aiResult?.classification || 'Logged'}`,
+    resource: `${site || 'Oral Mucosa'} • ${report?.classification || 'Logged'}`,
     ip: getClientIp(req),
     status: 'LOGGED',
     statusClass: action === 'refer' ? 'suspicious' : 'normal',
@@ -653,4 +661,3 @@ router.get('/analytics/district', requireAuth, (req, res) => {
 });
 
 export default router;
-

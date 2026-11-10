@@ -408,10 +408,7 @@ export default function TeleconsultationSuite({
     assignedAnm: pData.assignedAnm || { name: 'Sub-Centre ANM' },
     exposureHistory: pData.exposureHistory || [],
     symptoms: pData.symptoms || [],
-    aiAssessment: pData.aiAssessment || {
-      triageClassification: 'Pending Visual Assessment',
-      concordanceScore: null,
-    },
+    aiAssessment: pData.aiAssessment || null,
   };
 
   const localDisplayName = currentUser?.name
@@ -2494,17 +2491,17 @@ export default function TeleconsultationSuite({
                 <Sparkles size={16} color="#4f46e5" />
                 <span>AI Screening Result</span>
               </h3>
-              <span className={`telemed-ai-result-badge ${(patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? 0) > 50 ? 'high-risk' : ''}`}>
-                {(patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? 0) > 50 ? '● High Suspicion' : (patient.aiAssessment?.concordanceScore ? '✔ Low Risk' : 'Pending Review')}
+              <span className={`telemed-ai-result-badge ${patient.aiAssessment?.finding === 'suspicious_finding' ? 'high-risk' : ''}`}>
+                {patient.aiAssessment?.classification
+                  ? `AI screening: ${patient.aiAssessment.classification}`
+                  : 'No saved AI screening'}
               </span>
             </div>
 
             <div className="telemed-ai-desc">
               {patient.aiAssessment?.doctorAgreement?.notes ||
                 patient.aiAssessment?.classification ||
-                ((patient.aiAssessment?.concordanceScore ?? 0) > 50
-                  ? 'AI vision detects localized mucosal thickening with irregular margins on right buccal mucosa.'
-                  : 'No suspicious oral lesions recorded yet. Capture a snapshot during the call to log visual evaluation.')}
+                'No image-based assessment is available in this record. Arrange a clinician examination.'}
             </div>
 
             <span
@@ -2609,7 +2606,7 @@ export default function TeleconsultationSuite({
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                 <strong style={{ fontSize: '13px', color: '#0f172a' }}>Triage Classification:</strong>
                 <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>
-                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'Visual Review Pending'} ({patient.aiAssessment?.concordanceScore ?? patient.aiAssessment?.confidenceScore ?? '--'}% Concordance)
+                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'No screening result available'}
                 </span>
               </div>
               <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
