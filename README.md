@@ -21,7 +21,7 @@ Full-stack web application for tribal primary healthcare screening, oral oncolog
 
 ## Local Development
 
-1. Copy `.env.example` to `.env` (optional for offline mode; add `GEMINI_API_KEY` for live Gemini Vision analysis):
+1. Copy `.env.example` to `.env` (optional for offline mode; add a valid server-side `GEMINI_API_KEY` to enable live conversational AI and Gemini image analysis):
    ```bash
    cp .env.example .env
    ```
@@ -38,6 +38,8 @@ Full-stack web application for tribal primary healthcare screening, oral oncolog
    npm run dev
    ```
 5. Open http://localhost:5173/ in your browser.
+
+The chatbot works with built-in workflow guidance when no Gemini key is configured. Open-ended answers and conversational follow-ups require `GEMINI_API_KEY` in the backend `.env` file; restart `npm run server` after changing it. Keep the key server-side and do not commit `.env`.
 
 ---
 
@@ -86,7 +88,7 @@ Express starts on `http://localhost:4000` (or `$PORT`), serves `/api/*`, healthc
 
 1. Push the repository to GitHub.
 2. Create a new **Blueprint** or **Web Service** on Render pointing to the repo (`render.yaml` configures `NODE_VERSION: 22.14.0`, `/api/health`, build/start commands, auto-generated `AUTH_SECRET`, and a persistent disk mounted at `/var/data/aarogya-drishti`).
-3. Set `GEMINI_API_KEY` in Render Environment Variables if live Gemini Vision analysis is desired.
+3. Set `GEMINI_API_KEY` in Render Environment Variables to enable live conversational AI and Gemini image analysis.
 
 ### Option 2: Docker (`Dockerfile`)
 

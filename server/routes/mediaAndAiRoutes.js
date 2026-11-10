@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { db, writeAuditEvent } from '../db.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
@@ -182,25 +183,22 @@ router.get('/ai/chat', requireAuth, (req, res) => {
 });
 
 router.post('/ai/chat', requireAuth, async (req, res) => {
-  const { message, prompt, dashboardType = 'phc_dashboard', patientContext = null, language = 'en' } = req.body || {};
-  const cleanMsg = String(message || prompt || '').trim();
-  if (!cleanMsg) {
+  const {
+    message,
+    prompt,
+    chatHistory = [],
+    dashboardType = 'phc_dashboard',
+    patientContext = null,
+    language = 'en',
+  } = req.body || {};
+  const cleanPrompt = String(message || prompt || '').trim().slice(0, 4000);
+  if (!cleanPrompt) {
     return res.status(400).json({ success: false, message: 'Message cannot be empty.' });
   }
 
   const uid = String(req.auth.user?.id || 'anonymous');
-  const ptId = String(patientContext?.id || '');
-  const now = new Date().toISOString();
-
-  db.prepare('INSERT INTO ai_chat_messages (id, user_id, patient_id, role, text, attachment_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-    `MSG-U-${Date.now()}`,
-    uid,
-    ptId,
-    'user',
-    cleanMsg,
-    '',
-    now
-  );
+  const safePatientContext = patientContext && typeof patientContext === 'object' ? patientContext : null;
+  const patientId = String(safePatientContext?.id || '');
 
   const serverKey =
     process.env.GEMINI_API_KEY ||
@@ -208,91 +206,121 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
     req.headers['x-gemini-key'] ||
     '';
 
-  const ptSummary = patientContext
-    ? `Active Patient Context: ${patientContext.name} (${patientContext.ageSex || ''}), Village ${patientContext.village || ''}, Status: ${patientContext.status || ''}, Finding: ${patientContext.aiAssessment?.classification || 'Pending'}.`
-    : 'No specific patient open; general Aarogya Drishti tribal rural oncology & primary care guidance.';
+  const roleContext = {
+    anm_portal: 'The user is an ANM/frontline health worker.',
+    phc_dashboard: 'The user is a PHC clinician.',
+    specialist_dashboard: 'The user is an oral oncology specialist.',
+    district_admin_dashboard: 'The user is a district health administrator.',
+    system_admin_dashboard: 'The user is a system administrator.',
+  }[dashboardType] || 'The user is a healthcare portal user.';
+  const responseLanguage = language === 'te' ? 'Telugu' : 'the language used by the user';
+  const patientSummary = safePatientContext
+    ? `The user has opened a patient record: ${String(safePatientContext.name || 'Patient').slice(0, 100)}. Only use patient details explicitly provided in the conversation.`
+    : 'No patient record is currently selected.';
+  const systemInstruction = `You are Drishti, the conversational assistant for the Aarogya Drishti healthcare application in Alluri Sitharama Raju district, Andhra Pradesh. ${roleContext} ${patientSummary}
+Respond to the user's specific question rather than repeating a general introduction. Use the recent conversation for follow-up questions and resolve references such as "it" or "that patient" from context. Give concise, practical, step-by-step app guidance when asked about workflows. Relevant app workflows include ANM patient enrollment/directory/follow-ups and video consultation, PHC screening and referrals, specialist consultations, and citizen registration. Do not claim to see live records, dashboards, availability, or actions unless that information is explicitly provided in this conversation. If a portal detail is unclear, say so and ask one focused question.
+For health questions, provide general information only: do not diagnose from text, prescribe medicines or dosages, or present the AI as a substitute for clinical evaluation. Recommend a qualified clinician; advise prompt in-person assessment for a non-healing oral lesion lasting 2 weeks or urgent symptoms.
+Reply in ${responseLanguage}. Be clear, empathetic, and directly answer the latest question.`;
 
-  const systemInstruction = `You are Drishti AI, an authoritative, compassionate clinical & operational healthcare assistant for "Aarogya Drishti" helping ${req.auth.user?.name || 'Clinician/Citizen'} (${req.auth.designation || dashboardType}) across all 11 tribal mandals of Alluri Sitharama Raju (ASR) District, Andhra Pradesh (Paderu, Araku Valley, Chintapalli, Ananthagiri, Dumbriguda, Hukumpeta, G.Madugula, Pedabayalu, Munchingi Puttu, Koyyuru, G.K.Veedhi).
-${ptSummary}
-Language preference: ${language === 'te' ? 'Respond clearly in Telugu (తెలుగు) with concise clinical bullet points.' : 'Respond clearly with bullet points and actionable next steps in English.'}
+  const historyRows = Array.isArray(chatHistory) && chatHistory.length
+    ? chatHistory.slice(-12)
+    : db.prepare(
+        'SELECT role, text FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at DESC LIMIT 12'
+      ).all(uid, patientId).reverse();
+  const safeHistory = historyRows
+    .map((item) => {
+      if (!item || typeof item.text !== 'string') return null;
+      const role = item.role === 'model' || item.role === 'assistant' || item.sender === 'bot'
+        ? 'model'
+        : item.role === 'user' || item.sender === 'user'
+          ? 'user'
+          : '';
+      const text = item.text.trim().slice(0, 2000);
+      return role && text ? { role, parts: [{ text }] } : null;
+    })
+    .filter(Boolean);
+  const contents = [...safeHistory, { role: 'user', parts: [{ text: cleanPrompt }] }];
 
-Answer questions directly and thoroughly for:
-1. Where to go for oral testing:
-   - In-app AI test: Use camera icon or "Start AI Screening".
-   - Village Sub-Centre: Local ANM / ASHA door-to-door screening.
-   - PHC: Primary Health Centres across the 11 mandals of ASR district.
-   - Mobile Screening Vans & Advanced Biopsy: Area Hospital Paderu or KGH Visakhapatnam.
-2. App Workflows:
-   - Patient Intake registration, Oral AI Screening, Specialist Referral, and Live Teleconsultation.
-3. Medications & Clinical Protocols:
-   - OSMF (Lycopene, intralesional dexamethasone + hyaluronidase, mouth-opening exercises, habit cessation), Leukoplakia & Erythroplakia (Toluidine blue + 4mm punch biopsy), Mouth ulcers (>14 days urgent biopsy), Candidiasis, Reverse smoking cessation.`;
+  if (!String(serverKey).trim()) {
+    return res.status(503).json({
+      success: false,
+      fallbackRecommended: true,
+      message: 'Gemini is not configured on the server.',
+    });
+  }
 
-  let replyText = '';
-  let modelUsed = 'Offline Clinical Rule Engine';
+  const modelsToTry = [
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+  ];
+  let lastUpstreamError = '';
 
-  if (serverKey && String(serverKey).trim()) {
-    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-1.5-flash'];
-    for (const model of modelsToTry) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${systemInstruction}\n\nUser Question: ${cleanMsg}` }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
-          }),
-        });
-        if (!response.ok) continue;
-        const data = await response.json();
-        const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (candidateText) {
-          replyText = candidateText.trim();
-          modelUsed = model;
-          break;
-        }
-      } catch {
-        // try next model
+  for (const model of modelsToTry) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: {
+            temperature: 0.6,
+            maxOutputTokens: 1200,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        const message = String(errorBody?.error?.message || '').slice(0, 180);
+        lastUpstreamError = `${model} returned HTTP ${response.status}${message ? `: ${message}` : ''}`;
+        continue;
       }
+      const data = await response.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText?.trim()) {
+        lastUpstreamError = `${model} returned an empty response`;
+        continue;
+      }
+
+      const createdAt = new Date().toISOString();
+      const assistantCreatedAt = new Date(Date.now() + 1).toISOString();
+      const insertMessage = db.prepare(
+        'INSERT INTO ai_chat_messages (id, user_id, patient_id, role, text, attachment_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      );
+      db.exec('BEGIN');
+      try {
+        insertMessage.run(crypto.randomUUID(), uid, patientId, 'user', cleanPrompt, '', createdAt);
+        insertMessage.run(crypto.randomUUID(), uid, patientId, 'assistant', rawText.trim(), '', assistantCreatedAt);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+
+      return res.json({
+        success: true,
+        reply: rawText.trim(),
+        answer: rawText,
+        citation: `Drishti AI · ${model}`,
+        mode: 'gemini',
+        createdAt,
+      });
+    } catch (error) {
+      lastUpstreamError = ['AbortError', 'TimeoutError'].includes(error?.name)
+        ? `${model} timed out`
+        : `${model} request failed`;
     }
   }
 
-  if (!replyText) {
-    const low = cleanMsg.toLowerCase();
-    if (low.includes('osmf') || low.includes('trismus') || low.includes('opening')) {
-      replyText = language === 'te'
-        ? 'ఓరల్ సబ్‌మ్యూకస్ ఫైబ్రోసిస్ (OSMF) లక్షణాలు కనిపిస్తే పాన్/గుట్కా వెంటనే ఆపి, నోటి తెరుచుకునే కొలత (IID) నమోదు చేసి పాడేరు ఏరియా ఆసుపత్రికి రెఫర్ చేయండి.'
-        : 'For suspected OSMF / trismus: record Inter-Incisal Distance (IID), advise immediate cessation of areca nut/gutkha, apply topical antioxidants, and initiate urgent Paderu specialist review.';
-    } else if (low.includes('biopsy') || low.includes('red') || low.includes('white') || low.includes('ulcer') || low.includes('lesion')) {
-      replyText = language === 'te'
-        ? 'అనుమానాస్పద తెలుపు/ఎరుపు మచ్చ లేదా నయం కాని పుండు 2 వారాలకు మించి ఉంటే 4mm పంచ్ బయాప్సీ మరియు టొల్యూడిన్ బ్లూ స్టెయినింగ్ కోసం వెంటనే స్పెషలిస్ట్ రెఫరల్ జారీ చేయండి.'
-        : 'Persistent >2-week leukoplakia/erythroplakia/non-healing ulcer requires Toluidine Blue in-vivo staining, 4mm punch core biopsy in 10% neutral formalin, and specialist oncology staging.';
-    } else {
-      replyText = language === 'te'
-        ? `${patientContext ? `${patientContext.name} కోసం: ` : ''}దయచేసి పోర్టల్‌లో ఉన్న తాజా AI స్క్రీనింగ్, బయాప్సీ ల్యాబ్ ఆర్డర్‌లు మరియు అపాయింట్‌మెంట్‌లను సమీక్షించండి.`
-        : `${patientContext ? `For ${patientContext.name}: ` : ''}Review recent AI screening biomarkers, issue a specialist referral/biopsy order if concordance >65%, or start a live Teleconsultation call for direct oncology review.`;
-    }
-  }
-
-  const replyAt = new Date().toISOString();
-  db.prepare('INSERT INTO ai_chat_messages (id, user_id, patient_id, role, text, attachment_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-    `MSG-A-${Date.now()}`,
-    uid,
-    ptId,
-    'assistant',
-    replyText,
-    '',
-    replyAt
-  );
-
-  return res.json({
-    success: true,
-    reply: replyText,
-    answer: replyText,
-    modelUsed,
-    citation: `Aarogya Drishti AI (${modelUsed})`,
-    createdAt: replyAt,
+  return res.status(502).json({
+    success: false,
+    fallbackRecommended: true,
+    message: `Gemini could not answer (${lastUpstreamError || 'no usable response'}).`,
   });
 });
 export default router;
-

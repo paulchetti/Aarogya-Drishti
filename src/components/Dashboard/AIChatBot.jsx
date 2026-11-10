@@ -6,20 +6,28 @@ import {
   analyzeOralLesionWithGemini,
   getOfflineClinicalEvaluation,
   askDrishtiClinicalAssistant,
-  getOfflineClinicalChatResponse,
 } from '../../services/geminiOralCancerService';
 import {
   fetchAiChatHistory,
-  sendAiChatMessage,
 } from '../../services/workflowService';
+
+const formatChatMessage = (value) => String(value)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+  .replace(/•/g, '&bull;')
+  .replace(/`([^`]+)`/g, '<code style="background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 4px; font-weight: 600;">$1</code>');
 
 export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatient = null }) {
   const { language } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [inputText, setInputText] = useState('');
+  const [responseMode, setResponseMode] = useState('unknown');
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const chatInFlightRef = useRef(false);
 
   // Draggable positioning state
   const [mascotPos, setMascotPos] = useState(() => {
@@ -270,8 +278,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం డాక్టర్ అనన్య వర్మ. స్పెషలిస్ట్ ఏఐ సహాయకుడు సిద్ధంగా ఉన్నాడు. నోటి క్యాన్సర్ TNM స్టేజింగ్, బయాప్సీ రివ్యూ, హిస్టోపాథాలజీ విశ్లేషణలో నేను సహాయపడగలను. దిగువన ఉన్న 📷 బటన్ ద్వారా నోటి ఫోటోను అప్‌లోడ్ చేసి తక్షణ జెమిని ఏఐ విశ్లేషణ పొందవచ్చు.',
-              citation: 'ఏఐ ఇంజిన్: జెమిని 2.5 ఫ్లాష్ మల్టీమోడల్ / ఆంకాలజీ మోడల్',
+              text: 'నమస్కారం డాక్టర్ అనన్య వర్మ. నోటి ఆరోగ్య సమాచారం, స్పెషలిస్ట్ కన్సల్టేషన్ మరియు ఈ పోర్టల్‌లోని పనుల గురించి అడగండి. నేను ప్రత్యక్ష రోగి రికార్డులు చూడలేను; వైద్య నిర్ణయాలను క్లినికల్ బృందం నిర్ధారించాలి.',
             },
           ];
         case 'district_admin_dashboard':
@@ -279,8 +286,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం డీఎంహెచ్‌ఓ డాక్టర్ వెంకటేశ్వరరావు గారు. జిల్లా హెల్త్ ఇంటెలిజెన్స్ ఏఐ యాక్టివ్‌గా ఉంది. 11 మండలాల స్క్రీనింగ్ కవరేజ్, మొబైల్ వ్యాన్ జీపీఎస్ మరియు అలవాట్ల విశ్లేషణను నేను పర్యవేక్షిస్తున్నాను.',
-              citation: 'డేటా మూలం: ఐటీడీఏ పాడేరు HMIS & ABDM స్టేట్ గేట్‌వే',
+              text: 'నమస్కారం డీఎంహెచ్‌ఓ డాక్టర్ వెంకటేశ్వరరావు గారు. ఈ పోర్టల్‌లో రిపోర్టులు, ఫీల్డ్ వర్క్‌ఫ్లోలు మరియు నావిగేషన్ గురించి సహాయం చేయగలను. ప్రత్యక్ష డ్యాష్‌బోర్డ్ డేటా లేదా వ్యాన్ స్థితి నాకు అందుబాటులో లేదు.',
             },
           ];
         case 'system_admin_dashboard':
@@ -288,8 +294,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'సిస్టమ్ ఏఐ అసిస్టెంట్ ప్రారంభించబడింది. 48 ఫీల్డ్ ఎడ్జ్ నోడ్‌లు, సమకాలీకరణ క్యూలు, ఆభా RSA కీలు మరియు ఏఐ పైప్‌లైన్‌లు సజావుగా పనిచేస్తున్నాయి.',
-              citation: 'టెలిమెట్రీ: జీరో-ట్రస్ట్ గేట్‌వే & WAF మానిటర్',
+              text: 'సిస్టమ్ అడ్మిన్ గారూ, ఖాతాలు, సమకాలీకరణ వర్క్‌ఫ్లోలు మరియు పోర్టల్ ట్రబుల్‌షూటింగ్‌లో సహాయం చేయగలను. మీరు అడగండి—ప్రత్యక్ష సర్వర్ స్థితిని నేను చూడలేను.',
             },
           ];
         case 'anm_portal':
@@ -297,8 +302,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం ఏఎన్‌ఎం ఫ్రంట్‌లైన్ హెల్త్ వర్కర్ గారు! దృష్టి ఏఐ గ్రామీణ హెల్త్ అసిస్టెంట్ సిద్ధంగా ఉంది. గ్రామస్థుల నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ, పీహెచ్‌సీ రిఫరల్ మరియు టెలిమెడిసిన్ కన్సల్టేషన్‌లో నేను మీకు సహాయపడగలను. నోటి ఫోటోను అప్‌లోడ్ చేయడానికి 📷 క్లిక్ చేయండి.',
-              citation: 'ఏఐ ఇంజిన్: జెమిని మల్టీమోడల్ ఫ్రంట్‌లైన్ అసిస్టెంట్',
+              text: 'నమస్కారం ఏఎన్‌ఎం గారు! రోగి నమోదు, నోటి స్క్రీనింగ్, ఫాలో-అప్‌లు, పీహెచ్‌సీ రిఫరల్స్ మరియు వీడియో కన్సల్టేషన్ వర్క్‌ఫ్లోలో సహాయం చేయగలను. మీకు కావాల్సిన పని గురించి అడగండి. ప్రత్యక్ష రోగి రికార్డులను నేను చూడలేను.',
             },
           ];
         default:
@@ -306,8 +310,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం డాక్టర్ సందీప్! నేను మీ ప్రాథమిక ఆరోగ్య కేంద్ర (PHC) ఏఐ క్లినికల్ అసిస్టెంట్‌ను. రోగి నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ లేదా స్పెషలిస్ట్ రెఫరల్‌లో మీకు ఎలా సహాయపడగలను? నోటి ఫోటోను విశ్లేషించడానికి 📷 క్లిక్ చేయండి.',
-              citation: 'మోడల్: గూగుల్ జెమిని మల్టీమోడల్ + డ్యూయల్ ట్రయాజ్ ఇంజిన్',
+              text: 'నమస్కారం డాక్టర్ సందీప్! రోగి స్క్రీనింగ్, రిఫరల్ వర్క్‌ఫ్లోలు మరియు పోర్టల్‌లోని పనులపై సహాయం చేయగలను. మీ ప్రశ్న అడగండి. వైద్య నిర్ణయాలు క్లినికల్ బృందం నిర్ధారించాలి.',
             },
           ];
       }
@@ -319,8 +322,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Welcome Dr. Ananya Varma. Specialist AI Assistant standing by. I can assist you with AJCC TNM oral staging, biopsy concordance review, histopathology analysis, and multi-disciplinary tumor board consults. You can also upload patient oral photos using the 📷 button below for instant multimodal lesion analysis.',
-            citation: 'AI Engine: Gemini 2.5 Flash Multimodal / Med-PaLM Oncology',
+            text: 'Welcome, Dr. Ananya Varma. Ask about oral-health information, specialist consultation workflows, or navigating this portal. I cannot view live patient records; clinical decisions should be confirmed by your care team.',
           },
         ];
       case 'district_admin_dashboard':
@@ -328,8 +330,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Namaskaram DMHO Dr. Venkateswara Rao. District Health Intelligence AI Assistant active. I have real-time monitoring on screening coverage across all 11 Mandals, Mobile Van GPS dispatches, and tribal habit epidemiology.',
-            citation: 'Data Feed: ITDA Paderu HMIS & ABDM State Gateway',
+            text: 'Namaskaram, DMHO Dr. Venkateswara Rao. I can help with reports, field workflows, and portal navigation. I cannot access live dashboard data or mobile-van status.',
           },
         ];
       case 'system_admin_dashboard':
@@ -337,8 +338,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'System AI Assistant initialized. S. Ramakrishna, all 48 field edge nodes, SQLite-to-PostgreSQL sync queues, ABHA RSA cryptographic keys, and AI inference pipelines are operational.',
-            citation: 'Telemetry: Zero-Trust Gateway & WAF Monitor',
+            text: 'Hello, System Administrator. Ask about account management, sync workflows, or troubleshooting the portal. I cannot see live server status.',
           },
         ];
       case 'anm_portal':
@@ -346,8 +346,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Hello ANM Health Worker! Drishti Frontline AI Assistant standing by. I can assist you with village oral health screening, risk scoring, PHC referral workflows, and teleconsultation preparation. Click 📷 to evaluate patient oral lesion photos instantly with Gemini AI.',
-            citation: 'Engine: Gemini Multimodal Clinical Assistant',
+            text: 'Hello, ANM. I can help with patient enrollment, oral screening, follow-ups, PHC referrals, and video consultation workflows. Ask about the task you want to complete. I cannot access live patient records.',
           },
         ];
       default: // phc_dashboard
@@ -355,8 +354,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Hello Dr. Sandeep! I am your PHC Clinical AI Assistant. How can I assist you with patient screening, WHO oral lesion triage, reverse smoking risk analysis, or specialist referral protocols today? You can also click 📷 to analyze any oral cavity image with Gemini AI.',
-            citation: 'Model: Google Gemini Multimodal + Dual Triage Engine',
+            text: 'Hello, Dr. Sandeep. Ask about patient screening, referral workflows, or using the PHC portal. I cannot access live patient records; clinical decisions should be confirmed by your care team.',
           },
         ];
     }
@@ -446,7 +444,11 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
           setMessages(initial);
         }
       })
-      .catch(() => setMessages(initial));
+      .catch((error) => {
+        console.error('Unable to load Drishti chat history:', error);
+        setMessages(initial);
+      });
+    setResponseMode('unknown');
   }, [dashboardType, activePatient?.id]);
 
   useEffect(() => {
@@ -457,7 +459,8 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 
   const handleSend = async (textToSend) => {
     const text = (textToSend || inputText).trim();
-    if (!text) return;
+    if (!text || chatInFlightRef.current) return;
+    chatInFlightRef.current = true;
 
     const userMessage = {
       sender: 'user',
@@ -470,29 +473,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
     setIsTyping(true);
 
     try {
-      const apiRes = await sendAiChatMessage({
-        message: text,
-        patientContext: activePatient,
-        language,
-      });
-      if (apiRes?.reply) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            sender: 'bot',
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            text: apiRes.reply,
-            citation: apiRes.citation || `Aarogya AI (${apiRes.modelUsed || 'Gemini Cloud Proxy'}) • WHO/NOCR Guidelines`,
-          },
-        ]);
-        return;
-      }
-
       const botResponse = await askDrishtiClinicalAssistant(text, {
         dashboardType,
         language,
-        chatHistory: messages,
+        patientContext: activePatient,
+        chatHistory: messages.filter((message) => message.sender === 'user' || message.sender === 'bot'),
       });
+      setResponseMode(botResponse.mode || 'offline');
 
       setMessages((prev) => [
         ...prev,
@@ -504,18 +491,18 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
         },
       ]);
     } catch (err) {
-      console.warn('Drishti AI chat error, using offline clinical knowledge:', err);
-      const botResponse = getOfflineClinicalChatResponse(text, dashboardType, language);
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'bot',
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          text: botResponse.text,
-          citation: botResponse.citation,
-        },
-      ]);
+      console.error('Drishti AI chat failed:', err);
+      setResponseMode('offline');
+      setMessages((prev) => [...prev, {
+        sender: 'bot',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: language === 'te'
+          ? 'క్షమించండి, ఈ సందేశానికి సమాధానం ఇవ్వలేకపోయాను. దయచేసి మళ్లీ ప్రయత్నించండి.'
+          : `I couldn't complete that response (${err.message}). Please try again.`,
+        citation: 'AI request failed',
+      }]);
     } finally {
+      chatInFlightRef.current = false;
       setIsTyping(false);
     }
   };
@@ -612,6 +599,16 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
     system_admin_dashboard: 'Cloud Security & AI Ops Assistant',
     anm_portal: 'ANM Frontline Health AI',
   }[dashboardType] || 'Clinical AI Assistant';
+  const aiStatus = responseMode === 'gemini'
+    ? (language === 'te' ? 'లైవ్ ఏఐ కనెక్ట్ అయింది' : 'Live AI connected')
+    : responseMode === 'offline'
+      ? (language === 'te' ? 'ఆఫ్‌లైన్ మార్గదర్శకం' : 'Offline guidance · AI unavailable')
+      : (language === 'te' ? 'సహాయం చేయడానికి సిద్ధంగా ఉంది' : 'Ready to help');
+  const aiModeLabel = responseMode === 'gemini'
+    ? 'Gemini connected'
+    : responseMode === 'offline'
+      ? 'Offline answers'
+      : 'Connection checked when you ask';
 
   const quickChips = getQuickChips(dashboardType);
 
@@ -723,8 +720,8 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                 <div className="ai-header-meta">
                   <h4>{language === 'te' ? 'దృష్టి ఏఐ అసిస్టెంట్' : 'Drishti AI Assistant'}</h4>
                   <div className="ai-header-status">
-                    <span className="ai-status-dot"></span>
-                    <span>{language === 'te' ? 'జెమిని ఆంకాలజీ యాక్టివ్' : 'Gemini Oncology Active'}</span>
+                    <span className={`ai-status-dot ${responseMode === 'gemini' ? 'is-connected' : responseMode === 'offline' ? 'is-offline' : ''}`}></span>
+                    <span>{aiStatus}</span>
                   </div>
                 </div>
               </div>
@@ -739,7 +736,10 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                 <button
                   type="button"
                   className="ai-btn-ghost"
-                  onClick={() => setMessages(getInitialMessages(dashboardType))}
+                  onClick={() => {
+                    setMessages(getInitialMessages(dashboardType));
+                    setResponseMode('unknown');
+                  }}
                   title="Clear Conversation"
                   style={{ fontSize: '13px', padding: '3px 6px' }}
                 >
@@ -762,8 +762,8 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
               <span className="ai-context-tag">
                 <span>🩺</span> {contextLabel}
               </span>
-              <span className="ai-model-tag" title="Gemini 2.5 Flash Multimodal Active">
-                ✨ Gemini Multimodal
+              <span className={`ai-model-tag ${responseMode === 'offline' ? 'is-offline' : ''}`} title={aiStatus}>
+                {responseMode === 'gemini' ? '✨ Gemini AI' : responseMode === 'offline' ? '⚠ Offline' : '✨ AI assistant'}
               </span>
             </div>
 
@@ -809,10 +809,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                     <div
                       style={{ whiteSpace: 'pre-line' }}
                       dangerouslySetInnerHTML={{
-                        __html: m.text
-                          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                          .replace(/•/g, '&bull;')
-                          .replace(/`([^`]+)`/g, '<code style="background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 4px; font-weight: 600;">$1</code>'),
+                        __html: formatChatMessage(m.text),
                       }}
                     />
 
@@ -838,7 +835,9 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
 
             {/* Quick Suggestion Chips */}
             <div className="ai-quick-chips-wrap">
-              <div className="ai-quick-title">Suggested Clinical Inquiries</div>
+              <div className="ai-quick-title">
+                {language === 'te' ? 'త్వరిత ప్రశ్నలు' : 'Suggested questions'}
+              </div>
               <div className="ai-quick-chips">
                 {quickChips.map((chip, idx) => (
                   <button
@@ -846,6 +845,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                     type="button"
                     className="ai-chip"
                     onClick={() => handleSend(chip)}
+                    disabled={isTyping}
                   >
                     {chip}
                   </button>
@@ -873,6 +873,7 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
+                disabled={isTyping}
                 title="Upload oral photo for Gemini AI analysis"
                 style={{
                   background: '#f1f5f9',
@@ -901,12 +902,13 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
+                disabled={isTyping}
                 style={{ flex: 1 }}
               />
               <button
                 type="submit"
                 className="ai-chat-send-btn"
-                disabled={!inputText.trim()}
+                disabled={!inputText.trim() || isTyping}
                 title="Send Message"
               >
                 ➤

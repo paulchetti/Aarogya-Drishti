@@ -906,15 +906,10 @@ If you or a patient experience any of the following, clinical evaluation is urge
   }
 
   return {
-    text: `**Hello! I am Drishti AI, your Clinical & Operational Healthcare Assistant.**
-
-I am here to assist you with complete medical and workflow guidance:
-• **Where to Get Tested:** You can do an instant AI oral scan right now by clicking the **📷 camera icon** below, or visit your local village ANM, nearest Mandal PHC, or Area Hospital Paderu.
-• **Medications & Treatment:** Ask me about prescriptions for Oral Submucous Fibrosis (OSMF), non-healing ulcers, Leukoplakia/Erythroplakia, Candidiasis, or tobacco cessation therapies.
-• **How to Get Work Done:** Ask me how to register patients (+ Register Patient), upload oral lesion photos, schedule WebRTC teleconsultations, or issue specialist referrals.
-
-*Feel free to ask any clinical question, or click one of the suggested inquiries below!*`,
-    citation: 'Aarogya Drishti Multimodal Healthcare Gateway v3.2',
+    text: isTe
+      ? `ఈ ప్రశ్నకు సరైన సమాధానం ఇవ్వడానికి ప్రస్తుతం ఆఫ్‌లైన్ మార్గదర్శక సమాచారం సరిపోవడం లేదు. మీ ప్రశ్నను యాప్ పని విధానం గురించి మరింత వివరంగా అడగండి (ఉదా: రోగిని నమోదు చేయడం, ఫాలో-అప్, లేదా వీడియో కాల్ ప్రారంభించడం).`
+      : `I don't have a matching offline answer for “${String(query).slice(0, 180)}”. Try asking about a specific app task—such as registering a patient, recording a screening, handling a follow-up, or starting a video consultation. For open-ended questions, the live AI connection must be enabled.`,
+    citation: 'Offline workflow guidance',
   };
 }
 
@@ -926,36 +921,54 @@ I am here to assist you with complete medical and workflow guidance:
  */
 export async function askDrishtiClinicalAssistant(
   prompt,
-  { dashboardType = 'phc_dashboard', language = 'en', chatHistory = [] } = {}
+  { dashboardType = 'phc_dashboard', language = 'en', chatHistory = [], patientContext = null } = {}
 ) {
   const apiKey = getGeminiApiKey();
+  let connectionIssue = 'Gemini AI is not configured on the backend.';
+  const conversationMessages = Array.isArray(chatHistory)
+    ? chatHistory.filter((message) => message?.sender === 'user' || message?.sender === 'bot')
+    : [];
+  const firstUserIndex = conversationMessages.findIndex((message) => message.sender === 'user');
+  const conversation = firstUserIndex === -1
+    ? []
+    : conversationMessages.slice(firstUserIndex);
+  const history = conversation
+    .slice(-12)
+    .map((message) => ({
+      role: message.sender === 'bot' ? 'model' : 'user',
+      text: String(message.text || '').slice(0, 2000),
+    }));
 
   // 1. Try Backend Proxy
   try {
     const proxyRes = await apiRequest('/ai/chat', {
       method: 'POST',
       headers: apiKey ? { 'x-gemini-key': apiKey } : {},
-      body: { prompt, dashboardType, language },
+      body: { prompt, chatHistory: history, dashboardType, language, patientContext },
     });
     if (proxyRes.ok && proxyRes.data?.success && proxyRes.data.answer) {
       return {
         text: proxyRes.data.answer,
-        citation: proxyRes.data.citation || 'Gemini 2.5 Multimodal Oncology Engine',
+        citation: proxyRes.data.citation || 'Drishti AI · Gemini',
+        mode: 'gemini',
       };
     }
-  } catch {
-    // proceed to client or offline
+    connectionIssue = proxyRes.data?.message ||
+      (proxyRes.networkOffline
+        ? 'The AI server could not be reached.'
+        : `The AI server returned HTTP ${proxyRes.status}.`);
+  } catch (error) {
+    connectionIssue = `The AI server request failed: ${error.message}`;
   }
 
   // 2. Try Direct Gemini API call if key is available
   if (apiKey) {
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-    const systemPrompt = `You are Drishti AI, the clinical & operational assistant for Aarogya Drishti oral cancer screening system across the 11 mandals of Alluri Sitharama Raju (ASR) district, AP.
-Provide direct, structured, thorough answers for:
-- Where to go for oral testing (in-app camera 📷, village ANM/ASHA, Mandal PHCs, mobile vans, Area Hospital Paderu, KGH Vizag).
-- How to get work done (patient registration, AI oral screening, specialist referral, WebRTC teleconsultation).
-- Medications (OSMF: lycopene 4-8mg, triamcinolone 0.1%, hyaluronidase; ulcers: Kenacort, B-complex, 14-day rule; leukoplakia/erythroplakia: biopsy mandatory; tobacco cessation: NRT, Bupropion).
-If language is Telugu, answer in Telugu. Format with markdown bold and bullet points.`;
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const systemPrompt = `You are Drishti AI, the clinical and operational assistant for Aarogya Drishti in Alluri Sitharama Raju district, Andhra Pradesh. The user is using the ${dashboardType} portal. Answer the specific question, use conversation history for follow-ups, and give practical app workflow steps. Do not claim access to live records or portal actions. Do not diagnose or prescribe medicines; recommend clinical assessment for medical concerns. Reply in ${language === 'te' ? 'Telugu' : 'the user’s language'}.`;
+    const contents = [
+      ...history.map(({ role, text }) => ({ role, parts: [{ text }] })),
+      { role: 'user', parts: [{ text: prompt }] },
+    ];
 
     for (const model of models) {
       try {
@@ -963,15 +976,13 @@ If language is Telugu, answer in Telugu. Format with markdown bold and bullet po
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(20000),
           body: JSON.stringify({
-            contents: [
-              {
-                parts: [{ text: `${systemPrompt}\n\nUser Question: ${prompt}` }],
-              },
-            ],
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
             generationConfig: {
-              temperature: 0.3,
-              maxOutputTokens: 1024,
+              temperature: 0.6,
+              maxOutputTokens: 1200,
             },
           }),
         });
@@ -982,17 +993,35 @@ If language is Telugu, answer in Telugu. Format with markdown bold and bullet po
           if (rawText && rawText.trim()) {
             return {
               text: rawText.trim(),
-              citation: `Gemini Multimodal Clinical AI (${model})`,
+              citation: `Drishti AI · ${model}`,
+              mode: 'gemini',
             };
           }
+          connectionIssue = `${model} returned an empty response.`;
+        } else {
+          connectionIssue = `Gemini ${model} returned HTTP ${res.status}.`;
         }
-      } catch {
-        // try next
+      } catch (error) {
+        connectionIssue = `Gemini ${model} could not be reached: ${error.message}`;
       }
     }
   }
 
-  // 3. Fallback to comprehensive offline clinical intelligence engine
-  return getOfflineClinicalChatResponse(prompt, dashboardType, language);
+  const isTreatmentQuestion =
+    /\b(medicine|medication|tablet|dose|dosage|prescription|treatment|cure|osmf|leukoplakia|erythroplakia|candidiasis|ulcer|thrush)\b/i.test(prompt) ||
+    /మందు|మందులు|ఔషధం|చికిత్స|పుండు|మంట/.test(prompt);
+  const offlineResponse = isTreatmentQuestion
+    ? {
+        text: language === 'te'
+          ? 'ఈ ఆరోగ్య ప్రశ్నకు వ్యక్తిగత వైద్య సలహా లేదా మందుల మోతాదు ఇవ్వలేను. రిజిస్టర్డ్ వైద్యుడు లేదా దంత వైద్యుడిని సంప్రదించండి. నోటిలో పుండు రెండు వారాలకు మించి ఉంటే త్వరగా ప్రత్యక్ష పరీక్ష చేయించండి.'
+          : 'I can’t provide a diagnosis, prescription, or medicine dose while the live AI is unavailable. Please consult a registered medical or dental clinician. A mouth ulcer lasting more than two weeks should be examined in person promptly.',
+        citation: 'General safety guidance · clinician assessment required',
+      }
+    : getOfflineClinicalChatResponse(prompt, dashboardType, language);
+  return {
+    ...offlineResponse,
+    text: `${offlineResponse.text}\n\n**AI connection:** ${connectionIssue} For open-ended answers and follow-up chat, configure a valid \`GEMINI_API_KEY\` on the backend and restart the server.`,
+    citation: `${offlineResponse.citation} · Offline workflow guidance`,
+    mode: 'offline',
+  };
 }
-
