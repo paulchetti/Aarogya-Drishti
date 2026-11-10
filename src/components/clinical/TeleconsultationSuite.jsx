@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './teleconsultationSuite.css';
+import { resolveMediaUrl } from '../../services/apiClient';
 import {
   Mic,
   MicOff,
@@ -266,7 +267,7 @@ export default function TeleconsultationSuite({
 
   // Freeze-Frame Captured Oral Photo
   const [capturedOralPhoto, setCapturedOralPhoto] = useState(
-    patientData?.oralPhotos?.[0] ||
+    resolveMediaUrl(patientData?.oralPhotos?.[0]?.url || patientData?.oralPhotos?.[0]) ||
       'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80'
   );
 

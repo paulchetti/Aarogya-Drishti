@@ -1,0 +1,18 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_API_URL = "https://aarogya-drishti-maqv.onrender.com"
+
+[[redirects]]
+  from = "/api/media/*"
+  to = "https://aarogya-drishti-maqv.onrender.com/api/media/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

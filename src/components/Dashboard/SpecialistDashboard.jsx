@@ -13,6 +13,7 @@ import {
   updateSpecialistReview,
   syncPatientsFromServer,
 } from '../../services/referralRoutingService';
+import { resolveMediaUrl } from '../../services/apiClient';
 import '../../styles/dashboard.css';
 import {
   AIIcon,
@@ -296,7 +297,7 @@ export default function SpecialistDashboard({
           habits: p.exposureHistory?.map((h) => h.label).join(', ') || 'Habit history recorded',
           opening: p.symptoms?.find((s) => s.type === 'trismus')?.label || '32 mm',
           lesionImg:
-            p.oralPhotos?.[0]?.url ||
+            resolveMediaUrl(p.oralPhotos?.[0]?.url) ||
             'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
           doctorNotes: p.referral?.clinicalRationale || 'Referred for urgent oncology review and biopsy.',
           biopsyEndorsed: p.status === 'biopsy_endorsed',

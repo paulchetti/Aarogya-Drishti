@@ -9,6 +9,14 @@ const API_BASE =
     ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
     : '';
 
+export function resolveMediaUrl(url) {
+  if (!url || typeof url !== 'string') return url;
+  if (url.startsWith('/api/') && API_BASE) {
+    return `${API_BASE}${url}`;
+  }
+  return url;
+}
+
 export function getAuthToken() {
   if (typeof window !== 'undefined') {
     return (
