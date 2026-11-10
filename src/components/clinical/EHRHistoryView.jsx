@@ -136,7 +136,7 @@ export default function EHRHistoryView({ onOpenPrescription }) {
 
       {/* Tab 1: Active Prescriptions */}
       {activeTab === 'prescriptions' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '20px' }}>
           {prescriptions.map((rx) => {
             const coursePercent = Math.min(
               100,

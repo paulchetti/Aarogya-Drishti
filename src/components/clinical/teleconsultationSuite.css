@@ -804,3 +804,44 @@
   background: #4338ca;
 }
 
+@media (max-width: 768px) {
+  .telemed-header {
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .telemed-header-left {
+    gap: 10px;
+  }
+  .telemed-header-divider,
+  .telemed-brand-tagline {
+    display: none;
+  }
+  .telemed-header-center {
+    order: 3;
+    width: 100%;
+    text-align: left;
+  }
+  .telemed-consult-title {
+    font-size: 13.5px;
+  }
+  .telemed-header-right {
+    gap: 8px;
+  }
+  .telemed-main-content {
+    padding: 12px;
+    gap: 12px;
+  }
+  .telemed-video-tile {
+    height: 230px;
+    border-radius: 14px;
+  }
+  .telemed-end-call-btn {
+    padding: 8px 14px;
+    font-size: 12px;
+    margin-left: 0;
+  }
+}
+

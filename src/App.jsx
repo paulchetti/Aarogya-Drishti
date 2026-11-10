@@ -375,18 +375,20 @@ export default function App() {
       <div
         style={{
           position: 'fixed',
-          bottom: '18px',
-          left: '20px',
+          bottom: '12px',
+          left: '12px',
+          right: '12px',
+          maxWidth: 'fit-content',
           zIndex: 999,
           display: 'flex',
           alignItems: 'center',
           flexWrap: 'wrap',
           background: '#ffffff',
-          padding: '6px 12px',
-          borderRadius: '30px',
+          padding: '6px 10px',
+          borderRadius: '20px',
           boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
           border: '1.5px solid #f59e0b',
-          gap: '8px',
+          gap: '6px',
         }}
       >
         <button

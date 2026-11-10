@@ -107,6 +107,7 @@ export default function DashboardNavbar({
 
         {/* Network & Edge Sync Telemetry Badge */}
         <div
+          className="dash-telemetry-badge"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -127,6 +128,7 @@ export default function DashboardNavbar({
 
         {/* Accessibility Font Sizing Toggle */}
         <div
+          className="dash-font-toggle"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -224,11 +226,12 @@ export default function DashboardNavbar({
           {/* Authenticated Profile / Actions Dropdown */}
           {isProfileMenuOpen && (
             <div
+              className="dash-profile-dropdown"
               style={{
                 position: 'absolute',
                 top: 'calc(100% + 10px)',
                 right: 0,
-                width: '295px',
+                width: 'min(295px, calc(100vw - 24px))',
                 background: '#ffffff',
                 borderRadius: '14px',
                 boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22)',
@@ -351,6 +354,7 @@ export default function DashboardNavbar({
         {onLogout && (
           <button
             type="button"
+            className="dash-logout-btn"
             onClick={onLogout}
             style={{
               background: '#fef2f2',

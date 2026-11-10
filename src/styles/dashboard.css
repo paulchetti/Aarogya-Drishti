@@ -1370,3 +1370,179 @@ html, body {
   place-items: center;
   color: #64748b;
 }
+
+/* ===================================================
+   MOBILE & TABLET RESPONSIVE LAYOUTS
+   =================================================== */
+@media (max-width: 1120px) {
+  .dash-content-canvas {
+    flex-direction: column;
+    padding: 12px 18px 28px;
+    gap: 16px;
+  }
+  .dash-right-col {
+    width: 100%;
+    flex-direction: column;
+  }
+  .stat-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .charts-dual-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .dash-navbar {
+    height: auto;
+    min-height: 64px;
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .dash-top-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+  .fullscreen-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .dash-navbar {
+    padding: 10px 12px;
+  }
+  .dash-brand {
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .dash-brand-logo-img {
+    width: 40px;
+    height: 40px;
+  }
+  .dash-brand-text h1 {
+    font-size: 15px;
+  }
+  .dash-brand-text p {
+    font-size: 9.5px;
+  }
+  .dash-top-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .dash-telemetry-badge,
+  .dash-font-toggle {
+    display: none !important;
+  }
+  .doctor-profile {
+    padding: 2px 4px;
+    gap: 6px;
+  }
+  .doctor-avatar-wrap {
+    width: 32px;
+    height: 32px;
+  }
+  .doctor-name {
+    font-size: 11.5px;
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .doctor-role {
+    display: none;
+  }
+  .dash-logout-btn {
+    padding: 5px 10px !important;
+    font-size: 11px !important;
+    margin-left: 0 !important;
+  }
+  .dash-top-menu-bar {
+    padding: 10px 12px 4px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .menu-toggle-btn-below-logo {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+  .menu-dropdown-panel-below-logo {
+    width: min(285px, calc(100vw - 24px));
+  }
+  .dash-facility-badge {
+    font-size: 10px;
+    padding: 4px 10px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .dash-content-canvas {
+    padding: 10px 12px 92px;
+    gap: 14px;
+  }
+  .welcome-card {
+    padding: 14px 16px;
+    min-height: auto;
+  }
+  .welcome-text h1 {
+    font-size: 18px;
+    line-height: 1.25;
+  }
+  .welcome-text p {
+    font-size: 11.5px;
+  }
+  .welcome-photo-bg {
+    width: 115px;
+    opacity: 0.28;
+  }
+  .chart-card,
+  .table-card {
+    padding: 14px;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .chart-header,
+  .table-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .donut-body {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .donut-legend-col {
+    width: 100%;
+  }
+  .dash-bottom-footer {
+    height: auto;
+    min-height: 40px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px 14px;
+    line-height: 1.4;
+  }
+  .dash-modal-backdrop {
+    padding: 10px;
+  }
+  .dash-modal {
+    padding: 14px;
+    border-radius: 14px;
+    width: 100%;
+    max-height: 92vh;
+  }
+}
+
+@media (max-width: 520px) {
+  .stat-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .welcome-photo-bg {
+    display: none;
+  }
+}

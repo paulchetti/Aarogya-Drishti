@@ -885,3 +885,35 @@
 .pp-milestone-bar-fill.amber {
   background-color: #f59e0b;
 }
+
+@media (max-width: 768px) {
+  .pp-main-viewport {
+    padding: 12px 12px 32px;
+    height: auto;
+    min-height: 100dvh;
+  }
+  .pp-topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .pp-topbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pp-teleconsult-btn,
+  .pp-schedule-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+  .pp-doctor-pill {
+    width: 100%;
+  }
+  .pp-card-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

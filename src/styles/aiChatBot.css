@@ -644,3 +644,25 @@
   cursor: not-allowed;
 }
 
+@media (max-width: 640px) {
+  .ai-chatbot-wrapper {
+    bottom: 12px;
+    right: 12px;
+  }
+  .ai-robot-speech-bubble {
+    display: none;
+  }
+  .ai-robot-mascot-container {
+    width: 60px;
+    height: 66px;
+  }
+  .ai-chat-window {
+    bottom: 10px;
+    right: 10px;
+    left: 10px;
+    width: auto;
+    height: min(540px, calc(100dvh - 80px));
+    border-radius: 16px;
+  }
+}
+

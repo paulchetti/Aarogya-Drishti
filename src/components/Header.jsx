@@ -107,7 +107,7 @@ export default function Header({ onOpenDashboard, demoMode = false }) {
         </span>
       </a>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         {/* Language Switcher Pill */}
         <button
           type="button"
@@ -169,7 +169,7 @@ export default function Header({ onOpenDashboard, demoMode = false }) {
                   position: 'absolute',
                   top: 'calc(100% + 10px)',
                   right: 0,
-                  width: '360px',
+                  width: 'min(360px, calc(100vw - 24px))',
                   backgroundColor: '#ffffff',
                   borderRadius: '16px',
                   boxShadow: '0 18px 40px rgba(15, 23, 42, 0.18)',
