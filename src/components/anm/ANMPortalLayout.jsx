@@ -11,11 +11,8 @@ import {
   CheckCircle2,
   TrendingUp,
   BarChart3,
-  CreditCard,
-  Baby,
   Package,
   Send,
-  Stethoscope,
   ArrowLeft,
   LogOut,
   ChevronRight,
@@ -271,22 +268,6 @@ export default function ANMPortalLayout({
 
             {/* Right: Worker Profile + Switchers + Logout */}
             <div className="patient-header-right">
-              <button
-                type="button"
-                className="patient-logout-btn"
-                onClick={handleOpenTeleconsultLobby}
-                aria-label={language === 'te' ? 'వీడియో కాల్ ప్రారంభించండి లేదా చేరండి' : 'Start or join a video call'}
-                title={language === 'te' ? 'వీడియో సంప్రదింపు' : 'Video Consultation'}
-                style={{
-                  background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                  color: '#ffffff',
-                  border: 'none',
-                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.25)',
-                }}
-              >
-                <Video size={15} />
-                <span>{language === 'te' ? 'వీడియో కాల్' : 'Video Call'}</span>
-              </button>
               {ringingInvites.length > 0 && (
                 <button
                   type="button"
@@ -625,82 +606,7 @@ export default function ANMPortalLayout({
               </div>
             </div>
 
-            {/* CARD 10: ABHA Family Register */}
-            <div
-              className="patient-feature-card"
-              onClick={() => setActiveModule('abha_register')}
-              role="button"
-              tabIndex={0}
-            >
-              <div className="patient-card-icon-badge badge-teal">
-                <CreditCard size={24} strokeWidth={2.2} />
-              </div>
-              <div className="patient-card-text-group">
-                <div className="patient-card-title">
-                  {language === 'te' ? <>కుటుంబ ఆరోగ్య &amp; ఆభా రిజిస్టర్</> : <>ABHA &amp; Family Folders</>}
-                </div>
-                <div className="patient-card-subtitle">
-                  {language === 'te'
-                    ? `${anmSummary?.familiesCount ?? 0} కుటుంబ ఫోల్డర్లు & ఆభా కార్డులు`
-                    : `${anmSummary?.familiesCount ?? 0} family folders & digital health IDs`}
-                </div>
-              </div>
-              <div className="patient-card-arrow-circle">
-                <ChevronRight size={16} strokeWidth={2.4} />
-              </div>
-            </div>
-
-            {/* CARD 10: NCD & Oral Screening */}
-            <div
-              className="patient-feature-card"
-              onClick={() => setActiveModule('ncd_screening')}
-              role="button"
-              tabIndex={0}
-            >
-              <div className="patient-card-icon-badge badge-amber">
-                <Stethoscope size={24} strokeWidth={2.2} />
-              </div>
-              <div className="patient-card-text-group">
-                <div className="patient-card-title">
-                  {language === 'te' ? <>బీపీ, షుగర్ &amp; నోటి తనిఖీలు</> : <>NCD &amp; Oral Screenings</>}
-                </div>
-                <div className="patient-card-subtitle">
-                  {language === 'te'
-                    ? `${anmSummary?.ncdScreenedCount ?? 0} గ్రామీణ పరీక్షలు నమోదు`
-                    : `${anmSummary?.ncdScreenedCount ?? 0} doorstep BP, sugar & oral screenings`}
-                </div>
-              </div>
-              <div className="patient-card-arrow-circle">
-                <ChevronRight size={16} strokeWidth={2.4} />
-              </div>
-            </div>
-
-            {/* CARD 11: Maternal & Child Care */}
-            <div
-              className="patient-feature-card"
-              onClick={() => setActiveModule('maternal_child')}
-              role="button"
-              tabIndex={0}
-            >
-              <div className="patient-card-icon-badge badge-blue">
-                <Baby size={24} strokeWidth={2.2} />
-              </div>
-              <div className="patient-card-text-group">
-                <div className="patient-card-title">
-                  {language === 'te' ? <>మాతా &amp; శిశు సంరక్షణ (ANC/UIP)</> : <>Maternal &amp; Child (ANC)</>}
-                </div>
-                <div className="patient-card-subtitle">
-                  {language === 'te'
-                    ? `${anmSummary?.maternalChildActive ?? 0} గర్భిణీ & టీకా కేసులు`
-                    : `${anmSummary?.maternalChildActive ?? 0} active ANC & immunization alerts`}
-                </div>
-              </div>
-              <div className="patient-card-arrow-circle">
-                <ChevronRight size={16} strokeWidth={2.4} />
-              </div>
-            </div>
-
-            {/* CARD 12: Medicine Kit & Indents */}
+            {/* CARD 10: Medicine Kit & Indents */}
             <div
               className="patient-feature-card"
               onClick={() => setActiveModule('medicine_stock')}
