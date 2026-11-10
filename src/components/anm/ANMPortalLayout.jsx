@@ -31,6 +31,10 @@ import ANMFieldAnalyticsView from './ANMFieldAnalyticsView';
 import ANMVisitScheduleView from './ANMVisitScheduleView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import AIChatBot from '../Dashboard/AIChatBot';
+import {
+  fetchIncomingCallInvites,
+  respondToCallInvite,
+} from '../../services/videoCallService';
 
 export default function ANMPortalLayout({
 
@@ -49,10 +53,30 @@ export default function ANMPortalLayout({
   // 'enrollment' | 'directory' | 'catchment' | 'schedule' | 'followups' | 'resolved' | 'morbidity' | 'analytics' | 'live_teleconsult'
 
   const [teleconsultPatient, setTeleconsultPatient] = useState(null);
+  const [callInvites, setCallInvites] = useState([]);
 
   useEffect(() => {
     syncPatientsFromServer();
+    fetchIncomingCallInvites()
+      .then((res) => setCallInvites(res?.incoming || []))
+      .catch(() => {});
+    const onInvites = (e) => {
+      if (e?.detail?.incoming) setCallInvites(e.detail.incoming);
+    };
+    window.addEventListener('aarogya_call_invites_updated', onInvites);
+    return () => window.removeEventListener('aarogya_call_invites_updated', onInvites);
   }, []);
+
+  const ringingInvites = callInvites.filter((item) => item?.invite?.status === 'ringing');
+
+  const handleAcceptTopbarCall = async () => {
+    const first = ringingInvites[0];
+    if (!first?.call?.id) return;
+    const res = await respondToCallInvite(first.call.id, 'accept');
+    if (res?.success && res.call) {
+      window.dispatchEvent(new CustomEvent('aarogya_accept_call_session', { detail: res }));
+    }
+  };
 
   const workerName = user?.name || 'ANM Lakshmi Devi';
   const workerRegId = user?.regId || 'AP-GNM-94182';
@@ -195,6 +219,30 @@ export default function ANMPortalLayout({
 
             {/* Right: Worker Profile + Switchers + Logout */}
             <div className="patient-header-right">
+              {ringingInvites.length > 0 && (
+                <button
+                  type="button"
+                  className="patient-logout-btn"
+                  onClick={handleAcceptTopbarCall}
+                  title={`Incoming video call from ${ringingInvites[0]?.call?.hostName || 'Host'}`}
+                  style={{
+                    background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontWeight: 800,
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: '0 4px 12px rgba(5, 150, 105, 0.35)',
+                  }}
+                >
+                  <Video size={15} />
+                  <span>Join Call ({ringingInvites.length})</span>
+                </button>
+              )}
               <div className="patient-profile-capsule">
                 <div className="patient-capsule-pic-wrap">
                   <img

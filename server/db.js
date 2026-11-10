@@ -123,6 +123,39 @@ db.exec(`
     uploaded_by TEXT,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS video_calls (
+    id TEXT PRIMARY KEY,
+    room_code TEXT NOT NULL UNIQUE,
+    host_user_id TEXT NOT NULL,
+    host_name TEXT NOT NULL,
+    host_role TEXT NOT NULL,
+    host_avatar TEXT NOT NULL DEFAULT '',
+    host_peer_id TEXT NOT NULL,
+    patient_id TEXT,
+    patient_name TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    ended_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS video_call_invites (
+    id TEXT PRIMARY KEY,
+    call_id TEXT NOT NULL,
+    room_code TEXT NOT NULL,
+    invited_user_id TEXT NOT NULL,
+    invited_user_type TEXT NOT NULL,
+    invited_name TEXT NOT NULL,
+    invited_role TEXT NOT NULL,
+    invited_avatar TEXT NOT NULL DEFAULT '',
+    invited_peer_id TEXT NOT NULL DEFAULT '',
+    invited_by_id TEXT NOT NULL,
+    invited_by_name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ringing',
+    created_at TEXT NOT NULL,
+    responded_at TEXT,
+    UNIQUE(call_id, invited_user_id)
+  );
 `);
 
 function seedIfEmpty() {

@@ -11,6 +11,8 @@ import DistrictAdminDashboard from './components/Dashboard/DistrictAdminDashboar
 import SystemAdminDashboard from './components/Dashboard/SystemAdminDashboard';
 import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
 import ANMPortalLayout from './components/anm/ANMPortalLayout';
+import IncomingCallNotifier from './components/clinical/IncomingCallNotifier';
+import TeleconsultationSuite from './components/clinical/TeleconsultationSuite';
 import {
   restoreActiveSession,
   verifySessionWithServer,
@@ -41,8 +43,19 @@ export default function App() {
   const [isChangePwdOpen, setIsChangePwdOpen] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwdError, setPwdError] = useState('');
+  const [activeCallSession, setActiveCallSession] = useState(null);
 
   const { language, toggleLanguage } = useLanguage();
+
+  useEffect(() => {
+    const onAcceptCall = (e) => {
+      if (e?.detail?.call) {
+        setActiveCallSession(e.detail);
+      }
+    };
+    window.addEventListener('aarogya_accept_call_session', onAcceptCall);
+    return () => window.removeEventListener('aarogya_accept_call_session', onAcceptCall);
+  }, []);
 
   // Enforce strict server-verified session backing & hydrate live patient DB on mount
   useEffect(() => {
@@ -328,6 +341,7 @@ export default function App() {
     setUser(null);
     setTeleconsultNotice('');
     setIsChangePwdOpen(false);
+    setActiveCallSession(null);
     showToast('You have been logged out securely.');
   };
 
@@ -585,6 +599,7 @@ export default function App() {
 
   // Protected Portals (Authenticated User Required)
   if (user) {
+    const renderProtectedPortal = () => {
     if (viewMode === 'phc_dashboard' || viewMode === 'oral_screening') {
       return (
         <div style={{ position: 'relative' }}>
@@ -692,6 +707,28 @@ export default function App() {
           onSwitchToCitizenPortal={() => handleSwitchDashboard('patient')}
         />
         <Toast message={toast.message} visible={toast.visible} />
+      </>
+    );
+    };
+
+    return (
+      <>
+        {renderProtectedPortal()}
+        <IncomingCallNotifier
+          currentUser={user}
+          isInCall={Boolean(activeCallSession)}
+          onAcceptCall={(res) => setActiveCallSession(res)}
+        />
+        {activeCallSession && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9998, overflowY: 'auto', background: '#090d16' }}>
+            <TeleconsultationSuite
+              prejoinedCall={activeCallSession}
+              currentUser={user}
+              currentUserRole={user?.designation || user?.role}
+              onEndCall={() => setActiveCallSession(null)}
+            />
+          </div>
+        )}
       </>
     );
   }

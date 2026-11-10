@@ -34,7 +34,13 @@ import {
   Monitor,
   HelpCircle,
   Calendar,
-  X
+  X,
+  UserPlus,
+  Search,
+  PhoneIncoming,
+  Lock,
+  ArrowLeft,
+  PhoneCall
 } from 'lucide-react';
 import Peer from 'peerjs';
 import { useLanguage } from '../../context/LanguageContext';
@@ -47,6 +53,16 @@ import {
   saveScreeningAssessment,
 } from '../../services/referralRoutingService';
 import { getActiveClinicianContext } from '../../services/sessionService';
+import {
+  fetchCallDirectory,
+  hostVideoCall,
+  inviteParticipantToCall,
+  fetchIncomingCallInvites,
+  joinVideoCall,
+  respondToCallInvite,
+  fetchLiveCallState,
+  endOrLeaveVideoCall,
+} from '../../services/videoCallService';
 
 // Sub-component for playing remote video streams with robust autoplay + mobile audio unlock handling
 function RemoteStreamPlayer({ stream, roleName }) {
@@ -252,32 +268,44 @@ export default function TeleconsultationSuite({
   patientData,
   currentUser = null,
   currentUserRole = 'doctor',
+  prejoinedCall = null,
   onEndCall,
 }) {
   const { language, t } = useLanguage();
   const clinicianCtx = getActiveClinicianContext(currentUser);
 
   const urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-  const fallbackPatientSuffix = String(patientData?.id || patientData?.abhaId || '0046')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .slice(-4)
-    .toLowerCase();
-  const initialRoom =
-    urlParams.get('room') ||
-    patientData?.teleconsult?.sessionId ||
-    `paderu-telemed-${fallbackPatientSuffix || '101'}`;
-  const roleFromUrl = urlParams.get('role');
+  const initialPrejoined = prejoinedCall?.call ? prejoinedCall : null;
 
   const resolveRole = (r) => {
-    if (r === 'specialist') return 'specialist';
-    if (r === 'patient' || r === 'anm') return 'patient';
+    const low = String(r || '').toLowerCase();
+    if (low.includes('specialist')) return 'specialist';
+    if (low.includes('patient') || low.includes('citizen') || low.includes('anm')) return 'patient';
     return 'phc';
   };
 
-  const [roomCode, setRoomCode] = useState(initialRoom);
-  const [inputRoomCode, setInputRoomCode] = useState(initialRoom);
-  const [isEditingRoom, setIsEditingRoom] = useState(false);
-  const [myRole, setMyRole] = useState(roleFromUrl ? resolveRole(roleFromUrl) : resolveRole(currentUserRole));
+  // WhatsApp-style Lobby vs Live Call State (Always ask Host vs Join unless accepted from notification)
+  const [callPhase, setCallPhase] = useState(initialPrejoined ? 'in_call' : 'lobby');
+  const [activeCall, setActiveCall] = useState(initialPrejoined?.call || null);
+  const [myPeerId, setMyPeerId] = useState(initialPrejoined?.myPeerId || '');
+  const [isHost, setIsHost] = useState(Boolean(initialPrejoined?.isHost));
+  const [invites, setInvites] = useState(initialPrejoined?.invites || []);
+
+  // Lobby & Join-Verification State
+  const [incomingInvites, setIncomingInvites] = useState([]);
+  const [joinRoomInput, setJoinRoomInput] = useState(urlParams.get('room') || '');
+  const [lobbyBusy, setLobbyBusy] = useState(false);
+  const [lobbyError, setLobbyError] = useState('');
+
+  // Host "Search & Invite People" Drawer State
+  const [showInviteDrawer, setShowInviteDrawer] = useState(false);
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const [directoryResults, setDirectoryResults] = useState([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [invitingUserId, setInvitingUserId] = useState('');
+
+  const [roomCode, setRoomCode] = useState(initialPrejoined?.call?.roomCode || urlParams.get('room') || '');
+  const [myRole] = useState(resolveRole(currentUserRole));
 
   // Call Settings & Media State
   const [micOn, setMicOn] = useState(true);
@@ -291,21 +319,13 @@ export default function TeleconsultationSuite({
   const [showCameraHelpModal, setShowCameraHelpModal] = useState(false);
   const [isCapturingSnapshot, setIsCapturingSnapshot] = useState(false);
 
-  // Active Camera Assignment for single-device test switching
-  const [activeCameraTile, setActiveCameraTile] = useState(myRole);
+  // Multi-Device WebRTC / PeerJS State (keyed dynamically by PeerJS ID!)
+  const [webrtcStatus, setWebrtcStatus] = useState('idle');
+  const [webrtcNotice, setWebrtcNotice] = useState('Initializing secure WebRTC peer...');
+  const [remoteStreams, setRemoteStreams] = useState({});
+  const [connectedPeers, setConnectedPeers] = useState([]);
 
-  // Multi-Device WebRTC / PeerJS State
-  const [webrtcStatus, setWebrtcStatus] = useState('connecting');
-  const [webrtcNotice, setWebrtcNotice] = useState('Connecting to WebRTC mesh...');
-  const [remoteStreams, setRemoteStreams] = useState({
-    specialist: null,
-    phc: null,
-    patient: null,
-  });
-  const [connectedRoles, setConnectedRoles] = useState([]);
-  const [copiedLinkRole, setCopiedLinkRole] = useState(null);
-
-  // Refs (also mirror reactive state so retry intervals never read stale closures)
+  // Refs (mirror reactive state so intervals never read stale closures)
   const localVideoRef = useRef(null);
   const screenVideoRef = useRef(null);
   const localStreamRef = useRef(null);
@@ -314,21 +334,31 @@ export default function TeleconsultationSuite({
   const peerRef = useRef(null);
   const activeCallsRef = useRef({});
   const activeConnsRef = useRef({});
-  const remoteStreamsRef = useRef({ specialist: null, phc: null, patient: null });
-  const myRoleRef = useRef(myRole);
-  const roomCodeRef = useRef(roomCode);
+  const remoteStreamsRef = useRef({});
+  const activeCallRef = useRef(activeCall);
+  const myPeerIdRef = useRef(myPeerId);
+  const invitesRef = useRef(invites);
+  const isHostRef = useRef(isHost);
 
   useEffect(() => {
     remoteStreamsRef.current = remoteStreams;
   }, [remoteStreams]);
 
   useEffect(() => {
-    myRoleRef.current = myRole;
-  }, [myRole]);
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
 
   useEffect(() => {
-    roomCodeRef.current = roomCode;
-  }, [roomCode]);
+    myPeerIdRef.current = myPeerId;
+  }, [myPeerId]);
+
+  useEffect(() => {
+    invitesRef.current = invites;
+  }, [invites]);
+
+  useEffect(() => {
+    isHostRef.current = isHost;
+  }, [isHost]);
 
   useEffect(() => {
     if (isScreenSharing && screenVideoRef.current && screenStreamRef.current) {
@@ -336,37 +366,20 @@ export default function TeleconsultationSuite({
     }
   }, [isScreenSharing]);
 
-  // Simulated Speaking Participant
-  const [speakingParty, setSpeakingParty] = useState('specialist');
-
   // Freeze-Frame Captured Oral Photo
   const [capturedOralPhoto, setCapturedOralPhoto] = useState(
     resolveMediaUrl(patientData?.oralPhotos?.[0]?.url || patientData?.oralPhotos?.[0]) ||
       'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80'
   );
 
-  // Chat State
+  // Chat State (Clean encrypted log — no fake pre-scripted strangers)
   const [chatMessages, setChatMessages] = useState([
     {
       id: 1,
-      sender: 'Dr. Sandeep Kumar (PHC Doctor)',
-      senderTe: 'డాక్టర్ సందీప్ (పీహెచ్‌సీ వైద్యులు)',
-      text: 'Good afternoon Dr. Ananya. Presenting 46yo male from G. Madugula with an 8-week persistent white cheek plaque and 18-year reverse smoking habit.',
-      time: '02:01 PM',
-    },
-    {
-      id: 2,
-      sender: 'Dr. Ananya Varma (Specialist Oncologist)',
-      senderTe: 'డాక్టర్ అనన్య వర్మ (స్పెషలిస్ట్)',
-      text: 'Thank you Dr. Sandeep. Video stream quality is clear. I observe indurated margins on the right buccal mucosa. A 4mm punch biopsy is strongly indicated.',
-      time: '02:02 PM',
-    },
-    {
-      id: 3,
-      sender: 'Lakshmi Devi (Village ANM with Patient)',
-      senderTe: 'లక్ష్మీ దేవి (గ్రామ ఏఎన్‌ఎం)',
-      text: 'Doctor, the patient confirms pain and burning sensation whenever consuming hot or spicy foods.',
-      time: '02:03 PM',
+      sender: 'Aarogya Drishti Secure Mesh',
+      senderTe: 'ఆరోగ్య దృష్టి ఎన్‌క్రిప్టెడ్ కాల్',
+      text: 'Invite-only WebRTC video consultation initialized. Use Host Invite or Chat to collaborate securely.',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
   const [newChatText, setNewChatText] = useState('');
@@ -382,9 +395,9 @@ export default function TeleconsultationSuite({
   const pData = patientData || {};
   const patient = {
     id: pData.id || pData.abhaId || 'AD-2025-1047',
-    name: pData.name || 'Lakshmi Devi',
-    nameTe: pData.nameTe || 'లక్ష్మీ దేవి',
-    age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0]) : 62),
+    name: pData.name || activeCall?.patientName || 'Patient Record',
+    nameTe: pData.nameTe || activeCall?.patientName || 'రోగి',
+    age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0], 10) : 62),
     gender: pData.gender || (typeof pData.ageSex === 'string' && pData.ageSex.includes('M') ? 'Male' : 'Female'),
     ageSex: typeof pData.ageSex === 'string' ? pData.ageSex : `${pData.age || 62} / ${pData.gender === 'Male' ? 'M' : 'F'}`,
     phone: pData.phone || '+91 98765 43210',
@@ -407,14 +420,11 @@ export default function TeleconsultationSuite({
     },
   };
 
-  const getRoleDisplayName = (r) => {
-    if (r === myRole && currentUser?.name) {
-      return `${currentUser.name} (${clinicianCtx.role})`;
-    }
-    if (r === 'specialist') return 'Dr. Ananya Varma, MD (Specialist)';
-    if (r === 'phc') return 'Dr. Sandeep Kumar, MBBS (PHC Doctor)';
-    return `${patient.name} & ANM (Village Kiosk)`;
-  };
+  const localDisplayName = currentUser?.name
+    ? `${currentUser.name} (${clinicianCtx.role})`
+    : clinicianCtx.name || 'Clinician';
+
+  const getRoleDisplayName = () => localDisplayName;
 
   // Helper to replace outgoing video track across all connected PeerJS calls (for camera switch / screen share)
   const replaceOutgoingVideoTrack = (newTrack) => {
@@ -430,8 +440,61 @@ export default function TeleconsultationSuite({
     });
   };
 
-  // 1. Initialize Media Stream (Webcam with front/back camera support or Virtual Stream)
-  const initializeMediaStream = async (roleToUse = myRole, requestedFacing = facingMode) => {
+  const stopAllMediaAndPeer = () => {
+    if (virtualCleanupRef.current) {
+      virtualCleanupRef.current();
+      virtualCleanupRef.current = null;
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current = null;
+    }
+    Object.values(activeCallsRef.current).forEach((c) => {
+      try { c.close(); } catch {}
+    });
+    Object.values(activeConnsRef.current).forEach((c) => {
+      try { c.close(); } catch {}
+    });
+    activeCallsRef.current = {};
+    activeConnsRef.current = {};
+    if (peerRef.current) {
+      try { peerRef.current.destroy(); } catch {}
+      peerRef.current = null;
+    }
+    setRemoteStreams({});
+    setConnectedPeers([]);
+  };
+
+  // Switch explicitly to synthesized clinical stream (useful if hardware webcam shows black/blocked)
+  const activateVirtualCamera = () => {
+    if (virtualCleanupRef.current) {
+      virtualCleanupRef.current();
+      virtualCleanupRef.current = null;
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+    }
+    setCameraMode('virtual');
+    const { stream, cleanup } = createVirtualClinicianStream(myRole, localDisplayName);
+    virtualCleanupRef.current = cleanup;
+    localStreamRef.current = stream;
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = stream;
+      localVideoRef.current.play().catch(() => {});
+    }
+    const newVideoTrack = stream.getVideoTracks()[0];
+    if (newVideoTrack) replaceOutgoingVideoTrack(newVideoTrack);
+    setVideoOn(true);
+    setMicOn(true);
+    return stream;
+  };
+
+  // 1. Initialize Media Stream (Real Webcam with fallback to Virtual Stream)
+  const initializeMediaStream = async (requestedFacing = facingMode) => {
     if (virtualCleanupRef.current) {
       virtualCleanupRef.current();
       virtualCleanupRef.current = null;
@@ -450,6 +513,7 @@ export default function TeleconsultationSuite({
         setCameraMode('physical');
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play().catch(() => {});
         }
         const newVideoTrack = stream.getVideoTracks()[0];
         if (newVideoTrack) replaceOutgoingVideoTrack(newVideoTrack);
@@ -461,55 +525,46 @@ export default function TeleconsultationSuite({
       console.warn('Physical camera unavailable. Activating Virtual Clinical Stream:', err.message);
     }
 
-    setCameraMode('virtual');
-    const { stream, cleanup } = createVirtualClinicianStream(roleToUse, getRoleDisplayName(roleToUse));
-    virtualCleanupRef.current = cleanup;
-    localStreamRef.current = stream;
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = stream;
-    }
-    setVideoOn(true);
-    setMicOn(true);
-    return stream;
+    return activateVirtualCamera();
   };
 
-  // Attach Remote Stream Helper (Supports both PeerJS event & Native RTCPeerConnection ontrack)
-  const attachRemoteStream = (role, stream) => {
-    if (!stream) return;
-    console.log('[WebRTC Live Stream Attached!]', role, stream.id);
-    setRemoteStreams((prev) => ({ ...prev, [role]: stream }));
-    setConnectedRoles((prev) => Array.from(new Set([...prev, role])));
-    setWebrtcNotice(`Connected to remote device (${role.toUpperCase()})`);
+  // Attach Remote Stream Keyed by PeerJS ID
+  const attachRemoteStream = (peerId, stream) => {
+    if (!peerId || !stream) return;
+    setRemoteStreams((prev) => ({ ...prev, [peerId]: stream }));
+    setConnectedPeers((prev) => Array.from(new Set([...prev, peerId])));
+    setWebrtcNotice('Encrypted peer video stream live');
   };
 
-  // Helper to attach listeners to ANY call (incoming or outgoing)
-  const setupCallStreamListeners = (call, role) => {
-    if (!call) return;
+  const setupCallStreamListeners = (call, remotePeerId) => {
+    if (!call || !remotePeerId) return;
 
-    // 1. PeerJS stream event
     call.on('stream', (remoteStream) => {
-      attachRemoteStream(role, remoteStream);
+      attachRemoteStream(remotePeerId, remoteStream);
     });
 
-    // 2. Native RTCPeerConnection ontrack listener (Crucial for bidirectional sync!)
     if (call.peerConnection) {
       call.peerConnection.addEventListener('track', (e) => {
         if (e.streams && e.streams[0]) {
-          attachRemoteStream(role, e.streams[0]);
+          attachRemoteStream(remotePeerId, e.streams[0]);
         } else if (e.track) {
           const newStream = new MediaStream([e.track]);
-          attachRemoteStream(role, newStream);
+          attachRemoteStream(remotePeerId, newStream);
         }
       });
     }
 
     call.on('close', () => {
-      setRemoteStreams((prev) => ({ ...prev, [role]: null }));
-      setConnectedRoles((prev) => prev.filter((r) => r !== role));
+      setRemoteStreams((prev) => {
+        const next = { ...prev };
+        delete next[remotePeerId];
+        return next;
+      });
+      setConnectedPeers((prev) => prev.filter((id) => id !== remotePeerId));
     });
   };
 
-  // 2. Broadcast Data via WebRTC Data Channels (for Chat, Snapshots, Biopsy)
+  // 2. Broadcast Data via WebRTC Data Channels
   const broadcastWebRTCData = (data) => {
     Object.values(activeConnsRef.current).forEach((conn) => {
       if (conn && conn.open) {
@@ -522,7 +577,61 @@ export default function TeleconsultationSuite({
     });
   };
 
-  // 3. Handle Incoming Data from Connected Peer Laptops
+  // Helper: Expected accepted remote PeerJS IDs in this invite-only call
+  const getAcceptedRemotePeerIds = () => {
+    const me = myPeerIdRef.current;
+    const callObj = activeCallRef.current;
+    const invList = invitesRef.current || [];
+    const targets = [];
+
+    if (!isHostRef.current && callObj?.hostPeerId && callObj.hostPeerId !== me) {
+      targets.push(callObj.hostPeerId);
+    }
+    invList.forEach((inv) => {
+      if (inv?.status === 'accepted' && inv.invitedPeerId && inv.invitedPeerId !== me) {
+        targets.push(inv.invitedPeerId);
+      }
+    });
+    return Array.from(new Set(targets));
+  };
+
+  // Dial a single verified peer by exact PeerJS ID
+  const dialPeerById = (peer, targetPeerId, stream) => {
+    if (!peer || peer.destroyed || !targetPeerId || targetPeerId === myPeerIdRef.current) return;
+    const mediaStreamToSend = stream || localStreamRef.current;
+
+    if (mediaStreamToSend) {
+      try {
+        const call = peer.call(targetPeerId, mediaStreamToSend, {
+          metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
+        });
+        if (call) {
+          activeCallsRef.current[targetPeerId] = call;
+          setupCallStreamListeners(call, targetPeerId);
+        }
+      } catch {}
+    }
+
+    if (!activeConnsRef.current[targetPeerId]) {
+      try {
+        const conn = peer.connect(targetPeerId, {
+          metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
+        });
+        if (conn) {
+          conn.on('open', () => {
+            activeConnsRef.current[targetPeerId] = conn;
+            conn.send({ type: 'ping_stream_check', peerId: myPeerIdRef.current });
+          });
+          conn.on('data', (data) => handleIncomingData(data));
+          conn.on('close', () => {
+            delete activeConnsRef.current[targetPeerId];
+          });
+        }
+      } catch {}
+    }
+  };
+
+  // 3. Handle Incoming Data from Connected Peers
   const handleIncomingData = (data) => {
     if (!data) return;
     if (data.type === 'chat' && data.message) {
@@ -536,38 +645,30 @@ export default function TeleconsultationSuite({
       if (data.biopsyUrgency) setBiopsyUrgency(data.biopsyUrgency);
       if (data.biopsyNotes) setBiopsyNotes(data.biopsyNotes);
       setActiveSideTab('biopsy');
-    } else if (data.type === 'ping_stream_check') {
-      // Return ping if this peer needs stream
-      const requesterRole = data.role;
-      if (requesterRole && peerRef.current) {
-        const clean = (roomCode || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-        dialRemoteRole(peerRef.current, clean, requesterRole, myRole, localStreamRef.current);
-      }
+    } else if (data.type === 'ping_stream_check' && data.peerId && peerRef.current) {
+      dialPeerById(peerRef.current, data.peerId, localStreamRef.current);
     }
   };
 
-  // 4. Multi-Device PeerJS Room Connection Engine
-  const setupPeerConnection = async (targetRoom, role) => {
-    const cleanRoom = (targetRoom || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    const myPeerId = `aarogya-${cleanRoom}-${role}`;
+  // 4. PeerJS Room Engine Under Server-Assigned Per-User Peer ID
+  const setupPeerConnection = async (assignedPeerId) => {
+    if (!assignedPeerId) return;
 
     if (peerRef.current) {
-      try {
-        peerRef.current.destroy();
-      } catch (e) {}
+      try { peerRef.current.destroy(); } catch {}
       peerRef.current = null;
     }
 
     setWebrtcStatus('connecting');
-    setWebrtcNotice(`Connecting as ${role.toUpperCase()} to room "${cleanRoom}"...`);
+    setWebrtcNotice(`Connecting encrypted peer (${assignedPeerId})...`);
 
     let stream = localStreamRef.current;
     if (!stream) {
-      stream = await initializeMediaStream(role);
+      stream = await initializeMediaStream(facingMode);
     }
 
     try {
-      const peer = new Peer(myPeerId, {
+      const peer = new Peer(assignedPeerId, {
         debug: 1,
         config: {
           iceServers: [
@@ -581,249 +682,297 @@ export default function TeleconsultationSuite({
 
       peerRef.current = peer;
 
-      peer.on('open', (id) => {
-        console.log('[Aarogya Drishti PeerJS] Connected with ID:', id);
+      peer.on('open', () => {
         setWebrtcStatus('connected');
-        setWebrtcNotice(`Room "${cleanRoom}" Live • Waiting for or connected to other devices`);
-
-        // Automatically dial the other roles
-        const otherRoles = ['specialist', 'phc', 'patient'].filter((r) => r !== role);
-        otherRoles.forEach((targetRole) => {
-          dialRemoteRole(peer, cleanRoom, targetRole, role, stream);
+        setWebrtcNotice('Call Room Live • Only invited participants can join');
+        getAcceptedRemotePeerIds().forEach((targetPeerId) => {
+          dialPeerById(peer, targetPeerId, localStreamRef.current || stream);
         });
       });
 
-      // Handle Incoming Call from another laptop
       peer.on('call', async (incomingCall) => {
-        console.log('[Aarogya Drishti PeerJS] Incoming call from:', incomingCall.peer);
-        const remoteRole =
-          incomingCall.metadata?.role ||
-          (incomingCall.peer.includes('specialist')
-            ? 'specialist'
-            : incomingCall.peer.includes('phc')
-            ? 'phc'
-            : 'patient');
-
         let myStreamToSend = localStreamRef.current || stream;
         if (!myStreamToSend) {
-          myStreamToSend = await initializeMediaStream(role);
+          myStreamToSend = await initializeMediaStream(facingMode);
         }
-
-        // Answer with active stream
         incomingCall.answer(myStreamToSend);
-        activeCallsRef.current[remoteRole] = incomingCall;
-
-        // Attach dual stream listeners
-        setupCallStreamListeners(incomingCall, remoteRole);
+        activeCallsRef.current[incomingCall.peer] = incomingCall;
+        setupCallStreamListeners(incomingCall, incomingCall.peer);
       });
 
-      // Handle Incoming WebRTC Data Connection (Chat / Snapshot / Biopsy)
       peer.on('connection', (conn) => {
-        const remoteRole =
-          conn.metadata?.role ||
-          (conn.peer.includes('specialist')
-            ? 'specialist'
-            : conn.peer.includes('phc')
-            ? 'phc'
-            : 'patient');
-
-        activeConnsRef.current[remoteRole] = conn;
-
-        conn.on('data', (data) => {
-          handleIncomingData(data);
-        });
-
+        activeConnsRef.current[conn.peer] = conn;
+        conn.on('data', (data) => handleIncomingData(data));
         conn.on('close', () => {
-          delete activeConnsRef.current[remoteRole];
+          delete activeConnsRef.current[conn.peer];
         });
-
-        // Trigger stream check
         conn.on('open', () => {
-          conn.send({ type: 'handshake', role: role });
+          conn.send({ type: 'handshake', peerId: assignedPeerId });
         });
       });
 
       peer.on('error', (err) => {
-        console.warn('[Aarogya Drishti PeerJS] Error:', err.type, err.message);
         if (err.type === 'unavailable-id') {
-          setWebrtcNotice(`Role "${role.toUpperCase()}" already registered. If refreshing, click Reconnect.`);
-        } else if (err.type === 'peer-unavailable') {
-          // Normal: other peers not yet in room
-        } else {
+          setWebrtcNotice('Another tab holds this peer ID — click Reconnect to take over.');
+        } else if (err.type !== 'peer-unavailable') {
           setWebrtcNotice(`WebRTC Status: ${err.type || 'Connected'}`);
         }
       });
     } catch (e) {
-      console.warn('PeerJS init fallback:', e);
       setWebrtcStatus('error');
       setWebrtcNotice('Local mode active.');
     }
   };
 
-  // Helper to dial a specific role (Bidirectional)
-  const dialRemoteRole = (peer, room, targetRole, fromRole, stream) => {
-    if (!peer || peer.destroyed) return;
-    const targetPeerId = `aarogya-${room}-${targetRole}`;
-    const mediaStreamToSend = stream || localStreamRef.current;
-
-    // 1. Media Call (Always send stream so peer receives real video)
-    if (mediaStreamToSend) {
-      try {
-        const call = peer.call(targetPeerId, mediaStreamToSend, {
-          metadata: { role: fromRole, name: getRoleDisplayName(fromRole) },
-        });
-
-        if (call) {
-          activeCallsRef.current[targetRole] = call;
-          setupCallStreamListeners(call, targetRole);
-        }
-      } catch (e) {}
-    }
-
-    // 2. Data Connection (Chat & Orders)
-    try {
-      const conn = peer.connect(targetPeerId, {
-        metadata: { role: fromRole },
-      });
-
-      if (conn) {
-        conn.on('open', () => {
-          activeConnsRef.current[targetRole] = conn;
-          // Ping remote peer to verify stream receipt
-          conn.send({ type: 'ping_stream_check', role: fromRole });
-        });
-        conn.on('data', (data) => {
-          handleIncomingData(data);
-        });
-        conn.on('close', () => {
-          delete activeConnsRef.current[targetRole];
-        });
-      }
-    } catch (e) {}
-  };
-
-  // Manual Reconnect Button
   const handleManualReconnect = () => {
-    setupPeerConnection(roomCode, myRole);
+    if (myPeerId) setupPeerConnection(myPeerId);
   };
 
-  // Lifecycle
+  // Lobby Polling: Check incoming host invites while sitting in Host vs Join Lobby
   useEffect(() => {
-    initializeMediaStream(myRole);
-    setupPeerConnection(roomCode, myRole);
+    if (callPhase !== 'lobby') return undefined;
+    let active = true;
 
-    // Call Duration Timer
+    const loadInvites = async () => {
+      try {
+        const res = await fetchIncomingCallInvites();
+        if (active && res?.incoming) setIncomingInvites(res.incoming);
+      } catch {}
+    };
+
+    loadInvites();
+    const timer = setInterval(loadInvites, 3000);
+    const onGlobalUpdate = (e) => {
+      if (e?.detail?.incoming) setIncomingInvites(e.detail.incoming);
+    };
+    window.addEventListener('aarogya_call_invites_updated', onGlobalUpdate);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('aarogya_call_invites_updated', onGlobalUpdate);
+    };
+  }, [callPhase]);
+
+  // Live Call Lifecycle: Media, PeerJS & Server Participant Sync Polling
+  useEffect(() => {
+    if (callPhase !== 'in_call' || !myPeerId) return undefined;
+
+    let cancelled = false;
+    setCallDuration(0);
+
+    (async () => {
+      await initializeMediaStream(facingMode);
+      if (!cancelled) {
+        setupPeerConnection(myPeerId);
+      }
+    })();
+
     const timer = setInterval(() => {
       setCallDuration((prev) => prev + 1);
     }, 1000);
 
-    // Simulated speech wave alternation
-    const speakTimer = setInterval(() => {
-      setSpeakingParty((prev) => (prev === 'specialist' ? 'phc' : prev === 'phc' ? 'patient' : 'specialist'));
-    }, 4500);
+    const syncInterval = setInterval(async () => {
+      const currentCallId = activeCallRef.current?.id;
+      if (!currentCallId) return;
 
-    // Auto-retry dialing ONLY unconnected remote peers using fresh refs (no stale closures)
-    const dialInterval = setInterval(() => {
-      if (peerRef.current && peerRef.current.open && !peerRef.current.destroyed) {
-        const cleanRoom = (roomCodeRef.current || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-        const activeRole = myRoleRef.current;
-        const currentStreams = remoteStreamsRef.current;
-        const otherRoles = ['specialist', 'phc', 'patient'].filter(
-          (r) => r !== activeRole && !currentStreams[r]
+      try {
+        const stateRes = await fetchLiveCallState(currentCallId);
+        if (cancelled || !stateRes?.success) return;
+
+        if (stateRes.call?.status === 'ended') {
+          setActionToast('Call ended by host.');
+          stopAllMediaAndPeer();
+          if (onEndCall) {
+            onEndCall();
+          } else {
+            setActiveCall(null);
+            setMyPeerId('');
+            setInvites([]);
+            setCallPhase('lobby');
+          }
+          return;
+        }
+
+        setActiveCall(stateRes.call);
+        const latestInvites = stateRes.invites || [];
+        setInvites(latestInvites);
+
+        // Drop streams for users who declined or left
+        const removedPeers = new Set(
+          latestInvites
+            .filter((inv) => inv.status === 'left' || inv.status === 'declined')
+            .map((inv) => inv.invitedPeerId)
         );
-        otherRoles.forEach((targetRole) => {
-          dialRemoteRole(peerRef.current, cleanRoom, targetRole, activeRole, localStreamRef.current);
-        });
-      }
-    }, 3500);
+        if (removedPeers.size > 0) {
+          setRemoteStreams((prev) => {
+            const next = { ...prev };
+            removedPeers.forEach((pid) => delete next[pid]);
+            return next;
+          });
+          removedPeers.forEach((pid) => {
+            if (activeCallsRef.current[pid]) {
+              try { activeCallsRef.current[pid].close(); } catch {}
+              delete activeCallsRef.current[pid];
+            }
+          });
+        }
+
+        // Dial accepted peers that do not yet have an active incoming stream
+        if (peerRef.current && peerRef.current.open && !peerRef.current.destroyed) {
+          const acceptedPeers = [];
+          if (!stateRes.isHost && stateRes.call?.hostPeerId && stateRes.call.hostPeerId !== myPeerIdRef.current) {
+            acceptedPeers.push(stateRes.call.hostPeerId);
+          }
+          latestInvites.forEach((inv) => {
+            if (inv.status === 'accepted' && inv.invitedPeerId && inv.invitedPeerId !== myPeerIdRef.current) {
+              acceptedPeers.push(inv.invitedPeerId);
+            }
+          });
+
+          acceptedPeers.forEach((targetPeerId) => {
+            if (!remoteStreamsRef.current[targetPeerId]) {
+              dialPeerById(peerRef.current, targetPeerId, localStreamRef.current);
+            }
+          });
+        }
+      } catch {}
+    }, 2500);
 
     return () => {
+      cancelled = true;
       clearInterval(timer);
-      clearInterval(speakTimer);
-      clearInterval(dialInterval);
-
-      if (virtualCleanupRef.current) {
-        virtualCleanupRef.current();
-      }
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-      if (screenStreamRef.current) {
-        screenStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-      if (peerRef.current) {
-        try {
-          peerRef.current.destroy();
-        } catch (e) {}
-      }
+      clearInterval(syncInterval);
+      stopAllMediaAndPeer();
     };
-  }, []);
+  }, [callPhase, myPeerId]);
 
-  // Sync stream to video element whenever activeCameraTile changes
+  // Ensure local <video> always attaches srcObject & calls play() reliably when mounted
   useEffect(() => {
-    if (localVideoRef.current && localStreamRef.current) {
-      localVideoRef.current.srcObject = localStreamRef.current;
+    if (callPhase === 'in_call' && videoOn && localVideoRef.current && localStreamRef.current) {
+      if (localVideoRef.current.srcObject !== localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current;
+      }
+      localVideoRef.current.play().catch(() => {});
     }
-  }, [activeCameraTile, videoOn, cameraMode]);
+  }, [callPhase, videoOn, cameraMode, facingMode]);
 
-  // Reset active remote peer map before role or room switch
-  const clearRemotePeers = () => {
-    Object.values(activeCallsRef.current).forEach((c) => {
-      try { c.close(); } catch {}
-    });
-    Object.values(activeConnsRef.current).forEach((c) => {
-      try { c.close(); } catch {}
-    });
-    activeCallsRef.current = {};
-    activeConnsRef.current = {};
-    setRemoteStreams({ specialist: null, phc: null, patient: null });
-    setConnectedRoles([]);
+  // Search directory whenever Host Invite Drawer opens or search text changes
+  useEffect(() => {
+    if (!showInviteDrawer) return undefined;
+    let active = true;
+    setDirectoryLoading(true);
+    const tId = setTimeout(async () => {
+      const users = await fetchCallDirectory(directoryQuery);
+      if (active) {
+        setDirectoryResults(users || []);
+        setDirectoryLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      active = false;
+      clearTimeout(tId);
+    };
+  }, [showInviteDrawer, directoryQuery]);
+
+  // Lobby & Host Invite Actions
+  const enterLiveCallSession = (sessionRes, openInviteDrawer = false) => {
+    stopAllMediaAndPeer();
+    setActiveCall(sessionRes.call);
+    setRoomCode(sessionRes.call?.roomCode || '');
+    setIsHost(Boolean(sessionRes.isHost));
+    setInvites(sessionRes.invites || []);
+    setLobbyError('');
+    setMyPeerId(sessionRes.myPeerId);
+    setCallPhase('in_call');
+    if (openInviteDrawer) {
+      setShowInviteDrawer(true);
+    }
   };
 
-  // Handle Role Change
-  const handleChangeRole = (newRole) => {
-    clearRemotePeers();
-    setMyRole(newRole);
-    setActiveCameraTile(newRole);
-    initializeMediaStream(newRole, facingMode);
-    setupPeerConnection(roomCode, newRole);
+  const handleHostVideoCall = async () => {
+    setLobbyBusy(true);
+    setLobbyError('');
+    const res = await hostVideoCall({
+      patientId: patientData?.id || '',
+      patientName: patientData?.name || '',
+    });
+    setLobbyBusy(false);
+    if (!res?.success || !res.call) {
+      setLobbyError(res?.message || 'Unable to host video call. Ensure backend server is running.');
+      return;
+    }
+    enterLiveCallSession(res, true);
   };
 
-  // Handle Room Change
-  const handleApplyRoom = (e) => {
+  const handleJoinByRoomCode = async (e) => {
     e.preventDefault();
-    if (!inputRoomCode.trim()) return;
-    const clean = inputRoomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    clearRemotePeers();
-    setRoomCode(clean);
-    setInputRoomCode(clean);
-    setIsEditingRoom(false);
-    setupPeerConnection(clean, myRole);
+    const cleaned = joinRoomInput.trim();
+    if (!cleaned) {
+      setLobbyError('Enter a Room Code provided by your call host.');
+      return;
+    }
+    setLobbyBusy(true);
+    setLobbyError('');
+    const res = await joinVideoCall({ roomCode: cleaned });
+    setLobbyBusy(false);
+    if (!res?.success || !res.call) {
+      setLobbyError(res?.message || 'Access Denied: Only participants invited by the host can join.');
+      return;
+    }
+    enterLiveCallSession(res, false);
+  };
+
+  const handleAcceptLobbyInvite = async (inviteItem) => {
+    if (!inviteItem?.call?.id) return;
+    setLobbyBusy(true);
+    setLobbyError('');
+    const res = await respondToCallInvite(inviteItem.call.id, 'accept');
+    setLobbyBusy(false);
+    if (!res?.success || !res.call) {
+      setLobbyError(res?.message || 'Unable to join call.');
+      return;
+    }
+    enterLiveCallSession(res, false);
+  };
+
+  const handleDeclineLobbyInvite = async (inviteItem) => {
+    if (!inviteItem?.call?.id) return;
+    await respondToCallInvite(inviteItem.call.id, 'decline');
+    setIncomingInvites((prev) => prev.filter((item) => item.call?.id !== inviteItem.call?.id));
+  };
+
+  const handleInviteUserById = async (targetUser) => {
+    if (!activeCall?.id || !targetUser?.id) return;
+    setInvitingUserId(targetUser.id);
+    const res = await inviteParticipantToCall(activeCall.id, targetUser.id);
+    setInvitingUserId('');
+    if (res?.success && Array.isArray(res.invites)) {
+      setInvites(res.invites);
+      setActionToast(`Calling ${targetUser.name} — ringing on their dashboard now!`);
+      setTimeout(() => setActionToast(''), 3500);
+    } else {
+      setActionToast(res?.message || 'Could not send call invite.');
+      setTimeout(() => setActionToast(''), 3500);
+    }
   };
 
   // Flip Mobile Front / Back Camera (macro intra-oral capture)
   const handleSwitchCamera = async () => {
     const nextFacing = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(nextFacing);
-    await initializeMediaStream(myRole, nextFacing);
+    await initializeMediaStream(nextFacing);
   };
 
-  // Copy Invite Link for 2nd Device (Phone / Laptop)
-  const handleCopyInviteLink = (targetRole) => {
-    const clean = (roomCode || 'paderu-telemed-101').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://aarogya-drishti-maqv.onrender.com';
-    const inviteUrl = `${origin}/?teleconsult=true&room=${clean}&role=${targetRole}`;
-
+  const handleCopyRoomCode = () => {
+    const code = activeCall?.roomCode || roomCode;
+    if (!code) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(inviteUrl).then(() => {
-        setCopiedLinkRole(targetRole);
-        setTimeout(() => setCopiedLinkRole(null), 3500);
-      }).catch(() => {
-        prompt('Copy this invite link to open on another device:', inviteUrl);
-      });
-    } else {
-      prompt('Copy this invite link to open on another device:', inviteUrl);
+      navigator.clipboard.writeText(code).then(() => {
+        setActionToast(`Room code "${code}" copied! Share only with invited users.`);
+        setTimeout(() => setActionToast(''), 3000);
+      }).catch(() => {});
     }
   };
 
@@ -935,42 +1084,16 @@ export default function TeleconsultationSuite({
     e.preventDefault();
     if (!newChatText.trim()) return;
 
-    const myName = getRoleDisplayName(myRole);
-
     const userMsg = {
       id: Date.now(),
-      sender: myName,
+      sender: localDisplayName,
       text: newChatText,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
     setChatMessages((prev) => [...prev, userMsg]);
     setNewChatText('');
-
     broadcastWebRTCData({ type: 'chat', message: userMsg });
-
-    if (connectedRoles.length === 0) {
-      setTimeout(() => {
-        let replySender = 'Dr. Ananya Varma, MD (Specialist)';
-        let replyText = `Acknowledged. Reviewing the mucosal borders on the live video stream. Proceeding with histopathology orders.`;
-
-        if (myRole === 'specialist') {
-          replySender = 'Dr. Sandeep Kumar, MBBS (PHC Doctor)';
-          replyText = `Understood Dr. Ananya. We will prep the patient at G. Madugula PHC and arrange the punch biopsy core per protocol.`;
-        } else if (myRole === 'patient') {
-          replySender = 'Dr. Sandeep Kumar, MBBS (PHC Doctor)';
-          replyText = `బాధపడకండి అప్పారావు గారు, నిపుణులైన వైద్యులు పరీక్షిస్తున్నారు. మేము పాడేరు ఆసుపత్రికి అవసరమైన పరీక్షలు ఏర్పాటు చేస్తాం.`;
-        }
-
-        const replyMsg = {
-          id: Date.now() + 1,
-          sender: replySender,
-          text: replyText,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setChatMessages((prev) => [...prev, replyMsg]);
-      }, 1600);
-    }
   };
 
   // Issue Biopsy Order (Syncs via WebRTC + Persists to Patient Record & SQLite)
@@ -1021,7 +1144,11 @@ export default function TeleconsultationSuite({
   const [followupTime, setFollowupTime] = useState('10:30 AM');
   const [actionToast, setActionToast] = useState('');
 
-  const handleSafeEndCall = () => {
+  const handleSafeEndCall = async () => {
+    if (activeCallRef.current?.id) {
+      await endOrLeaveVideoCall(activeCallRef.current.id).catch(() => {});
+    }
+    stopAllMediaAndPeer();
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       const url = new URL(window.location.href);
       url.searchParams.delete('teleconsult');
@@ -1029,7 +1156,14 @@ export default function TeleconsultationSuite({
       url.searchParams.delete('role');
       window.history.replaceState({}, '', url.pathname + url.search);
     }
-    if (onEndCall) onEndCall();
+    if (onEndCall) {
+      onEndCall();
+    } else {
+      setActiveCall(null);
+      setMyPeerId('');
+      setInvites([]);
+      setCallPhase('lobby');
+    }
   };
 
   const handleConfirmTeleReferral = () => {
@@ -1122,10 +1256,369 @@ export default function TeleconsultationSuite({
       setIsFullscreen(false);
     }
   };
+
+  const getInitials = (nameStr) =>
+    String(nameStr || 'AD')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'AD';
+
+  const remoteParticipantTiles = [];
+  if (activeCall) {
+    if (!isHost && activeCall.hostPeerId && activeCall.hostPeerId !== myPeerId) {
+      remoteParticipantTiles.push({
+        key: 'host',
+        peerId: activeCall.hostPeerId,
+        name: activeCall.hostName || 'Call Host',
+        role: activeCall.hostRole || 'Host',
+        avatar: activeCall.hostAvatar,
+        status: 'accepted',
+        isHostTile: true,
+      });
+    }
+    (invites || []).forEach((inv) => {
+      if (!inv || inv.invitedPeerId === myPeerId) return;
+      if (inv.status === 'declined' || inv.status === 'left') return;
+      remoteParticipantTiles.push({
+        key: inv.id || inv.invitedPeerId,
+        peerId: inv.invitedPeerId,
+        name: inv.invitedName || inv.invitedUserId,
+        role: inv.invitedRole || 'Participant',
+        avatar: inv.invitedAvatar,
+        status: inv.status,
+        isHostTile: false,
+      });
+    });
+  }
+
+  // PHASE 1: WHATSAPP-STYLE HOST VS JOIN ENTRY LOBBY
+  if (callPhase === 'lobby') {
+    return (
+      <div className="telemed-root">
+        <header className="telemed-header">
+          <div className="telemed-header-left">
+            <div className="telemed-brand">
+              <div className="telemed-logo-badge">
+                <Stethoscope size={20} />
+              </div>
+              <div className="telemed-brand-text">
+                <span className="telemed-brand-name">Aarogya Drishti</span>
+                <span className="telemed-brand-tagline">Invite-Only Clinical Video Call</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="telemed-header-center">
+            <h2 className="telemed-consult-title">Video Teleconsultation Lobby</h2>
+            <div className="telemed-consult-sub">
+              Signed in as {localDisplayName} • Choose to Host or Join an Invited Call
+            </div>
+          </div>
+
+          <div className="telemed-header-right">
+            {onEndCall && (
+              <button
+                type="button"
+                className="telemed-head-btn"
+                onClick={handleSafeEndCall}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  padding: '6px 12px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: '#e2e8f0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <ArrowLeft size={14} />
+                <span>Back</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="telemed-lobby-shell">
+          <div className="telemed-lobby-hero">
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '5px 12px',
+                borderRadius: '999px',
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                color: '#38bdf8',
+                fontSize: '11.5px',
+                fontWeight: 800,
+              }}
+            >
+              <Lock size={13} />
+              <span>PRIVATE INVITE-ONLY CLINICAL VIDEO</span>
+            </div>
+            <h1>Do you want to Host or Join a Video Call?</h1>
+            <p>
+              Hosts can start a live encrypted room and invite doctors, specialists, ANMs, or citizens by searching their name. Only users invited by the host can join.
+            </p>
+          </div>
+
+          {lobbyError && (
+            <div
+              style={{
+                background: 'rgba(220, 38, 38, 0.18)',
+                border: '1px solid rgba(248, 113, 113, 0.55)',
+                color: '#fecaca',
+                borderRadius: '14px',
+                padding: '12px 16px',
+                fontSize: '13px',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+              }}
+            >
+              <AlertTriangle size={18} color="#f87171" style={{ flexShrink: 0 }} />
+              <span>{lobbyError}</span>
+            </div>
+          )}
+
+          <div className="telemed-lobby-grid">
+            {/* OPTION 1: HOST A VIDEO CALL */}
+            <div className="telemed-lobby-card host-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: '#4f46e5',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Video size={22} color="#fff" />
+                </div>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>Host a Video Call</h2>
+                  <div style={{ fontSize: '12px', color: '#a5b4fc' }}>Start room &amp; invite people by name</div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'rgba(15, 23, 42, 0.65)',
+                  borderRadius: '12px',
+                  padding: '12px 14px',
+                  fontSize: '12.5px',
+                  color: '#cbd5e1',
+                  lineHeight: 1.55,
+                }}
+              >
+                <div><strong>Host:</strong> {localDisplayName}</div>
+                <div><strong>Facility:</strong> {clinicianCtx.facility || 'Paderu Network'}</div>
+                {patientData?.name && (
+                  <div style={{ marginTop: '4px', color: '#38bdf8' }}>
+                    <strong>Linked Patient Case:</strong> {patient.name} ({patient.id})
+                  </div>
+                )}
+              </div>
+
+              <p style={{ margin: 0, fontSize: '12.5px', color: '#94a3b8', lineHeight: 1.5 }}>
+                Creates a private room code and opens the <strong>Search &amp; Invite</strong> directory so any invited person gets a live ringing alert on their dashboard.
+              </p>
+
+              <button
+                type="button"
+                disabled={lobbyBusy}
+                onClick={handleHostVideoCall}
+                style={{
+                  marginTop: 'auto',
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '12px',
+                  padding: '13px 18px',
+                  fontSize: '14px',
+                  fontWeight: 800,
+                  cursor: lobbyBusy ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  boxShadow: '0 8px 20px rgba(79, 70, 229, 0.35)',
+                }}
+              >
+                <PhoneCall size={17} />
+                <span>{lobbyBusy ? 'Starting Room...' : 'Host New Video Call'}</span>
+              </button>
+            </div>
+
+            {/* OPTION 2: JOIN AN INVITED VIDEO CALL */}
+            <div className="telemed-lobby-card join-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: '#059669',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <PhoneIncoming size={22} color="#fff" />
+                </div>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>Join a Video Call</h2>
+                  <div style={{ fontSize: '12px', color: '#6ee7b7' }}>Invite-only • Only join if host invited you</div>
+                </div>
+              </div>
+
+              {/* Active Pending Invitations for this User */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#a7f3d0', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Your Incoming Call Invites ({incomingInvites.length})
+                </div>
+
+                {incomingInvites.length > 0 ? (
+                  incomingInvites.map((item) => (
+                    <div key={item.invite?.id || item.call?.id} className="telemed-invite-list-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        {item.call?.hostAvatar ? (
+                          <img
+                            src={item.call.hostAvatar}
+                            alt={item.call.hostName}
+                            style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #10b981' }}
+                          />
+                        ) : (
+                          <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#059669', display: 'grid', placeItems: 'center', fontWeight: 800 }}>
+                            {getInitials(item.call?.hostName)}
+                          </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 800, color: '#fff' }}>
+                            {item.call?.hostName}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            {item.call?.hostRole} • Room {item.call?.roomCode}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          disabled={lobbyBusy}
+                          onClick={() => handleAcceptLobbyInvite(item)}
+                          style={{
+                            background: '#10b981',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '6px 12px',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Accept &amp; Join
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineLobbyInvite(item)}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.2)',
+                            color: '#fca5a5',
+                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.55)',
+                      border: '1px dashed rgba(148, 163, 184, 0.3)',
+                      borderRadius: '10px',
+                      padding: '10px 12px',
+                      fontSize: '12px',
+                      color: '#94a3b8',
+                    }}
+                  >
+                    No active call invitations yet. Ask a host to search your name &amp; invite you, or enter your invited Room Code below.
+                  </div>
+                )}
+              </div>
+
+              {/* Join by Room Code Form (Server verifies invite) */}
+              <form onSubmit={handleJoinByRoomCode} style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#cbd5e1' }}>
+                  Join by Room Code (Invited Users Only)
+                </label>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    value={joinRoomInput}
+                    onChange={(e) => {
+                      setJoinRoomInput(e.target.value);
+                      if (lobbyError) setLobbyError('');
+                    }}
+                    placeholder="Enter Room Code (e.g., AD-7482)"
+                    style={{
+                      flex: 1,
+                      minWidth: '160px',
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      color: '#fff',
+                      border: '1px solid rgba(148, 163, 184, 0.3)',
+                      borderRadius: '10px',
+                      padding: '10px 12px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      outline: 'none',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={lobbyBusy}
+                    style={{
+                      background: '#059669',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '10px 18px',
+                      fontSize: '13px',
+                      fontWeight: 800,
+                      cursor: lobbyBusy ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {lobbyBusy ? 'Verifying...' : 'Verify & Join'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="telemed-root">
       {/* --------------------------------------------------------------------
-          1. TOP SUITE HEADER BAR (Matching reference image)
+          1. TOP SUITE HEADER BAR
           -------------------------------------------------------------------- */}
       <header className="telemed-header">
         {/* Left: Branding & Tagline + REC badge */}
@@ -1148,39 +1641,46 @@ export default function TeleconsultationSuite({
           </div>
         </div>
 
-        {/* Center: Consultation Title & Rural Health Details */}
+        {/* Center: Dynamic Call Host / Room Title */}
         <div className="telemed-header-center">
           <h2 className="telemed-consult-title">
-            Consultation with {myRole === 'specialist' ? specialistDoctorLabel : phcDoctorLabel}
+            {isHost
+              ? `Hosting Video Consultation (${roomCode || 'LIVE'})`
+              : `In Call with ${activeCall?.hostName || 'Call Host'}`}
           </h2>
           <div className="telemed-consult-sub">
-            {clinicianCtx.role} • {clinicianCtx.facility} • {clinicianCtx.regId}
+            {localDisplayName} • {connectedPeers.length} Live Stream{connectedPeers.length === 1 ? '' : 's'} • Invite-Only
           </div>
         </div>
 
-        {/* Right: Timer, Call Mode, Fullscreen, Signal, Controls */}
+        {/* Right: Timer, Invite People, Fullscreen, Signal, Controls */}
         <div className="telemed-header-right">
           <div className="telemed-timer-pill">
             <span>⏱</span>
             <span>{formatTimer(callDuration)}</span>
           </div>
 
-          {/* 2-Way vs 3-Way Mode Switcher */}
-          <button
-            type="button"
-            className="telemed-head-btn"
-            onClick={() => setCallMode((prev) => (prev === '3-way' ? '2-way' : '3-way'))}
-            title="Toggle between 2-Way and 3-Way consultation mesh"
-            style={{
-              background: 'rgba(255, 255, 255, 0.08)',
-              padding: '5px 10px',
-              fontSize: '11px',
-              fontWeight: 700,
-              color: '#38bdf8',
-            }}
-          >
-            {callMode === '3-way' ? '3-Way Active' : '2-Way Active'}
-          </button>
+          {isHost && (
+            <button
+              type="button"
+              className="telemed-head-btn"
+              onClick={() => setShowInviteDrawer(true)}
+              title="Search users by name and invite them into this call"
+              style={{
+                background: '#4f46e5',
+                padding: '6px 12px',
+                fontSize: '11.5px',
+                fontWeight: 800,
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <UserPlus size={14} />
+              <span>Invite People</span>
+            </button>
+          )}
 
           <div className="telemed-header-icons">
             <button
@@ -1200,7 +1700,7 @@ export default function TeleconsultationSuite({
               type="button"
               className="telemed-head-btn"
               onClick={() => setShowCameraHelpModal(true)}
-              title="Camera Settings & Multi-Device Help"
+              title="Camera Settings & Help"
             >
               <HelpCircle size={16} />
             </button>
@@ -1209,7 +1709,7 @@ export default function TeleconsultationSuite({
               type="button"
               className="telemed-head-btn"
               onClick={handleSafeEndCall}
-              title="Exit Video Call"
+              title="End / Leave Video Call"
               style={{
                 background: 'rgba(239, 68, 68, 0.2)',
                 color: '#f87171',
@@ -1286,7 +1786,7 @@ export default function TeleconsultationSuite({
         </div>
       )}
 
-      {/* Multi-Device Room, Peer Status & Invite Strip */}
+      {/* Invite-Only Room Status & Host Quick Actions Strip */}
       <div
         style={{
           background: 'rgba(15, 23, 42, 0.72)',
@@ -1306,82 +1806,35 @@ export default function TeleconsultationSuite({
               background: webrtcStatus === 'connected' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
               color: webrtcStatus === 'connected' ? '#34d399' : '#fbbf24',
               border: `1px solid ${webrtcStatus === 'connected' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(245, 158, 11, 0.4)'}`,
-              padding: '3px 9px',
+              padding: '3px 10px',
               borderRadius: '14px',
               fontWeight: 800,
             }}
             title={webrtcNotice}
           >
-            ● Room: {roomCode} ({connectedRoles.length} Peer{connectedRoles.length === 1 ? '' : 's'})
+            ● Room: {roomCode} ({1 + remoteParticipantTiles.length} Participant{remoteParticipantTiles.length === 0 ? '' : 's'})
           </span>
 
-          {isEditingRoom ? (
-            <form onSubmit={handleApplyRoom} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <input
-                type="text"
-                value={inputRoomCode}
-                onChange={(e) => setInputRoomCode(e.target.value)}
-                placeholder="Room code"
-                style={{
-                  background: '#0f172a',
-                  color: '#fff',
-                  border: '1px solid #4f46e5',
-                  borderRadius: '6px',
-                  padding: '3px 8px',
-                  fontSize: '11px',
-                  width: '135px',
-                }}
-              />
-              <button
-                type="submit"
-                style={{
-                  background: '#4f46e5',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '3px 8px',
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Join
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsEditingRoom(false)}
-                style={{
-                  background: 'transparent',
-                  color: '#94a3b8',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '11px',
-                }}
-              >
-                ✕
-              </button>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setInputRoomCode(roomCode);
-                setIsEditingRoom(true);
-              }}
-              style={{
-                background: 'rgba(255,255,255,0.08)',
-                color: '#cbd5e1',
-                border: '1px solid rgba(255,255,255,0.12)',
-                borderRadius: '6px',
-                padding: '3px 8px',
-                fontSize: '10.5px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Change Room
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleCopyRoomCode}
+            style={{
+              background: 'rgba(255,255,255,0.08)',
+              color: '#cbd5e1',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: '6px',
+              padding: '3px 9px',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <Copy size={11} />
+            <span>Copy Room Code</span>
+          </button>
 
           <button
             type="button"
@@ -1392,7 +1845,7 @@ export default function TeleconsultationSuite({
               color: '#38bdf8',
               border: '1px solid rgba(56,189,248,0.25)',
               borderRadius: '6px',
-              padding: '3px 8px',
+              padding: '3px 9px',
               fontSize: '10.5px',
               fontWeight: 700,
               cursor: 'pointer',
@@ -1405,53 +1858,52 @@ export default function TeleconsultationSuite({
             <span>Reconnect</span>
           </button>
 
-          <span style={{ color: '#94a3b8', fontWeight: 600, marginLeft: '4px' }}>My Role:</span>
-          {['phc', 'specialist', 'patient'].map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => handleChangeRole(r)}
-              style={{
-                background: myRole === r ? '#4f46e5' : 'rgba(255, 255, 255, 0.06)',
-                color: myRole === r ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '3px 9px',
-                borderRadius: '6px',
-                fontSize: '10.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              {r === 'phc' ? '🩺 PHC Doctor' : r === 'specialist' ? '👑 Specialist' : '👤 Patient/ANM'}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => (cameraMode === 'virtual' ? initializeMediaStream(facingMode) : activateVirtualCamera())}
+            title="Switch between Webcam and Clinical Virtual Stream"
+            style={{
+              background: cameraMode === 'virtual' ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255,255,255,0.08)',
+              color: cameraMode === 'virtual' ? '#93c5fd' : '#cbd5e1',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '6px',
+              padding: '3px 9px',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {cameraMode === 'virtual' ? 'Try Physical Webcam' : 'Virtual Cam Preview'}
+          </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-          <span style={{ color: '#94a3b8' }}>🔗 Copy Join Link:</span>
-          {['specialist', 'phc', 'patient'].map((targetRole) => (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          {isHost ? (
             <button
-              key={targetRole}
               type="button"
-              onClick={() => handleCopyInviteLink(targetRole)}
+              onClick={() => setShowInviteDrawer(true)}
               style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                color: copiedLinkRole === targetRole ? '#22c55e' : '#cbd5e1',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                padding: '3px 8px',
-                borderRadius: '6px',
-                fontSize: '10.5px',
-                fontWeight: 600,
+                background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+                color: '#ffffff',
+                border: 'none',
+                padding: '4px 12px',
+                borderRadius: '8px',
+                fontSize: '11px',
+                fontWeight: 800,
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '4px',
+                gap: '5px',
               }}
             >
-              {copiedLinkRole === targetRole ? <Check size={11} /> : <Copy size={11} />}
-              <span>{copiedLinkRole === targetRole ? 'Copied!' : `Invite ${targetRole === 'phc' ? 'Doctor' : targetRole === 'specialist' ? 'Specialist' : 'Patient'}`}</span>
+              <UserPlus size={12} />
+              <span>Search &amp; Invite Participant</span>
             </button>
-          ))}
+          ) : (
+            <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+              Host: {activeCall?.hostName || 'Authorized Host'} (Invite Verified)
+            </span>
+          )}
         </div>
       </div>
 
@@ -1502,170 +1954,255 @@ export default function TeleconsultationSuite({
               />
             </div>
           )}
-          {/* Video Grid Area */}
-          <div className={`telemed-video-grid ${callMode === '3-way' ? 'three-way' : ''}`}>
-            {/* TILE 1: DOCTOR FEED */}
-            <div className={`telemed-video-tile doctor-tile ${speakingParty === 'phc' ? 'active-speaking' : ''}`}>
-              {/* Tile Top Overlay */}
+          {/* Video Grid Area (Dynamic Real Participants Only — Zero Fake Static Tiles) */}
+          <div className={`telemed-video-grid ${remoteParticipantTiles.length >= 2 ? 'three-way' : ''}`}>
+            {/* TILE 1: LOCAL USER VIDEO (ALWAYS RENDERED WITH ROBUST REF SYNC) */}
+            <div className="telemed-video-tile active-speaking">
               <div className="telemed-tile-top">
                 <span className="telemed-role-pill">
                   <Stethoscope size={13} color="#60a5fa" />
-                  <span>Doctor</span>
+                  <span>{isHost ? 'You (Host)' : 'You'}</span>
                 </span>
                 <span className="telemed-signal-pill">
                   <Wifi size={12} />
-                  <span>Live</span>
+                  <span>{cameraMode === 'virtual' ? 'Virtual Cam' : 'Live Cam'}</span>
                 </span>
               </div>
 
-              {/* Video Layer */}
-              {myRole === 'phc' ? (
-                videoOn ? (
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                    <VideoOff size={32} color="#94a3b8" />
-                  </div>
-                )
-              ) : remoteStreams.phc ? (
-                <RemoteStreamPlayer stream={remoteStreams.phc} roleName="PHC Doctor" />
+              {videoOn ? (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    transform: facingMode === 'user' && cameraMode === 'physical' ? 'scaleX(-1)' : 'none',
+                  }}
+                />
               ) : (
-                <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
-                  <img
-                    src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=800&q=80"
-                    alt="Dr. Sandeep Kumar"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    background: 'radial-gradient(circle at center, #1e293b 0%, #090d16 100%)',
+                    color: '#e2e8f0',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '68px',
+                      height: '68px',
+                      borderRadius: '50%',
+                      background: '#334155',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: '22px',
+                      fontWeight: 800,
+                      border: '2px solid rgba(148, 163, 184, 0.35)',
+                    }}
+                  >
+                    {getInitials(currentUser?.name || localDisplayName)}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#94a3b8', fontWeight: 700 }}>
+                    <VideoOff size={15} />
+                    <span>Camera Off</span>
+                  </div>
                 </div>
               )}
 
-              {/* Tile Bottom Overlay */}
               <div className="telemed-tile-bottom">
                 <div className="telemed-name-badge">
                   <span className="telemed-name-dot" />
-                  <span>{phcDoctorLabel}</span>
+                  <span>{localDisplayName}</span>
                 </div>
-                <div className={`telemed-mic-status-pill ${!micOn && myRole === 'phc' ? 'muted' : ''}`}>
-                  {myRole === 'phc' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
+                <div className={`telemed-mic-status-pill ${!micOn ? 'muted' : ''}`}>
+                  {!micOn ? <MicOff size={15} /> : <Mic size={15} />}
                 </div>
               </div>
             </div>
 
-            {/* TILE 2: PATIENT FEED */}
-            <div className={`telemed-video-tile patient-tile ${speakingParty === 'patient' ? 'active-speaking' : ''}`}>
-              {/* Tile Top Overlay */}
-              <div className="telemed-tile-top">
-                <span className="telemed-role-pill">
-                  <Users size={13} color="#34d399" />
-                  <span>Patient</span>
-                </span>
-                <span className="telemed-signal-pill">
-                  <Wifi size={12} />
-                  <span>4G Kiosk</span>
-                </span>
-              </div>
-
-              {/* Video Layer */}
-              {myRole === 'patient' ? (
-                videoOn ? (
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                    <VideoOff size={32} color="#94a3b8" />
+            {/* DYNAMIC INVITED / CONNECTED REMOTE PARTICIPANT TILES */}
+            {remoteParticipantTiles.map((participant, idx) => {
+              const peerStream = remoteStreams[participant.peerId];
+              const isSpanThird = remoteParticipantTiles.length === 2 && idx === 1;
+              return (
+                <div
+                  key={participant.key}
+                  className={`telemed-video-tile ${isSpanThird ? 'telemed-video-tile-span' : ''}`}
+                >
+                  <div className="telemed-tile-top">
+                    <span className="telemed-role-pill">
+                      {participant.isHostTile ? (
+                        <ShieldCheck size={13} color="#f97316" />
+                      ) : (
+                        <Users size={13} color="#34d399" />
+                      )}
+                      <span>{participant.role}</span>
+                    </span>
+                    <span className="telemed-signal-pill">
+                      <Wifi size={12} color={peerStream ? '#22c55e' : '#fbbf24'} />
+                      <span>
+                        {peerStream
+                          ? 'Live'
+                          : participant.status === 'ringing'
+                          ? 'Ringing...'
+                          : 'Connecting...'}
+                      </span>
+                    </span>
                   </div>
-                )
-              ) : remoteStreams.patient ? (
-                <RemoteStreamPlayer stream={remoteStreams.patient} roleName="Patient" />
-              ) : (
-                <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
-                  <img
-                    src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80"
-                    alt={patient.name || 'Lakshmi Devi'}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </div>
-              )}
 
-              {/* Tile Bottom Overlay */}
-              <div className="telemed-tile-bottom">
-                <div className="telemed-name-badge">
-                  <span className="telemed-name-dot" />
-                  <span>{patient.name || 'Lakshmi Devi'}</span>
-                </div>
-                <div className={`telemed-mic-status-pill ${!micOn && myRole === 'patient' ? 'muted' : ''}`}>
-                  {myRole === 'patient' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
-                </div>
-              </div>
-            </div>
-
-            {/* TILE 3: SPECIALIST ONCOLOGIST FEED (Rendered in 3-Way Mode) */}
-            {callMode === '3-way' && (
-              <div
-                className={`telemed-video-tile telemed-video-tile-span specialist-tile ${speakingParty === 'specialist' ? 'active-speaking' : ''}`}
-              >
-                <div className="telemed-tile-top">
-                  <span className="telemed-role-pill">
-                    <ShieldCheck size={13} color="#f97316" />
-                    <span>Specialist Oncologist</span>
-                  </span>
-                  <span className="telemed-signal-pill">
-                    <Wifi size={12} />
-                    <span>Area Hospital Paderu</span>
-                  </span>
-                </div>
-
-                {myRole === 'specialist' ? (
-                  videoOn ? (
-                    <video
-                      ref={localVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
+                  {peerStream ? (
+                    <RemoteStreamPlayer stream={peerStream} roleName={participant.name} />
                   ) : (
-                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: '#0f172a' }}>
-                      <VideoOff size={32} color="#94a3b8" />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '10px',
+                        background: 'radial-gradient(circle at center, #172554 0%, #090d16 100%)',
+                        color: '#f8fafc',
+                      }}
+                    >
+                      {participant.avatar ? (
+                        <img
+                          src={participant.avatar}
+                          alt={participant.name}
+                          className="telemed-ringing-avatar"
+                          style={{
+                            width: '74px',
+                            height: '74px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            border: `3px solid ${participant.status === 'ringing' ? '#38bdf8' : '#10b981'}`,
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="telemed-ringing-avatar"
+                          style={{
+                            width: '74px',
+                            height: '74px',
+                            borderRadius: '50%',
+                            background: '#1e3a8a',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontSize: '24px',
+                            fontWeight: 800,
+                            border: `3px solid ${participant.status === 'ringing' ? '#38bdf8' : '#10b981'}`,
+                          }}
+                        >
+                          {getInitials(participant.name)}
+                        </div>
+                      )}
+                      <div style={{ fontSize: '13px', fontWeight: 800 }}>
+                        {participant.status === 'ringing' ? `Calling ${participant.name}...` : `Connecting to ${participant.name}...`}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        {participant.status === 'ringing'
+                          ? 'Ringing notification sent to their dashboard'
+                          : 'Establishing direct WebRTC video channel'}
+                      </div>
                     </div>
-                  )
-                ) : remoteStreams.specialist ? (
-                  <RemoteStreamPlayer stream={remoteStreams.specialist} roleName="Specialist" />
-                ) : (
-                  <div style={{ position: 'absolute', inset: 0, background: '#0f172a' }}>
-                    <img
-                      src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=800&q=80"
-                      alt="Dr. Ananya Varma"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  </div>
-                )}
+                  )}
 
-                <div className="telemed-tile-bottom">
-                  <div className="telemed-name-badge">
-                    <span className="telemed-name-dot" />
-                    <span>{specialistDoctorLabel} (Oral Oncology)</span>
-                  </div>
-                  <div className={`telemed-mic-status-pill ${!micOn && myRole === 'specialist' ? 'muted' : ''}`}>
-                    {myRole === 'specialist' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
+                  <div className="telemed-tile-bottom">
+                    <div className="telemed-name-badge">
+                      <span
+                        className="telemed-name-dot"
+                        style={{ background: peerStream ? '#22c55e' : '#f59e0b' }}
+                      />
+                      <span>
+                        {participant.name}
+                        {participant.isHostTile ? ' (Host)' : ''}
+                      </span>
+                    </div>
+                    <div className="telemed-mic-status-pill">
+                      <Mic size={15} />
+                    </div>
                   </div>
                 </div>
+              );
+            })}
+
+            {/* WHEN HOST HAS NOT INVITED ANYONE YET: SHOW INTERACTIVE INVITE CARD */}
+            {remoteParticipantTiles.length === 0 && (
+              <div
+                className="telemed-video-tile"
+                style={{
+                  background: 'radial-gradient(circle at top right, rgba(79, 70, 229, 0.28) 0%, #090d16 100%)',
+                  border: '1.5px dashed rgba(129, 140, 248, 0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '20px',
+                  textAlign: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '54px',
+                    height: '54px',
+                    borderRadius: '14px',
+                    background: 'rgba(79, 70, 229, 0.25)',
+                    border: '1px solid rgba(129, 140, 248, 0.4)',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  <UserPlus size={24} color="#a5b4fc" />
+                </div>
+                <div style={{ fontSize: '14px', fontWeight: 800, color: '#f8fafc' }}>
+                  {isHost ? 'No Participants Invited Yet' : 'Waiting for Host / Invited Callers'}
+                </div>
+                <div style={{ fontSize: '12px', color: '#94a3b8', maxWidth: '280px', lineHeight: 1.45 }}>
+                  {isHost
+                    ? 'Search any doctor, specialist, ANM, or citizen by name to ring them directly on their dashboard.'
+                    : 'Only participants explicitly invited by the call host can join this room.'}
+                </div>
+                {isHost && (
+                  <button
+                    type="button"
+                    onClick={() => setShowInviteDrawer(true)}
+                    style={{
+                      marginTop: '4px',
+                      background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '9px 16px',
+                      fontSize: '12.5px',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <Search size={14} />
+                    <span>Search &amp; Invite by Name</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          {/* Centered Floating Call Control Bar (Matching reference image) */}
+          {/* Centered Floating Call Control Bar */}
           <div className="telemed-controls-bar">
             {/* Mute */}
             <button
@@ -1716,18 +2253,33 @@ export default function TeleconsultationSuite({
               <span>{isScreenSharing ? 'Stop Share' : 'Share Screen'}</span>
             </button>
 
-            {/* Oral Freeze-Frame Capture (Aarogya Drishti Superpower) */}
+            {/* Oral Freeze-Frame Capture */}
             <button
               type="button"
               className="telemed-ctrl-btn"
               onClick={handleCaptureOralFreezeFrame}
-              title="Capture oral lesion snapshot & trigger Gemini AI analysis"
+              title="Capture oral lesion snapshot & save to EHR"
             >
               <div className="telemed-ctrl-icon-wrap" style={{ background: 'rgba(234, 88, 12, 0.25)', color: '#ea580c' }}>
                 <Camera size={18} />
               </div>
               <span>Freeze-Frame</span>
             </button>
+
+            {/* Invite People (Host) */}
+            {isHost && (
+              <button
+                type="button"
+                className="telemed-ctrl-btn"
+                onClick={() => setShowInviteDrawer(true)}
+                title="Search & invite people by name"
+              >
+                <div className="telemed-ctrl-icon-wrap" style={{ background: 'rgba(79, 70, 229, 0.35)', color: '#a5b4fc' }}>
+                  <UserPlus size={18} />
+                </div>
+                <span>Invite</span>
+              </button>
+            )}
 
             {/* Participants */}
             <button
@@ -1737,7 +2289,7 @@ export default function TeleconsultationSuite({
             >
               <div className="telemed-ctrl-icon-wrap">
                 <Users size={18} />
-                <span className="telemed-badge-count">{callMode === '3-way' ? '3' : '2'}</span>
+                <span className="telemed-badge-count">{1 + remoteParticipantTiles.length}</span>
               </div>
               <span>Participants</span>
             </button>
@@ -1769,14 +2321,14 @@ export default function TeleconsultationSuite({
               <span>More</span>
             </button>
 
-            {/* End Call Pill */}
+            {/* End / Leave Call Pill */}
             <button
               type="button"
               className="telemed-end-call-btn"
               onClick={handleSafeEndCall}
             >
               <PhoneOff size={16} />
-              <span>End Call</span>
+              <span>{isHost ? 'End Call' : 'Leave Call'}</span>
             </button>
           </div>
 
@@ -2217,7 +2769,7 @@ export default function TeleconsultationSuite({
         </div>
       )}
 
-      {/* MODAL 4: CAMERA HELP OVER HTTP */}
+      {/* MODAL 4: CAMERA SETUP & STREAM HELP */}
       {showCameraHelpModal && (
         <div
           style={{
@@ -2257,27 +2809,33 @@ export default function TeleconsultationSuite({
                 <Camera size={20} color="#fff" />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>Camera & Multi-Device Connection Guide</h3>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>Camera &amp; Invite-Only Connection Guide</h3>
                 <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94a3b8' }}>
-                  Cameras require HTTPS (works automatically on Netlify) or browser permission if testing over LAN HTTP.
+                  Cameras require HTTPS (works automatically on Netlify) or browser camera permission on localhost.
                 </p>
               </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '12.5px', lineHeight: 1.5, color: '#cbd5e1' }}>
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>1. Multi-Device Joining:</strong> Use the <em>Invite Doctor / Specialist / Patient</em> buttons in the top bar so all devices join the same Room ID (<code>{roomCode}</code>) with different roles.
+                <strong>1. Adding Participants:</strong> Use <em>Invite People</em> in the header to search doctors, specialists, ANMs, or citizens by name. Invited users receive an instant notification on their dashboard.
               </div>
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>2. HTTP LAN Flag (if not using HTTPS):</strong> In Chrome, open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add:
-                <div style={{ background: '#090d16', padding: '6px 10px', borderRadius: '6px', color: '#f97316', fontFamily: 'monospace', margin: '6px 0', fontSize: '12px', wordBreak: 'break-all' }}>
-                  {typeof window !== 'undefined' ? window.location.origin : 'https://aarogya-drishti-maqv.onrender.com'}
-                </div>
-                Set to <strong>Enabled</strong> and click <strong>Relaunch</strong>.
+                <strong>2. Blank / Blocked Webcam:</strong> If your hardware camera is unavailable or covered, switch to the animated Clinical Virtual Feed below so remote viewers still see your active feed.
               </div>
             </div>
 
-            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  activateVirtualCamera();
+                  setShowCameraHelpModal(false);
+                }}
+                style={{ background: '#0ea5e9', color: '#ffffff', border: 'none', padding: '8px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Use Virtual Clinical Feed
+              </button>
               <button
                 type="button"
                 onClick={() => setShowCameraHelpModal(false)}
@@ -2289,7 +2847,8 @@ export default function TeleconsultationSuite({
           </div>
         </div>
       )}
-      {/* MODAL 5: PARTICIPANTS LIST */}
+
+      {/* MODAL 5: REAL IN-CALL PARTICIPANTS & INVITE STATUS */}
       {showParticipantsModal && (
         <div
           style={{
@@ -2303,11 +2862,11 @@ export default function TeleconsultationSuite({
             padding: '20px',
           }}
         >
-          <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '460px', width: '100%', padding: '24px', color: '#0f172a' }}>
+          <div style={{ background: '#ffffff', borderRadius: '20px', maxWidth: '480px', width: '100%', padding: '24px', color: '#0f172a' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={20} color="#4f46e5" />
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>In-Call Participants</h3>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>Call Participants (Room {roomCode})</h3>
               </div>
               <button
                 type="button"
@@ -2318,50 +2877,281 @@ export default function TeleconsultationSuite({
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '320px', overflowY: 'auto' }}>
+              {/* Call Host Row */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#22c55e' }} />
                   <div>
-                    <strong style={{ fontSize: '13px' }}>{phcDoctorLabel}</strong>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>PHC Medical Officer (Referring Clinician)</div>
+                    <strong style={{ fontSize: '13px' }}>{activeCall?.hostName || localDisplayName}</strong>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>{activeCall?.hostRole || clinicianCtx.role}</div>
                   </div>
                 </div>
                 <span style={{ fontSize: '11px', background: '#e0e7ff', color: '#4338ca', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Host</span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#22c55e' }} />
-                  <div>
-                    <strong style={{ fontSize: '13px' }}>{patient.name}</strong>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>Patient & ANM Facilitator (Solar Kiosk)</div>
-                  </div>
+              {/* Dynamic Invited Users */}
+              {invites.length === 0 ? (
+                <div style={{ padding: '12px', textAlign: 'center', color: '#64748b', fontSize: '12px', background: '#f8fafc', borderRadius: '12px' }}>
+                  No additional participants invited yet.
                 </div>
-                <span style={{ fontSize: '11px', background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Connected</span>
-              </div>
+              ) : (
+                invites.map((inv) => {
+                  const statusColor =
+                    inv.status === 'accepted'
+                      ? { bg: '#dcfce7', text: '#15803d', dot: '#22c55e', label: 'In Call' }
+                      : inv.status === 'ringing'
+                      ? { bg: '#fef3c7', text: '#b45309', dot: '#f59e0b', label: 'Ringing...' }
+                      : { bg: '#fee2e2', text: '#b91c1c', dot: '#ef4444', label: inv.status === 'declined' ? 'Declined' : 'Left' };
 
-              {callMode === '3-way' && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#f97316' }} />
-                    <div>
-                      <strong style={{ fontSize: '13px' }}>{specialistDoctorLabel}</strong>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>Oral Oncology Specialist (Paderu)</div>
+                  return (
+                    <div key={inv.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: statusColor.dot }} />
+                        <div>
+                          <strong style={{ fontSize: '13px' }}>{inv.invitedName}</strong>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>{inv.invitedRole}</div>
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '11px', background: statusColor.bg, color: statusColor.text, padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>
+                        {statusColor.label}
+                      </span>
                     </div>
-                  </div>
-                  <span style={{ fontSize: '11px', background: '#ffedd5', color: '#ea580c', padding: '2px 8px', borderRadius: '10px', fontWeight: 700 }}>Specialist</span>
-                </div>
+                  );
+                })
               )}
             </div>
 
-            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowParticipantsModal(false);
+                    setShowInviteDrawer(true);
+                  }}
+                  style={{ background: '#059669', color: '#ffffff', border: 'none', padding: '8px 16px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <UserPlus size={14} />
+                  <span>Invite People</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowParticipantsModal(false)}
-                style={{ background: '#4f46e5', color: '#ffffff', border: 'none', padding: '8px 18px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
+                style={{ marginLeft: 'auto', background: '#4f46e5', color: '#ffffff', border: 'none', padding: '8px 18px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: HOST SEARCH & INVITE PEOPLE DRAWER */}
+      {showInviteDrawer && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.8)',
+            backdropFilter: 'blur(6px)',
+            display: 'grid',
+            placeItems: 'center',
+            zIndex: 99999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              border: '1px solid #334155',
+              borderRadius: '20px',
+              maxWidth: '520px',
+              width: '100%',
+              padding: '20px',
+              color: '#f8fafc',
+              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.85)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#4f46e5', display: 'grid', placeItems: 'center' }}>
+                  <UserPlus size={18} color="#fff" />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 800 }}>Invite People to Call</h3>
+                  <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                    Search by name, designation, or mandal • Room {roomCode}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInviteDrawer(false)}
+                style={{ background: 'rgba(255,255,255,0.08)', border: 'none', color: '#cbd5e1', width: '30px', height: '30px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Name Search Input */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: '#1e293b',
+                border: '1px solid #475569',
+                borderRadius: '12px',
+                padding: '9px 12px',
+              }}
+            >
+              <Search size={16} color="#94a3b8" />
+              <input
+                type="text"
+                autoFocus
+                value={directoryQuery}
+                onChange={(e) => setDirectoryQuery(e.target.value)}
+                placeholder="Type doctor, specialist, ANM, or citizen name..."
+                style={{
+                  flex: 1,
+                  background: 'transparent',
+                  border: 'none',
+                  outline: 'none',
+                  color: '#f8fafc',
+                  fontSize: '13px',
+                }}
+              />
+              {directoryQuery && (
+                <button
+                  type="button"
+                  onClick={() => setDirectoryQuery('')}
+                  style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '12px' }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {/* Matching Directory Users */}
+            <div style={{ maxHeight: '340px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {directoryLoading ? (
+                <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '12.5px' }}>
+                  Searching Aarogya Drishti directory...
+                </div>
+              ) : directoryResults.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8', fontSize: '12.5px' }}>
+                  No active users matched "{directoryQuery}".
+                </div>
+              ) : (
+                directoryResults.map((person) => {
+                  const existingInvite = invites.find((inv) => inv.invitedUserId === person.id);
+                  const isRinging = existingInvite?.status === 'ringing';
+                  const isAccepted = existingInvite?.status === 'accepted';
+                  const isBusy = invitingUserId === person.id;
+
+                  return (
+                    <div key={person.id} className="telemed-invite-list-row">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        {person.avatar ? (
+                          <img
+                            src={person.avatar}
+                            alt={person.name}
+                            style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                          />
+                        ) : (
+                          <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: '#334155', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '13px', flexShrink: 0 }}>
+                            {getInitials(person.name)}
+                          </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 800, color: '#f8fafc' }}>{person.name}</div>
+                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            {person.designation || person.role} • {person.facility || person.mandal || 'Aarogya Network'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isAccepted ? (
+                        <span
+                          style={{
+                            background: 'rgba(16, 185, 129, 0.2)',
+                            color: '#34d399',
+                            border: '1px solid rgba(16, 185, 129, 0.45)',
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            flexShrink: 0,
+                          }}
+                        >
+                          ✅ In Call
+                        </span>
+                      ) : isRinging ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleInviteUserById(person)}
+                          style={{
+                            background: 'rgba(245, 158, 11, 0.2)',
+                            color: '#fbbf24',
+                            border: '1px solid rgba(245, 158, 11, 0.45)',
+                            padding: '5px 10px',
+                            borderRadius: '8px',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isBusy ? 'Sending...' : '📞 Ringing...'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleInviteUserById(person)}
+                          style={{
+                            background: '#4f46e5',
+                            color: '#ffffff',
+                            border: 'none',
+                            padding: '6px 12px',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            cursor: isBusy ? 'not-allowed' : 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isBusy ? 'Inviting...' : 'Invite'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => setShowInviteDrawer(false)}
+                style={{
+                  background: '#1e293b',
+                  color: '#f8fafc',
+                  border: '1px solid #334155',
+                  padding: '8px 18px',
+                  borderRadius: '10px',
+                  fontSize: '12.5px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Done
               </button>
             </div>
           </div>

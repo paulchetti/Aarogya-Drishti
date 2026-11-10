@@ -22,6 +22,10 @@ import AIChatBot from '../Dashboard/AIChatBot';
 import { useLanguage } from '../../context/LanguageContext';
 import { findMatchingPatientRecords } from '../../services/citizenAuthService';
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
+import {
+  fetchIncomingCallInvites,
+  respondToCallInvite,
+} from '../../services/videoCallService';
 
 export default function CitizenPortalLayout({
   user,
@@ -49,6 +53,29 @@ export default function CitizenPortalLayout({
   const matchedPatient = matchedRecords[0] || user?.primaryPatientRecord || null;
   const [teleconsultPatient, setTeleconsultPatient] = useState(matchedPatient);
   const [isScreeningOpen, setIsScreeningOpen] = useState(false);
+  const [callInvites, setCallInvites] = useState([]);
+
+  useEffect(() => {
+    fetchIncomingCallInvites()
+      .then((res) => setCallInvites(res?.incoming || []))
+      .catch(() => {});
+    const onInvites = (e) => {
+      if (e?.detail?.incoming) setCallInvites(e.detail.incoming);
+    };
+    window.addEventListener('aarogya_call_invites_updated', onInvites);
+    return () => window.removeEventListener('aarogya_call_invites_updated', onInvites);
+  }, []);
+
+  const ringingInvites = callInvites.filter((item) => item?.invite?.status === 'ringing');
+
+  const handleAcceptTopbarCall = async () => {
+    const first = ringingInvites[0];
+    if (!first?.call?.id) return;
+    const res = await respondToCallInvite(first.call.id, 'accept');
+    if (res?.success && res.call) {
+      window.dispatchEvent(new CustomEvent('aarogya_accept_call_session', { detail: res }));
+    }
+  };
 
   const patientName = user?.name || (language === 'te' ? 'పౌరుడు' : 'Citizen Patient');
   const patientMandal = matchedPatient?.mandal || user?.mandal || 'Paderu';
@@ -203,6 +230,30 @@ export default function CitizenPortalLayout({
 
             {/* Right: Citizen Profile + Logout Button */}
             <div className="patient-header-right">
+              {ringingInvites.length > 0 && (
+                <button
+                  type="button"
+                  className="patient-logout-btn"
+                  onClick={handleAcceptTopbarCall}
+                  title={`Incoming video call from ${ringingInvites[0]?.call?.hostName || 'Host'}`}
+                  style={{
+                    background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                    color: '#ffffff',
+                    border: 'none',
+                    fontWeight: 800,
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: '0 4px 12px rgba(5, 150, 105, 0.35)',
+                  }}
+                >
+                  <Video size={15} />
+                  <span>{language === 'te' ? `కాల్‌లో చేరండి (${ringingInvites.length})` : `Join Call (${ringingInvites.length})`}</span>
+                </button>
+              )}
               <div className="patient-profile-capsule">
                 <div className="patient-capsule-pic-wrap">
                   <img

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { BellIcon } from '../Icons';
 import { useLanguage } from '../../context/LanguageContext';
+import {
+  fetchIncomingCallInvites,
+  respondToCallInvite,
+} from '../../services/videoCallService';
 
 export default function DashboardNavbar({
   dashboardTitle = 'PHC Dashboard',
@@ -18,7 +22,10 @@ export default function DashboardNavbar({
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [callInvites, setCallInvites] = useState([]);
   const profileMenuRef = useRef(null);
+  const notifMenuRef = useRef(null);
   const { language, toggleLanguage, t, isOffline, fontSize, setFontSize } = useLanguage();
 
   useEffect(() => {
@@ -26,12 +33,43 @@ export default function DashboardNavbar({
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
         setIsProfileMenuOpen(false);
       }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(event.target)) {
+        setIsNotifOpen(false);
+      }
     };
-    if (isProfileMenuOpen) {
+    if (isProfileMenuOpen || isNotifOpen) {
       document.addEventListener('mousedown', handleOutsideClick);
     }
     return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [isProfileMenuOpen]);
+  }, [isProfileMenuOpen, isNotifOpen]);
+
+  useEffect(() => {
+    const syncInvites = (e) => {
+      if (Array.isArray(e?.detail?.incoming)) {
+        setCallInvites(e.detail.incoming);
+      }
+    };
+    window.addEventListener('aarogya_call_invites_updated', syncInvites);
+    fetchIncomingCallInvites()
+      .then((res) => setCallInvites(res.incoming || []))
+      .catch(() => {});
+    return () => window.removeEventListener('aarogya_call_invites_updated', syncInvites);
+  }, []);
+
+  const totalNotifCount = callInvites.length > 0 ? callInvites.length : notificationCount;
+
+  const handleJoinFromNotif = async (callId) => {
+    setIsNotifOpen(false);
+    const res = await respondToCallInvite(callId, 'accept');
+    if (res?.success && res.call) {
+      window.dispatchEvent(new CustomEvent('aarogya_accept_call_session', { detail: res }));
+    }
+  };
+
+  const handleDeclineFromNotif = async (callId) => {
+    await respondToCallInvite(callId, 'decline');
+    setCallInvites((prev) => prev.filter((item) => item.call?.id !== callId));
+  };
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -185,16 +223,110 @@ export default function DashboardNavbar({
           <span className="fs-text">{isFullscreen ? 'Exit Full Screen' : 'Full Screen'}</span>
         </button>
 
-        {/* Notification Bell */}
-        <button
-          type="button"
-          className="notif-btn"
-          aria-label="Notifications"
-          title={`${notificationCount} pending notices`}
-        >
-          <BellIcon className="w-5 h-5" />
-          {notificationCount > 0 && <span className="notif-badge">{notificationCount}</span>}
-        </button>
+        {/* Notification Bell + Live Incoming Video Call Invites */}
+        <div ref={notifMenuRef} style={{ position: 'relative', zIndex: 310 }}>
+          <button
+            type="button"
+            className="notif-btn"
+            aria-label="Notifications"
+            onClick={() => setIsNotifOpen((prev) => !prev)}
+            title={`${totalNotifCount} notifications & call invites`}
+          >
+            <BellIcon className="w-5 h-5" />
+            {totalNotifCount > 0 && <span className="notif-badge">{totalNotifCount}</span>}
+          </button>
+
+          {isNotifOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 10px)',
+                right: 0,
+                width: 'min(320px, calc(100vw - 24px))',
+                background: '#ffffff',
+                borderRadius: '14px',
+                boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22)',
+                border: '1.5px solid #e2e8f0',
+                padding: '12px',
+                zIndex: 2100,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid #f1f5f9' }}>
+                <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>Notifications &amp; Call Invites</strong>
+                <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#0d9488' }}>
+                  {callInvites.length} Active Invite{callInvites.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {callInvites.length === 0 ? (
+                <div style={{ fontSize: '11.5px', color: '#64748b', padding: '6px 0' }}>
+                  No incoming video call invitations right now. Open <strong>Video Call</strong> to host or join by invite.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto' }}>
+                  {callInvites.map((item) => (
+                    <div
+                      key={item.invite.id}
+                      style={{
+                        background: '#f0fdf4',
+                        border: '1px solid #86efac',
+                        borderRadius: '10px',
+                        padding: '10px',
+                      }}
+                    >
+                      <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                        📹 {item.call.hostName} invited you
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: '#475569', marginTop: '2px' }}>
+                        {item.call.hostRole} • Room: <code>{item.call.roomCode}</code>
+                      </div>
+                      {item.call.patientName && (
+                        <div style={{ fontSize: '10.5px', color: '#0369a1', marginTop: '2px' }}>
+                          Patient: <strong>{item.call.patientName}</strong>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleJoinFromNotif(item.call.id)}
+                          style={{
+                            flex: 1,
+                            background: '#16a34a',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Accept &amp; Join
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineFromNotif(item.call.id)}
+                          style={{
+                            background: '#fee2e2',
+                            color: '#dc2626',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '6px 10px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* User / Clinician Profile with interactive dropdown */}
         <div ref={profileMenuRef} style={{ position: 'relative', zIndex: 300 }}>
