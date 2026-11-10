@@ -687,6 +687,9 @@ export default function TeleconsultationSuite({
     }
 
     call.on('close', () => {
+      if (activeCallsRef.current[remotePeerId] === call) {
+        delete activeCallsRef.current[remotePeerId];
+      }
       setRemoteStreams((prev) => {
         const next = { ...prev };
         delete next[remotePeerId];
@@ -727,12 +730,18 @@ export default function TeleconsultationSuite({
     return Array.from(new Set(targets));
   };
 
+  const shouldInitiatePeerCall = (targetPeerId) => (
+    Boolean(myPeerIdRef.current)
+    && Boolean(targetPeerId)
+    && myPeerIdRef.current.localeCompare(targetPeerId) < 0
+  );
+
   // Dial a single verified peer by exact PeerJS ID
   const dialPeerById = (peer, targetPeerId, stream) => {
     if (!peer || peer.destroyed || !targetPeerId || targetPeerId === myPeerIdRef.current) return;
     const mediaStreamToSend = stream || localStreamRef.current;
 
-    if (mediaStreamToSend) {
+    if (mediaStreamToSend && shouldInitiatePeerCall(targetPeerId) && !activeCallsRef.current[targetPeerId]) {
       try {
         const call = peer.call(targetPeerId, mediaStreamToSend, {
           metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
@@ -741,10 +750,12 @@ export default function TeleconsultationSuite({
           activeCallsRef.current[targetPeerId] = call;
           setupCallStreamListeners(call, targetPeerId);
         }
-      } catch {}
+      } catch (error) {
+        console.error(`Unable to start media call with peer ${targetPeerId}:`, error);
+      }
     }
 
-    if (!activeConnsRef.current[targetPeerId]) {
+    if (shouldInitiatePeerCall(targetPeerId) && !activeConnsRef.current[targetPeerId]) {
       try {
         const conn = peer.connect(targetPeerId, {
           metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
@@ -752,7 +763,6 @@ export default function TeleconsultationSuite({
         if (conn) {
           conn.on('open', () => {
             activeConnsRef.current[targetPeerId] = conn;
-            conn.send({ type: 'ping_stream_check', peerId: myPeerIdRef.current });
           });
           conn.on('data', (data) => handleIncomingData(data));
           conn.on('close', () => {
@@ -777,8 +787,6 @@ export default function TeleconsultationSuite({
       if (data.biopsyUrgency) setBiopsyUrgency(data.biopsyUrgency);
       if (data.biopsyNotes) setBiopsyNotes(data.biopsyNotes);
       setActiveSideTab('biopsy');
-    } else if (data.type === 'ping_stream_check' && data.peerId && peerRef.current) {
-      dialPeerById(peerRef.current, data.peerId, localStreamRef.current);
     }
   };
 
@@ -823,13 +831,18 @@ export default function TeleconsultationSuite({
       });
 
       peer.on('call', async (incomingCall) => {
+        const existingCall = activeCallsRef.current[incomingCall.peer];
+        if (existingCall && existingCall !== incomingCall) {
+          incomingCall.close();
+          return;
+        }
         let myStreamToSend = localStreamRef.current || stream;
         if (!myStreamToSend) {
           myStreamToSend = await initializeMediaStream(facingMode);
         }
-        incomingCall.answer(myStreamToSend);
         activeCallsRef.current[incomingCall.peer] = incomingCall;
         setupCallStreamListeners(incomingCall, incomingCall.peer);
+        incomingCall.answer(myStreamToSend);
       });
 
       peer.on('connection', (conn) => {
@@ -963,7 +976,7 @@ export default function TeleconsultationSuite({
           });
 
           acceptedPeers.forEach((targetPeerId) => {
-            if (!remoteStreamsRef.current[targetPeerId]) {
+            if (!remoteStreamsRef.current[targetPeerId] && shouldInitiatePeerCall(targetPeerId)) {
               dialPeerById(peerRef.current, targetPeerId, localStreamRef.current);
             }
           });
