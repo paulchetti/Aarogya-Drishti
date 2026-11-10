@@ -5,6 +5,8 @@ import {
   hasGeminiApiKey,
   analyzeOralLesionWithGemini,
   getOfflineClinicalEvaluation,
+  askDrishtiClinicalAssistant,
+  getOfflineClinicalChatResponse,
 } from '../../services/geminiOralCancerService';
 
 export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
@@ -382,10 +384,10 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
           ];
         default:
           return [
-            'OSMF గ్రేడ్ II స్టేజింగ్ ఎలా చేయాలి?',
-            'ఎరిత్రోప్లాకియా vs ల్యూకోప్లాకియా ట్రయాజ్',
-            'ఏరియా ఆసుపత్రికి తక్షణ రెఫరల్ నిబంధనలు',
-            'రివర్స్ స్మోకింగ్ పాలటల్ మార్గదర్శకాలు',
+            'నోటి పరీక్ష ఎక్కడ చేయించుకోవాలి?',
+            'నోటి పుండ్లు & OSMF మందులు',
+            'రోగిని ఎలా నమోదు చేయాలి?',
+            'ఏఐ నోటి స్క్రీనింగ్ ఎలా చేయాలి?',
           ];
       }
     }
@@ -414,10 +416,10 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
         ];
       default: // phc_dashboard
         return [
-          'How to stage OSMF Grade II?',
-          'Erythroplakia vs Leukoplakia triage',
-          'Criteria for urgent Area Hospital referral',
-          'Reverse smoking palatal keratosis guidelines',
+          'Where to check my oral test?',
+          'Mouth ulcer & OSMF medications',
+          'How to register a patient?',
+          'How to do an AI oral screening?',
         ];
     }
   };
@@ -434,94 +436,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     }
   }, [messages, isTyping, isOpen]);
 
-  // Intelligent domain knowledge responder
-  const generateAIResponse = (query, type) => {
-    const q = query.toLowerCase();
-
-    if (q.includes('osmf') || q.includes('submucous fibrosis') || q.includes('mouth opening')) {
-      return {
-        text: `**Oral Submucous Fibrosis (OSMF) Clinical Triage:**
-• **Etiology:** Chronic chewing of areca nut / betel quid (alkaloid arecoline induces collagen cross-linking by lysyl oxidase).
-• **Grade I (Early):** Trismus with inter-incisal distance > 35mm, stomatitis, blanching, loss of mucosal elasticity.
-• **Grade II (Moderate):** Inter-incisal distance 25–35mm, palpable fibrous bands in buccal mucosa, tongue mobility restriction.
-• **Grade III (Severe):** Inter-incisal distance 15–25mm, uvula involvement ("bud-shaped"), speech/deglutition impairment.
-• **Grade IV (Precancerous):** Severe trismus (< 15mm) associated with leukoplakia or erythroplakic changes.
-• **Action:** Immediate habit cessation, intralesional hyaluronidase + dexamethasone injections, and referral to District Hospital Paderu for surgical fibrotomy evaluation.`,
-        citation: 'NOCR India Risk Factors & ScienceDirect Oral Oncology Guidelines',
-      };
-    }
-
-    if (q.includes('erythroplakia') || q.includes('red patch')) {
-      return {
-        text: `**Erythroplakia Diagnostic Alert (High Acuity):**
-• **Clinical Features:** Fiery red, velvety, well-demarcated patch of oral mucosa that cannot be clinically or pathologically characterized as any other condition.
-• **Malignant Transformation Risk:** **85% – 90%** of erythroplakias exhibit severe epithelial dysplasia, carcinoma in situ, or invasive squamous cell carcinoma at the initial biopsy.
-• **Mandatory Protocol:** Never observe! Perform an immediate incisional punch biopsy or issue an emergency 48-hour tele-oncology referral to Area Hospital Paderu.`,
-        citation: 'American Cancer Society (ACS) & Cleveland Clinic Oral Cancer Pathway',
-      };
-    }
-
-    if (q.includes('leukoplakia') || q.includes('white patch')) {
-      return {
-        text: `**Oral Leukoplakia Assessment Protocol:**
-• **Definition:** A predominantly white plaque of questionable risk having excluded other known diseases or disorders that carry no increased risk for cancer (WHO 2024).
-• **Homogeneous vs Non-Homogeneous:**
-  - *Homogeneous (Flat/Thin):* Malignant transformation ~3% to 5%.
-  - *Non-Homogeneous (Speckled/Nodular/Verrucous):* Malignant transformation potential jumps to **20% – 35%**.
-• **PHC Action:** Inquire about tobacco chewing or betel nut placement site. Toluidine blue staining recommended; if persisting > 14 days post-cessation, punch biopsy is mandatory.`,
-        citation: 'ScienceDirect Meta-Analysis (pii/S2772906024001390) & WHO Classification 5th Ed',
-      };
-    }
-
-    if (q.includes('reverse') || q.includes('chutta') || q.includes('adda poga') || q.includes('palate')) {
-      return {
-        text: `**Reverse Smoking ("Adda Poga") Palatal Keratosis:**
-• **Context:** Heavily prevalent among women and tribal elders in Paderu, Araku, and Chintapalli agencies. Burning end of tobacco cheroot (chutta) is placed inside the oral cavity.
-• **Pathophysiology:** Combines extreme thermal injury (> 120°C intraoral temperature) with concentrated pyrolytic chemical carcinogens.
-• **Clinical Presentation:** Diffuse palatal blanching, prominent erythematous umbilicated papules (inflamed minor salivary gland duct orifices), ulceration, and high incidence of hard palate OSCC.
-• **Epidemiological Risk:** Up to 24-fold increased incidence of palatal carcinoma compared to non-smokers.`,
-        citation: 'National Oral Cancer Registry of India (NOCR) & PMC8000242 Review',
-      };
-    }
-
-    if (q.includes('referral') || q.includes('urgent') || q.includes('criteria') || q.includes('hospital')) {
-      return {
-        text: `**Urgent Specialist Referral Criteria (PHC to Area Hospital Paderu):**
-1. Any oral ulcer persisting for **more than 14 days** without an obvious traumatic cause.
-2. Palpable tissue induration, rolled margins, or fixation to underlying muscle/bone.
-3. Rapidly growing exophytic or endophytic mass.
-4. Erythroplakia (red patch) or non-homogeneous / speckled leukoplakia.
-5. Persistent unexplained cervical lymphadenopathy (stony hard, fixed node).
-6. Progressive trismus (mouth opening < 20mm) associated with mucosal blanching.`,
-        citation: 'Cleveland Clinic & DPU Dental Oral Oncology Guidelines',
-      };
-    }
-
-    // Default response tailored by role
-    if (type === 'specialist_dashboard') {
-      return {
-        text: `Dr. Varma, query noted. As an Oral Oncology Specialist, you can review high-acuity biopsy queues, correlate multi-spectral AI heatmaps with histopathology reports, or order additional molecular panels (p16/HPV, EGFR amplification, Ki-67 proliferation index). You can also upload patient clinical photos using the 📷 button.`,
-        citation: 'Specialist Oncological Consultation Engine',
-      };
-    } else if (type === 'district_admin_dashboard') {
-      return {
-        text: `DMHO Officer, surveillance query registered. Cross-referencing 11 Tribal Mandals in Alluri Sitharama Raju District. High habit burden clusters noted in Paderu Rural, Araku Valley, and Chintapalli. Mobile Screening Vans 01 and 02 are currently screening tribal weekly shandies.`,
-        citation: 'ASR District Epidemiological Surveillance Network',
-      };
-    } else if (type === 'system_admin_dashboard') {
-      return {
-        text: `System Admin, infrastructure query received. Edge sync nodes report 99.4% uptime. All offline SQLite transaction journals are synced to the central ABDM FHIR cloud. Dual AI models (On-Device MobileNetV3 + Cloud Gemini AI) are functioning with zero critical alerts.`,
-        citation: 'Aarogya Infrastructure Telemetry v2.8',
-      };
-    } else {
-      return {
-        text: `Dr. Sandeep, clinical inquiry recorded. You can examine oral lesions with the in-app camera or file upload using the 📷 button below. The Gemini AI multimodal engine assesses margins, ulceration, erythroplakic changes, and habit correlation grounded in WHO and NOCR clinical criteria.`,
-        citation: 'Aarogya Clinical Support Gateway',
-      };
-    }
-  };
-
-  const handleSend = (textToSend) => {
+  const handleSend = async (textToSend) => {
     const text = (textToSend || inputText).trim();
     if (!text) return;
 
@@ -535,8 +450,13 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     if (!textToSend) setInputText('');
     setIsTyping(true);
 
-    setTimeout(() => {
-      const botResponse = generateAIResponse(text, dashboardType);
+    try {
+      const botResponse = await askDrishtiClinicalAssistant(text, {
+        dashboardType,
+        language,
+        chatHistory: messages,
+      });
+
       const aiMessage = {
         sender: 'bot',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -544,8 +464,19 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
         citation: botResponse.citation,
       };
       setMessages((prev) => [...prev, aiMessage]);
+    } catch (err) {
+      console.warn('Drishti AI chat error, using offline clinical knowledge:', err);
+      const botResponse = getOfflineClinicalChatResponse(text, dashboardType, language);
+      const aiMessage = {
+        sender: 'bot',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: botResponse.text,
+        citation: botResponse.citation,
+      };
+      setMessages((prev) => [...prev, aiMessage]);
+    } finally {
       setIsTyping(false);
-    }, 550);
+    }
   };
 
   // MULTIMODAL GEMINI ORAL PHOTO ANALYSIS FROM CHAT
