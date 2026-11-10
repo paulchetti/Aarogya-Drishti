@@ -2,32 +2,45 @@
 
 .ai-chatbot-wrapper {
   position: fixed;
-  bottom: 20px;
-  right: 24px;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
   z-index: 1050;
+  pointer-events: none;
   font-family: var(--font-body, 'DM Sans', -apple-system, sans-serif);
 }
 
-/* 3D Doctor Robot Mascot Trigger (Replaces AI Copilot pill) */
+/* 3D Doctor Robot Mascot Trigger (Draggable anywhere on desktop) */
 .ai-robot-mascot-trigger {
-  position: relative;
+  position: fixed;
   display: flex;
   flex-direction: column;
   align-items: center;
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
+  touch-action: none;
+  pointer-events: auto;
   animation: robot-float 3.5s ease-in-out infinite;
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.28s ease;
+  transition: filter 0.28s ease;
   filter: drop-shadow(0 10px 22px rgba(13, 148, 136, 0.45));
 }
 
 .ai-robot-mascot-trigger:hover {
-  transform: translateY(-8px) scale(1.08);
+  transform: translateY(-4px) scale(1.05);
   filter: drop-shadow(0 16px 28px rgba(13, 148, 136, 0.6));
 }
 
-.ai-robot-mascot-trigger:active {
-  transform: scale(0.95);
+.ai-robot-mascot-trigger:active,
+.ai-robot-mascot-trigger.is-dragging {
+  cursor: grabbing !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+.ai-robot-mascot-trigger.is-dragging .ai-robot-speech-bubble {
+  animation: none !important;
 }
 
 /* Floating Speech Bubble */
@@ -242,13 +255,11 @@
   }
 }
 
-/* Main Chat Modal Box */
+/* Main Chat Modal Box (Draggable anywhere on desktop) */
 .ai-chat-window {
   position: fixed;
-  bottom: 84px;
-  right: 28px;
-  width: min(400px, calc(100vw - 32px));
-  height: min(580px, calc(100vh - 120px));
+  width: min(400px, calc(100vw - 24px));
+  height: min(580px, calc(100vh - 30px));
   background: #ffffff;
   border-radius: 20px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -257,7 +268,14 @@
   flex-direction: column;
   overflow: hidden;
   z-index: 1060;
+  pointer-events: auto;
   animation: chatWindowPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ai-chat-window.is-dragging {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: 0 25px 60px rgba(15, 23, 42, 0.32), 0 0 0 2px #0d9488;
 }
 
 @keyframes chatWindowPop {
@@ -271,17 +289,53 @@
   }
 }
 
-/* Chat Header */
+/* Chat Header (Draggable Header Handle) */
 .ai-chat-header {
   background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
   color: #ffffff;
-  padding: 14px 18px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid rgba(255, 255, 255, 0.15);
   position: relative;
   overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  gap: 8px;
+}
+
+.ai-chat-header:active,
+.ai-chat-header.is-dragging {
+  cursor: grabbing !important;
+}
+
+.ai-header-drag-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px dashed rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  pointer-events: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.ai-drag-icon {
+  font-size: 0.85rem;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.ai-drag-label {
+  text-transform: uppercase;
 }
 
 .ai-chat-header::after {
