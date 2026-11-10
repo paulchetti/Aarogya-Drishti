@@ -522,3 +522,4 @@ router.post('/calls/:callId/end', requireAuth, (req, res) => {
 });
 
 export default router;
+
