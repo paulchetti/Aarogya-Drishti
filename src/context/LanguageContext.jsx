@@ -229,9 +229,11 @@ export const MASTER_TELUGU_DICTIONARY = {
   'Optimal': 'అనుకూలమైన కాంతి',
   'Low Light': 'తక్కువ కాంతి',
 
-  // AI Copilot
-  'Drishti AI Copilot': 'దృష్టి ఏఐ కోపైలట్',
-  'Ask Drishti AI clinical copilot...': 'దృష్టి ఏఐ క్లినికల్ కోపైలట్‌ను అడగండి...',
+  // AI Assistant (Source Image 2 Mascot)
+  'Drishti AI Copilot': 'దృష్టి ఏఐ అసిస్టెంట్',
+  'Drishti AI Assistant': 'దృష్టి ఏఐ అసిస్టెంట్',
+  'Ask Drishti AI clinical copilot...': 'దృష్టి ఏఐ క్లినికల్ అసిస్టెంట్‌ను అడగండి...',
+  'Ask Drishti AI assistant...': 'దృష్టి ఏఐ క్లినికల్ అసిస్టెంట్‌ను అడగండి...',
   'Ask Drishti AI...': 'దృష్టి ఏఐని అడగండి...',
   'Send': 'పంపండి',
   'Offline Ready': 'ఆఫ్‌లైన్ సిద్ధంగా ఉంది',

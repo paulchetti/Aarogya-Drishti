@@ -14,35 +14,11 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
-  const botVideoRef = useRef(null);
-  const headerVideoRef = useRef(null);
-
-  // Auto-play videos reliably
-  useEffect(() => {
-    if (!isOpen && botVideoRef.current) {
-      botVideoRef.current.play().catch(() => {});
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (isOpen && headerVideoRef.current) {
-      headerVideoRef.current.play().catch(() => {});
-    }
-  }, [isOpen]);
 
   // Setup initial conversation based on active dashboard
   const getInitialMessages = (type) => {
     if (language === 'te') {
       switch (type) {
-        case 'anm_portal':
-          return [
-            {
-              sender: 'bot',
-              time: 'ఇప్పుడే',
-              text: 'నమస్కారం ఏఎన్‌ఎం ఫ్రంట్‌లైన్ హెల్త్ వర్కర్ గారు! దృష్టి ఏఐ గ్రామీణ హెల్త్ కోపైలట్ సిద్ధంగా ఉంది. గ్రామస్థుల నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ, పీహెచ్‌సీ రిఫరల్ మరియు టెలిమెడిసిన్ కన్సల్టేషన్‌లో నేను మీకు సహాయపడగలను. నోటి ఫోటోను అప్‌లోడ్ చేయడానికి 📷 క్లిక్ చేయండి.',
-              citation: 'ఏఐ ఇంజిన్: జెమిని మల్టీమోడల్ ఫ్రంట్‌లైన్ అసిస్టెంట్',
-            },
-          ];
         case 'specialist_dashboard':
           return [
             {
@@ -57,7 +33,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం డీఎంహెచ్‌ఓ డాక్టర్ వెంకటేశ్వరరావు గారు. జిల్లా హెల్త్ ఇంటెలిజెన్స్ కోపైలట్ యాక్టివ్‌గా ఉంది. 11 మండలాల స్క్రీనింగ్ కవరేజ్, మొబైల్ వ్యాన్ జీపీఎస్ మరియు అలవాట్ల విశ్లేషణను నేను పర్యవేక్షిస్తున్నాను.',
+              text: 'నమస్కారం డీఎంహెచ్‌ఓ డాక్టర్ వెంకటేశ్వరరావు గారు. జిల్లా హెల్త్ ఇంటెలిజెన్స్ ఏఐ యాక్టివ్‌గా ఉంది. 11 మండలాల స్క్రీనింగ్ కవరేజ్, మొబైల్ వ్యాన్ జీపీఎస్ మరియు అలవాట్ల విశ్లేషణను నేను పర్యవేక్షిస్తున్నాను.',
               citation: 'డేటా మూలం: ఐటీడీఏ పాడేరు HMIS & ABDM స్టేట్ గేట్‌వే',
             },
           ];
@@ -66,8 +42,17 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'సిస్టమ్ కోపైలట్ ప్రారంభించబడింది. 48 ఫీల్డ్ ఎడ్జ్ నోడ్‌లు, సమకాలీకరణ క్యూలు, ఆభా RSA కీలు మరియు ఏఐ పైప్‌లైన్‌లు సజావుగా పనిచేస్తున్నాయి.',
+              text: 'సిస్టమ్ ఏఐ అసిస్టెంట్ ప్రారంభించబడింది. 48 ఫీల్డ్ ఎడ్జ్ నోడ్‌లు, సమకాలీకరణ క్యూలు, ఆభా RSA కీలు మరియు ఏఐ పైప్‌లైన్‌లు సజావుగా పనిచేస్తున్నాయి.',
               citation: 'టెలిమెట్రీ: జీరో-ట్రస్ట్ గేట్‌వే & WAF మానిటర్',
+            },
+          ];
+        case 'anm_portal':
+          return [
+            {
+              sender: 'bot',
+              time: 'ఇప్పుడే',
+              text: 'నమస్కారం ఏఎన్‌ఎం ఫ్రంట్‌లైన్ హెల్త్ వర్కర్ గారు! దృష్టి ఏఐ గ్రామీణ హెల్త్ అసిస్టెంట్ సిద్ధంగా ఉంది. గ్రామస్థుల నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ, పీహెచ్‌సీ రిఫరల్ మరియు టెలిమెడిసిన్ కన్సల్టేషన్‌లో నేను మీకు సహాయపడగలను. నోటి ఫోటోను అప్‌లోడ్ చేయడానికి 📷 క్లిక్ చేయండి.',
+              citation: 'ఏఐ ఇంజిన్: జెమిని మల్టీమోడల్ ఫ్రంట్‌లైన్ అసిస్టెంట్',
             },
           ];
         default:
@@ -75,7 +60,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
             {
               sender: 'bot',
               time: 'ఇప్పుడే',
-              text: 'నమస్కారం డాక్టర్ సందీప్! నేను మీ ప్రాథమిక ఆరోగ్య కేంద్ర (PHC) ఏఐ కోపైలట్‌ను. రోగి నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ లేదా స్పెషలిస్ట్ రెఫరల్‌లో మీకు ఎలా సహాయపడగలను? నోటి ఫోటోను విశ్లేషించడానికి 📷 క్లిక్ చేయండి.',
+              text: 'నమస్కారం డాక్టర్ సందీప్! నేను మీ ప్రాథమిక ఆరోగ్య కేంద్ర (PHC) ఏఐ క్లినికల్ అసిస్టెంట్‌ను. రోగి నోటి స్క్రీనింగ్, రివర్స్ స్మోకింగ్ విశ్లేషణ లేదా స్పెషలిస్ట్ రెఫరల్‌లో మీకు ఎలా సహాయపడగలను? నోటి ఫోటోను విశ్లేషించడానికి 📷 క్లిక్ చేయండి.',
               citation: 'మోడల్: గూగుల్ జెమిని మల్టీమోడల్ + డ్యూయల్ ట్రయాజ్ ఇంజిన్',
             },
           ];
@@ -83,15 +68,6 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     }
 
     switch (type) {
-      case 'anm_portal':
-        return [
-          {
-            sender: 'bot',
-            time: 'Just now',
-            text: 'Hello ANM Health Worker! Drishti Frontline AI Copilot standing by. I can assist you with village oral health screening, risk scoring, PHC referral workflows, and teleconsultation preparation. Click 📷 to evaluate patient oral lesion photos instantly with Gemini AI.',
-            citation: 'Engine: Gemini Multimodal Clinical Assistant',
-          },
-        ];
       case 'specialist_dashboard':
         return [
           {
@@ -106,7 +82,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Namaskaram DMHO Dr. Venkateswara Rao. District Intelligence Copilot active. I have real-time monitoring on screening coverage across all 11 Mandals, Mobile Van GPS dispatches, and tribal habit epidemiology.',
+            text: 'Namaskaram DMHO Dr. Venkateswara Rao. District Health Intelligence AI Assistant active. I have real-time monitoring on screening coverage across all 11 Mandals, Mobile Van GPS dispatches, and tribal habit epidemiology.',
             citation: 'Data Feed: ITDA Paderu HMIS & ABDM State Gateway',
           },
         ];
@@ -115,8 +91,17 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'System Copilot initialized. S. Ramakrishna, all 48 field edge nodes, SQLite-to-PostgreSQL sync queues, ABHA RSA cryptographic keys, and AI inference pipelines are operational.',
+            text: 'System AI Assistant initialized. S. Ramakrishna, all 48 field edge nodes, SQLite-to-PostgreSQL sync queues, ABHA RSA cryptographic keys, and AI inference pipelines are operational.',
             citation: 'Telemetry: Zero-Trust Gateway & WAF Monitor',
+          },
+        ];
+      case 'anm_portal':
+        return [
+          {
+            sender: 'bot',
+            time: 'Just now',
+            text: 'Hello ANM Health Worker! Drishti Frontline AI Assistant standing by. I can assist you with village oral health screening, risk scoring, PHC referral workflows, and teleconsultation preparation. Click 📷 to evaluate patient oral lesion photos instantly with Gemini AI.',
+            citation: 'Engine: Gemini Multimodal Clinical Assistant',
           },
         ];
       default: // phc_dashboard
@@ -124,7 +109,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
           {
             sender: 'bot',
             time: 'Just now',
-            text: 'Hello Dr. Sandeep! I am your PHC Clinical AI Copilot. How can I assist you with patient screening, WHO oral lesion triage, reverse smoking risk analysis, or specialist referral protocols today? You can also click 📷 to analyze any oral cavity image with Gemini AI.',
+            text: 'Hello Dr. Sandeep! I am your PHC Clinical AI Assistant. How can I assist you with patient screening, WHO oral lesion triage, reverse smoking risk analysis, or specialist referral protocols today? You can also click 📷 to analyze any oral cavity image with Gemini AI.',
             citation: 'Model: Google Gemini Multimodal + Dual Triage Engine',
           },
         ];
@@ -134,13 +119,6 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
   const getQuickChips = (type) => {
     if (language === 'te') {
       switch (type) {
-        case 'anm_portal':
-          return [
-            'ల్యూకోప్లాకియా ప్రాథమిక లక్షణాలు',
-            'పీహెచ్‌సీ టెలి-కన్సల్టేషన్ ప్రారంభం',
-            'హై-రిస్క్ రోగుల ఫాలో-అప్ నిబంధనలు',
-            'తంబాకు అలవాట్ల కౌన్సెలింగ్',
-          ];
         case 'specialist_dashboard':
           return [
             'నాలుక లెసియన్ కోసం TNM స్టేజింగ్',
@@ -173,13 +151,6 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard' }) {
     }
 
     switch (type) {
-      case 'anm_portal':
-        return [
-          'Leukoplakia Triage Red Flags',
-          'Initiate Urgent PHC Referral',
-          'High-Risk Follow-up Rules',
-          'Tobacco Cessation Counseling',
-        ];
       case 'specialist_dashboard':
         return [
           'TNM Staging for Lateral Tongue Lesion',
@@ -423,22 +394,22 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
   };
 
   const contextLabel = {
-    phc_dashboard: 'PHC Medical Officer Copilot',
-    specialist_dashboard: 'Oral Oncology Specialist Copilot',
-    district_admin_dashboard: 'District Health Intelligence Copilot',
-    system_admin_dashboard: 'Cloud Security & AI Ops Copilot',
-    anm_portal: 'ANM Frontline Health Copilot',
-  }[dashboardType] || 'Clinical AI Copilot';
+    phc_dashboard: 'PHC Clinical AI Assistant',
+    specialist_dashboard: 'Oral Oncology Specialist AI',
+    district_admin_dashboard: 'District Health Intelligence AI',
+    system_admin_dashboard: 'Cloud Security & AI Ops Assistant',
+    anm_portal: 'ANM Frontline Health AI',
+  }[dashboardType] || 'Clinical AI Assistant';
 
   const quickChips = getQuickChips(dashboardType);
 
   return (
     <>
       <div className="ai-chatbot-wrapper">
-        {/* Floating Waving Bot Trigger Button (Replaces standard Copilot) */}
+        {/* Floating Waving 3D Robot Doctor Mascot Trigger (Source Image 2 - Replaces old Copilot pill) */}
         {!isOpen && (
           <div
-            className="ai-robot-bot-trigger-group"
+            className="ai-robot-mascot-trigger"
             onClick={() => setIsOpen(true)}
             role="button"
             tabIndex={0}
@@ -448,37 +419,35 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                 setIsOpen(true);
               }
             }}
-            title={language === 'te' ? 'దృష్టి ఏఐ కోపైలట్ - మాట్లాడటానికి క్లిక్ చేయండి' : 'Drishti AI Copilot - Click to chat'}
+            title={language === 'te' ? 'ఆరోగ్య దృష్టి ఏఐ - మాట్లాడటానికి క్లిక్ చేయండి' : 'Aarogya Drishti AI - Click to chat'}
           >
-            {/* Animated Floating Speech Bubble saying "Hi!" */}
-            <div className="ai-bot-speech-bubble">
-              <span className="ai-speech-wave-icon">👋</span>
+            {/* Animated Floating Speech Bubble saying "Hello!" */}
+            <div className="ai-robot-speech-bubble">
+              <span className="ai-speech-wave">👋</span>
               <span className="ai-speech-text">
-                {language === 'te' ? 'హలో! సహాయం కావాలా?' : 'Hi! Need clinical help?'}
+                {language === 'te' ? 'నమస్కారం! సహాయం కావాలా?' : 'Hello! Need clinical help?'}
               </span>
-              <span className="ai-speech-bubble-tail"></span>
+              <span className="ai-speech-tail"></span>
             </div>
 
-            {/* Moving Waving Robot Character Avatar */}
-            <div className="ai-bot-avatar-wrapper">
-              <video
-                ref={botVideoRef}
-                src="/doctor-robot-waving.mp4"
-                autoPlay
-                loop
-                muted
-                playsInline
-                className="ai-bot-character-video"
+            {/* 3D Robot Mascot Character with Active Hand-Waving Motion */}
+            <div className="ai-robot-mascot-container">
+              <img
+                src="/doctor-robot-body.png"
+                alt="Aarogya Drishti AI Doctor Body"
+                className="ai-robot-body-img"
+                onError={(e) => {
+                  e.currentTarget.src = '/doctor-robot.png';
+                }}
               />
-              <span className="ai-bot-ring-pulse"></span>
-              <span className="ai-bot-beacon-status" title="AI Copilot Online & Active"></span>
-            </div>
-
-            {/* Elegant AI Copilot Badge */}
-            <div className="ai-bot-caption-pill">
-              <span className="ai-bot-caption-sparkle">✨</span>
-              <span className="ai-bot-caption-title">AI Copilot</span>
-              <span className="ai-bot-caption-status">ACTIVE</span>
+              <img
+                src="/doctor-robot-hand.png"
+                alt="Aarogya Drishti AI Doctor Waving Hand"
+                className="ai-robot-hand-img"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
             </div>
           </div>
         )}
@@ -492,28 +461,32 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
                 <div
                   className="ai-avatar-badge"
                   style={{
-                    overflow: 'hidden',
-                    padding: 0,
-                    border: '2px solid rgba(255, 255, 255, 0.6)',
-                    background: '#0f172a',
-                    width: '38px',
-                    height: '38px',
+                    background: '#ffffff',
+                    border: '2px solid #0d9488',
+                    width: '42px',
+                    height: '42px',
                     borderRadius: '50%',
-                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
+                    padding: '2px',
+                    overflow: 'hidden',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 2px 8px rgba(13,148,136,0.3)',
+                    flexShrink: 0,
                   }}
                 >
-                  <video
-                    ref={headerVideoRef}
-                    src="/doctor-robot-waving.mp4"
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  <img
+                    src="/doctor-robot.png"
+                    alt="Aarogya Drishti AI"
+                    className="ai-avatar-img"
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    onError={(e) => {
+                      e.currentTarget.src = '/doctor-robot.jpg';
+                    }}
                   />
                 </div>
                 <div className="ai-header-meta">
-                  <h4>{language === 'te' ? 'దృష్టి ఏఐ కోపైలట్' : 'Drishti AI Copilot'}</h4>
+                  <h4>{language === 'te' ? 'దృష్టి ఏఐ అసిస్టెంట్' : 'Drishti AI Assistant'}</h4>
                   <div className="ai-header-status">
                     <span className="ai-status-dot"></span>
                     <span>{language === 'te' ? 'జెమిని ఆంకాలజీ యాక్టివ్' : 'Gemini Oncology Active'}</span>
@@ -557,8 +530,19 @@ ${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
             <div className="ai-chat-messages">
               {messages.map((m, i) => (
                 <div key={i} className={`ai-message ${m.sender}`}>
-                  <div className="ai-msg-avatar">
-                    {m.sender === 'bot' ? '✨' : '👤'}
+                  <div className="ai-msg-avatar" style={{ overflow: 'hidden', padding: m.sender === 'bot' ? '2px' : 0 }}>
+                    {m.sender === 'bot' ? (
+                      <img
+                        src="/doctor-robot.png"
+                        alt="AI"
+                        style={{ width: '22px', height: '22px', objectFit: 'contain' }}
+                        onError={(e) => {
+                          e.currentTarget.src = '/doctor-robot.jpg';
+                        }}
+                      />
+                    ) : (
+                      '👤'
+                    )}
                   </div>
                   <div className="ai-msg-bubble">
                     {/* Render Image Thumbnail if attached */}
