@@ -10,6 +10,8 @@ export default function AuthCard({
   onLoginSubmit,
   onForgotPassword,
   onSocialClick,
+  initialDesignation = '',
+  teleconsultNotice = '',
 }) {
   const isLogin = mode === 'login';
 
@@ -22,6 +24,8 @@ export default function AuthCard({
             onSubmit={onLoginSubmit}
             onForgotPassword={onForgotPassword}
             onSocialClick={onSocialClick}
+            initialDesignation={initialDesignation}
+            teleconsultNotice={teleconsultNotice}
           />
         ) : (
           <RegisterForm

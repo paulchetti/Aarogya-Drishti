@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BellIcon } from '../Icons';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -7,13 +7,31 @@ export default function DashboardNavbar({
   userName = 'Dr. Sandeep Kumar',
   userRole = 'PHC Medical Officer',
   userAvatar = 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=120&q=80',
+  userRegId = '',
+  userMandal = '',
+  userFacility = '',
+  demoMode = false,
   notificationCount = 3,
   onSwitchDashboard,
+  onChangePassword,
   onLogout,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
   const { language, toggleLanguage, t, isOffline, fontSize, setFontSize } = useLanguage();
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    if (isProfileMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick);
+    }
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isProfileMenuOpen]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -41,8 +59,10 @@ export default function DashboardNavbar({
 
   return (
     <header className="dash-navbar">
-      {/* Orange artistic gradient swoosh in background */}
-      <div className="dash-navbar-swoosh" />
+      {/* Orange artistic gradient swoosh clipped strictly within navbar bounds */}
+      <div className="dash-navbar-bg-clip" aria-hidden="true">
+        <div className="dash-navbar-swoosh" />
+      </div>
 
       {/* Brand area: Logo image and text cleanly placed in top left */}
       <div className="dash-brand">
@@ -174,13 +194,13 @@ export default function DashboardNavbar({
           {notificationCount > 0 && <span className="notif-badge">{notificationCount}</span>}
         </button>
 
-        {/* User / Clinician Profile with switch dropdown */}
-        <div style={{ position: 'relative' }}>
+        {/* User / Clinician Profile with interactive dropdown */}
+        <div ref={profileMenuRef} style={{ position: 'relative', zIndex: 300 }}>
           <div
             className="doctor-profile"
             onClick={() => setIsProfileMenuOpen((prev) => !prev)}
             style={{ cursor: 'pointer' }}
-            title="Click to Switch Portal or Logout"
+            title="Click to View Profile Details, Change Password, or Logout"
           >
             <div className="doctor-avatar-wrap">
               <img
@@ -194,67 +214,112 @@ export default function DashboardNavbar({
             </div>
             <div className="doctor-info">
               <span className="doctor-name">{userName}</span>
-              <span className="doctor-role">{userRole}</span>
+              <span className="doctor-role">
+                {userRole}{userRegId ? ` • ${userRegId}` : ''}
+              </span>
             </div>
             <span className="chevron-down">{isProfileMenuOpen ? '▲' : '▼'}</span>
           </div>
 
-          {/* Quick Profile / Dashboard Switch Dropdown */}
+          {/* Authenticated Profile / Actions Dropdown */}
           {isProfileMenuOpen && (
             <div
               style={{
                 position: 'absolute',
-                top: 'calc(100% + 8px)',
+                top: 'calc(100% + 10px)',
                 right: 0,
-                width: '270px',
+                width: '295px',
                 background: '#ffffff',
-                borderRadius: '12px',
-                boxShadow: '0 12px 28px rgba(0,0,0,0.14)',
-                border: '1px solid #e2e8f0',
+                borderRadius: '14px',
+                boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22)',
+                border: '1.5px solid #e2e8f0',
                 padding: '10px 0',
-                zIndex: 100,
+                zIndex: 2000,
               }}
             >
-              <div style={{ padding: '8px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                <div style={{ fontSize: '11px', textTransform: 'uppercase', color: '#94a3b8', fontWeight: 800 }}>
-                  {language === 'te' ? 'డాష్‌బోర్డ్ మార్చండి' : 'Switch Dashboard'}
-                </div>
+              {/* Signed-In Clinician Summary Header */}
+              <div style={{ padding: '8px 16px 10px 16px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>{userName}</div>
+                <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 700 }}>{userRole}</div>
+                {(userRegId || userMandal || userFacility) && (
+                  <div style={{ fontSize: '10.5px', color: '#475569', marginTop: '4px', lineHeight: 1.35 }}>
+                    {userRegId && <div>🪪 Reg ID: <strong>{userRegId}</strong></div>}
+                    {userFacility && <div>🏥 {userFacility}</div>}
+                    {userMandal && <div>📍 Mandal: <strong>{userMandal}</strong></div>}
+                  </div>
+                )}
               </div>
 
-              {[
-                { key: 'phc_dashboard', label: language === 'te' ? '🏥 పీహెచ్‌సీ డాష్‌బోర్డ్' : '🏥 PHC Dashboard', sub: language === 'te' ? 'ప్రాథమిక ఆరోగ్య కేంద్రం' : 'Primary Health Centre' },
-                { key: 'specialist_dashboard', label: language === 'te' ? '🔬 స్పెషలిస్ట్ డాష్‌బోర్డ్' : '🔬 Specialist Dashboard', sub: language === 'te' ? 'నోటి ఆంకాలజీ & రివ్యూ' : 'Oral Oncology & Review' },
-                { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా అడ్మిన్ డాష్‌బోర్డ్' : '🏛️ District Admin Dashboard', sub: language === 'te' ? 'డీఎంహెచ్‌ఓ & గిరిజన ఆరోగ్యం' : 'DMHO & Tribal Health' },
-                { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ అడ్మిన్ డాష్‌బోర్డ్' : '🛡️ System Admin Dashboard', sub: language === 'te' ? 'సెక్యూరిటీ & క్లౌడ్ కార్యకలాపాలు' : 'Security & Cloud Ops' },
-                { key: 'patient', label: language === 'te' ? '👤 పౌర / రోగి పోర్టల్' : '👤 Citizen / Patient Portal', sub: language === 'te' ? 'ఆభా & సంరక్షణ ప్రయాణం' : 'ABHA & Care Journey' },
-              ].map((item) => (
+              {onChangePassword && (
                 <button
-                  key={item.key}
                   type="button"
                   onClick={() => {
                     setIsProfileMenuOpen(false);
-                    if (onSwitchDashboard) onSwitchDashboard(item.key);
+                    onChangePassword();
                   }}
                   style={{
                     width: '100%',
                     textAlign: 'left',
-                    padding: '8px 16px',
+                    padding: '9px 16px',
                     background: 'none',
                     border: 'none',
                     cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    transition: 'background 0.15s ease',
+                    color: '#334155',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    borderBottom: '1px solid #f1f5f9',
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                 >
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>{item.label}</span>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>{item.sub}</span>
+                  🔐 {language === 'te' ? 'పాస్‌వర్డ్ మార్చండి' : 'Change My Password'}
                 </button>
-              ))}
+              )}
 
-              <div style={{ borderTop: '1px solid #f1f5f9', marginTop: '6px', paddingTop: '6px' }}>
+              {demoMode && (
+                <>
+                  <div style={{ padding: '8px 16px 4px 16px' }}>
+                    <div style={{ fontSize: '10.5px', textTransform: 'uppercase', color: '#d97706', fontWeight: 800 }}>
+                      {language === 'te' ? 'డెమో పోర్టల్ మార్చండి' : 'Switch Dashboard (Demo Mode)'}
+                    </div>
+                  </div>
+
+                  {[
+                    { key: 'phc_dashboard', label: language === 'te' ? '🏥 పీహెచ్‌సీ డాష్‌బోర్డ్' : '🏥 PHC Dashboard', sub: language === 'te' ? 'ప్రాథమిక ఆరోగ్య కేంద్రం' : 'Primary Health Centre' },
+                    { key: 'specialist_dashboard', label: language === 'te' ? '🔬 స్పెషలిస్ట్ డాష్‌బోర్డ్' : '🔬 Specialist Dashboard', sub: language === 'te' ? 'నోటి ఆంకాలజీ & రివ్యూ' : 'Oral Oncology & Review' },
+                    { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా అడ్మిన్ డాష్‌బోర్డ్' : '🏛️ District Admin Dashboard', sub: language === 'te' ? 'డీఎంహెచ్‌ఓ & గిరిజన ఆరోగ్యం' : 'DMHO & Tribal Health' },
+                    { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ అడ్మిన్ డాష్‌బోర్డ్' : '🛡️ System Admin Dashboard', sub: language === 'te' ? 'సెక్యూరిటీ & క్లౌడ్ కార్యకలాపాలు' : 'Security & Cloud Ops' },
+                    { key: 'patient', label: language === 'te' ? '👤 పౌర / రోగి పోర్టల్' : '👤 Citizen / Patient Portal', sub: language === 'te' ? 'ఆభా & సంరక్షణ ప్రయాణం' : 'ABHA & Care Journey' },
+                  ].map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        if (onSwitchDashboard) onSwitchDashboard(item.key);
+                      }}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '7px 16px',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        transition: 'background 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
+                    >
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e293b' }}>{item.label}</span>
+                      <span style={{ fontSize: '10.5px', color: '#64748b' }}>{item.sub}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+
+              <div style={{ borderTop: demoMode ? '1px solid #f1f5f9' : 'none', marginTop: '4px', paddingTop: '4px' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -264,7 +329,7 @@ export default function DashboardNavbar({
                   style={{
                     width: '100%',
                     textAlign: 'left',
-                    padding: '8px 16px',
+                    padding: '9px 16px',
                     background: 'none',
                     border: 'none',
                     cursor: 'pointer',
@@ -281,6 +346,35 @@ export default function DashboardNavbar({
             </div>
           )}
         </div>
+
+        {/* Always-Visible Direct Logout Button across Dashboards */}
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              background: '#fef2f2',
+              color: '#dc2626',
+              border: '1.5px solid #fecaca',
+              borderRadius: '20px',
+              padding: '6px 13px',
+              fontSize: '11.5px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              marginLeft: '6px',
+              position: 'relative',
+              zIndex: 10,
+              whiteSpace: 'nowrap',
+            }}
+            title={language === 'te' ? 'లాగౌట్ అవ్వండి' : 'Logout to Login Page'}
+          >
+            <span>🚪</span>
+            <span>{language === 'te' ? 'లాగౌట్' : 'Logout'}</span>
+          </button>
+        )}
       </div>
     </header>
   );

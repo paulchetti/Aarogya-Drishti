@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
@@ -6,7 +6,11 @@ import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
 import AIChatBot from './AIChatBot';
 import PatientProfileView from '../clinical/PatientProfileView';
-import { ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
+import {
+  ITDA_PADERU_MANDALS,
+  syncPatientsFromServer,
+} from '../../services/referralRoutingService';
+import { apiRequest } from '../../services/apiClient';
 import '../../styles/dashboard.css';
 import {
   ReportsIcon,
@@ -39,8 +43,23 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
-export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onLogout }) {
+export default function DistrictAdminDashboard({
+  user = null,
+  demoMode = false,
+  onToast,
+  onSwitchDashboard,
+  onLogout,
+  onChangePassword,
+}) {
   const { language, toggleLanguage, t } = useLanguage();
+  const adminName = user?.name || 'Dr. K. Venkateswara Rao';
+  const adminRole = user?.roleLabel || 'District Health Officer (DMHO)';
+  const adminRegId = user?.regId || 'APMC-EXEC-2004';
+  const adminFacility = user?.facility || 'District Collectorate & DMHO Office, ASR';
+  const adminMandal = user?.mandal || 'Paderu';
+  const adminAvatar =
+    user?.avatar ||
+    'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -515,6 +534,29 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
 
   const [dbtDisbursed, setDbtDisbursed] = useState(false);
   const [dbtBatchRef, setDbtBatchRef] = useState('');
+  const [districtIndicators, setDistrictIndicators] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    const hydrateDistrictBackend = async () => {
+      const [fleetRes, analyticsRes] = await Promise.all([
+        apiRequest('/fleet/vans'),
+        apiRequest('/analytics/district'),
+        syncPatientsFromServer(),
+      ]);
+      if (!active) return;
+      if (fleetRes.ok && Array.isArray(fleetRes.data?.vans) && fleetRes.data.vans.length > 0) {
+        setVans(fleetRes.data.vans);
+      }
+      if (analyticsRes.ok && analyticsRes.data?.indicators) {
+        setDistrictIndicators(analyticsRes.data.indicators);
+      }
+    };
+    hydrateDistrictBackend();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Dispatch Form State
   const [dispatchVanId, setDispatchVanId] = useState('VAN-04');
@@ -537,17 +579,19 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
   const districtStats = [
     {
       title: language === 'te' ? 'మొత్తం స్క్రీనింగ్‌లు' : 'Total People Screened',
-      value: '14,820',
+      value: districtIndicators ? districtIndicators.totalScreened.toLocaleString() : '14,820',
       trend: '↑ 24%',
       trendColor: 'green',
-      subtext: 'vs. last month',
+      subtext: districtIndicators
+        ? `${districtIndicators.totalPatientsInDb} SQLite records active`
+        : 'vs. last month',
       icon: <UserIcon className="w-5 h-5" />,
       colorClass: 'orange',
       cardBorder: 'orange-bottom',
     },
     {
       title: language === 'te' ? 'ఆసుపత్రికి పంపిన రోగులు' : 'Patients Sent to Hospital',
-      value: '186',
+      value: districtIndicators ? String(districtIndicators.specialistReferralsIssued) : '186',
       trend: '↑ 12%',
       trendColor: 'green',
       subtext: 'across 11 Mandals',
@@ -560,7 +604,9 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
       value: '78.6%',
       trend: 'Target 85%',
       trendColor: 'amber',
-      subtext: 'tribal hamlets covered',
+      subtext: districtIndicators
+        ? `${districtIndicators.biopsiesCompleted} biopsies completed`
+        : 'tribal hamlets covered',
       icon: <TargetIcon className="w-5 h-5" />,
       colorClass: 'amber',
       cardBorder: 'amber-bottom',
@@ -568,7 +614,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
     {
       title: language === 'te' ? 'చికిత్స పూర్తి చేసుకున్నవారు' : 'Completed Treatment Rate',
       value: '94.2%',
-      trend: '↑ 4.1%',
+      trend: districtIndicators ? `TAT ${districtIndicators.avgTimeToDiagnosisDays}` : '↑ 4.1%',
       trendColor: 'green',
       subtext: 'follow-up completion',
       icon: <CalendarIcon className="w-5 h-5" />,
@@ -627,23 +673,31 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
     }
   };
 
-  // 1. Dispatch Van Action
-  const handleConfirmVanDispatch = (e) => {
+  // 1. Dispatch Van Action (Persists to Express SQLite backend)
+  const handleConfirmVanDispatch = async (e) => {
     e.preventDefault();
-    setVans((prev) =>
-      prev.map((v) =>
-        v.id === dispatchVanId
-          ? {
-              ...v,
-              mandal: dispatchMandal,
-              hamlet: dispatchHamlet,
-              targetToday: parseInt(dispatchQuota, 10),
-              status: 'Dispatched & En Route',
-              statusClass: 'under-review',
-            }
-          : v
-      )
-    );
+    const payload = {
+      mandal: dispatchMandal,
+      hamlet: dispatchHamlet,
+      targetToday: parseInt(dispatchQuota, 10),
+      status: 'Dispatched & En Route',
+      statusClass: 'under-review',
+    };
+
+    const res = await apiRequest(`/fleet/vans/${dispatchVanId}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+
+    if (res.ok && Array.isArray(res.data?.vans)) {
+      setVans(res.data.vans);
+    } else {
+      setVans((prev) =>
+        prev.map((v) =>
+          v.id === dispatchVanId ? { ...v, ...payload } : v
+        )
+      );
+    }
     if (onToast) {
       onToast(`✅ Successfully Dispatched ${dispatchVanId} to ${dispatchMandal} (${dispatchHamlet})!`);
     }
@@ -721,11 +775,16 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
       {/* Top Navbar */}
       <DashboardNavbar
         dashboardTitle="District Health Office"
-        userName="Dr. K. Venkateswara Rao"
-        userRole="District Health Officer (DMHO)"
-        userAvatar="https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80"
+        userName={adminName}
+        userRole={adminRole}
+        userRegId={adminRegId}
+        userFacility={adminFacility}
+        userMandal={adminMandal}
+        userAvatar={adminAvatar}
+        demoMode={demoMode}
         notificationCount={6}
         onSwitchDashboard={onSwitchDashboard}
+        onChangePassword={onChangePassword}
         onLogout={onLogout}
       />
 
@@ -746,7 +805,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
             <span className="badge-dot" style={{ backgroundColor: '#2563eb' }}>
               ●
             </span>
-            <span>District Health Office • Paderu Division</span>
+            <span>{adminFacility} • {adminMandal} Division</span>
           </div>
         </div>
 
@@ -755,8 +814,11 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
           <div className="dash-center-col">
             {/* Welcome Banner */}
             <WelcomeBanner
-              doctorName="Dr. K. Venkateswara Rao, MD"
-              roleSubtitle="District Administrator Dashboard • DMHO, Alluri Sitharama Raju District"
+              doctorName={adminName}
+              roleSubtitle={`${adminRole} • Alluri Sitharama Raju District Programme Analytics`}
+              regId={adminRegId}
+              facility={adminFacility}
+              mandal={adminMandal}
               photoUrl="https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=640&q=85"
             />
 
@@ -1785,7 +1847,7 @@ export default function DistrictAdminDashboard({ onToast, onSwitchDashboard, onL
                 { title: 'High-Grade Dysplasia', timeAgo: '3.5 months ago', type: 'confirmed', icon: 'ShieldAlert' },
               ]
             }}
-            currentUser={{ name: 'Dr. K. Venkateswara Rao', role: 'District Medical Officer (DM&HO)' }}
+            currentUser={{ name: adminName, role: `${adminRole} (${adminRegId})`, avatar: adminAvatar }}
             onBack={() => {
               setIsProfileViewOpen(false);
               setSelectedProfilePatient(null);

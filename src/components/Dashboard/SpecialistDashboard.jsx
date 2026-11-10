@@ -11,6 +11,7 @@ import {
   getAllPatients,
   getSpecialistReferrals,
   updateSpecialistReview,
+  syncPatientsFromServer,
 } from '../../services/referralRoutingService';
 import '../../styles/dashboard.css';
 import {
@@ -56,13 +57,29 @@ import {
   Filter,
 } from 'lucide-react';
 
-export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogout }) {
+export default function SpecialistDashboard({
+  user = null,
+  demoMode = false,
+  onToast,
+  onSwitchDashboard,
+  onLogout,
+  onChangePassword,
+}) {
   const { language, toggleLanguage, t } = useLanguage();
+  const specialistName = user?.name || 'Dr. Ananya Varma, MD';
+  const specialistRole = user?.roleLabel || 'Oral Oncology Specialist';
+  const specialistRegId = user?.regId || 'APMC-2012-68492';
+  const specialistFacility = user?.facility || 'Area Hospital Paderu (Tertiary Hub)';
+  const specialistMandal = user?.mandal || 'Paderu';
+  const specialistAvatar =
+    user?.avatar ||
+    'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   // Modals & Views
   const [isTelehealthOpen, setIsTelehealthOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
     const p = new URLSearchParams(window.location.search);
     return p.get('teleconsult') === 'true' || !!p.get('room');
   });
@@ -297,6 +314,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
     };
 
     syncReferrals();
+    syncPatientsFromServer();
     window.addEventListener('aarogya_patients_updated', syncReferrals);
     return () => window.removeEventListener('aarogya_patients_updated', syncReferrals);
   }, []);
@@ -681,17 +699,18 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       courierStatus: 'Cold-Chain Dispatch Authorized',
       status: 'Order Dispatched to PHC',
       statusClass: 'under-review',
-      findings: `Clinical Staging: ${reviewFormData.tnmStage}. Endorsed by Dr. Ananya Varma, MD (APMC-2016-89412).`,
+      findings: `Clinical Staging: ${reviewFormData.tnmStage}. Endorsed & E-Signed by ${specialistName} (${specialistRegId}).`,
     };
 
     setDiagnosticOrders((prev) => [newOrder, ...prev]);
 
-    // Persist into central ITDA registry (Module D, G, H)
+    // Persist into central ITDA registry (Module D, G, H) with dynamic logged-in specialist e-signature
     updateSpecialistReview(caseItem.patientId || caseItem.id, {
       tnmStage: reviewFormData.tnmStage,
       biopsyType: reviewFormData.biopsyType,
       labDestination: reviewFormData.labDestination,
-      specialistName: 'Dr. Ananya Varma, MD (Surgical Oncology)',
+      specialistName: `${specialistName} (${specialistRole})`,
+      specialistRegId: specialistRegId,
     });
 
     if (onToast) {
@@ -805,11 +824,16 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
       {/* Top Navbar with clean logo in top left */}
       <DashboardNavbar
         dashboardTitle="Specialist Dashboard"
-        userName="Dr. Ananya Varma, MD"
-        userRole="Head of Oral Oncology & Tele-Triage"
-        userAvatar="https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80"
+        userName={specialistName}
+        userRole={specialistRole}
+        userRegId={specialistRegId}
+        userFacility={specialistFacility}
+        userMandal={specialistMandal}
+        userAvatar={specialistAvatar}
+        demoMode={demoMode}
         notificationCount={5}
         onSwitchDashboard={onSwitchDashboard}
+        onChangePassword={onChangePassword}
         onLogout={onLogout}
       />
 
@@ -829,9 +853,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
           <div className="dash-facility-badge">
             <span className="badge-dot" style={{ backgroundColor: '#f97316' }}>●</span>
             <span>
-              {language === 'te'
-                ? 'స్పెషలిస్ట్ డాష్‌బోర్డ్ • ఏరియా ఆసుపత్రి పాడేరు టెలి-రివ్యూ కేంద్రం'
-                : 'Specialist Dashboard • Area Hospital Paderu Tele-Review Center'}
+              {specialistFacility} • {specialistMandal} Mandal
             </span>
             <span
               style={{
@@ -860,6 +882,7 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
               <div style={{ marginBottom: '24px' }}>
                 <TeleconsultationSuite
                   patientData={selectedReviewCase || demoPatient}
+                  currentUser={user}
                   currentUserRole="specialist"
                   onEndCall={() => setIsTelehealthOpen(false)}
                 />
@@ -868,12 +891,11 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
               <>
                 {/* Welcome Banner */}
                 <WelcomeBanner
-                  doctorName={language === 'te' ? 'డాక్టర్ అనన్య వర్మ, MD' : 'Dr. Ananya Varma, MD'}
-                  roleSubtitle={
-                    language === 'te'
-                      ? 'స్పెషలిస్ట్ డాష్‌బోర్డ్ • ఓరల్ ఆంకాలజీ విభాగం & టెర్షియరీ రివ్యూ (APMC-2016-89412)'
-                      : 'Specialist Dashboard • Head of Oral Oncology & Tertiary Review (APMC-2016-89412)'
-                  }
+                  doctorName={specialistName}
+                  roleSubtitle={`${specialistRole} • Tertiary Oncology Tele-Triage`}
+                  regId={specialistRegId}
+                  facility={specialistFacility}
+                  mandal={specialistMandal}
                   photoUrl="https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=640&q=85"
                 />
 
@@ -2741,9 +2763,9 @@ export default function SpecialistDashboard({ onToast, onSwitchDashboard, onLogo
         <PatientProfileView
           patient={selectedEmrPatient || selectedReviewCase || demoPatient}
           currentUser={{
-            name: 'Dr. Ananya Varma, MD',
-            role: 'Head of Oral Oncology & Tertiary Review',
-            avatar: 'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80',
+            name: specialistName,
+            role: `${specialistRole} (${specialistRegId})`,
+            avatar: specialistAvatar,
           }}
           onBack={() => setIsProfileViewOpen(false)}
           onScheduleVisit={() => setIsScheduleModalOpen(true)}

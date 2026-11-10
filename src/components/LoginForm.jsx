@@ -1,20 +1,50 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
-import { authenticateEmployee, DEPARTMENT_CONFIGS } from '../services/employeeAuthService';
+import {
+  authenticateEmployeeAsync,
+  completeFirstLoginPasswordChangeAsync,
+  requestEmployeePasswordResetOtpAsync,
+  verifyEmployeePasswordResetOtpAsync,
+  DEPARTMENT_CONFIGS,
+} from '../services/employeeAuthService';
 
 export default function LoginForm({
   onSubmit,
+  initialDesignation = '',
+  teleconsultNotice = '',
 }) {
   const { language } = useLanguage();
+  const [authView, setAuthView] = useState('login'); // 'login' | 'force_change_password' | 'forgot_password'
+
   const [formData, setFormData] = useState({
-    designation: '',
+    designation: initialDesignation || '',
     username: '',
     password: '',
     rememberMe: false,
   });
+
+  useEffect(() => {
+    if (initialDesignation && !formData.designation) {
+      setFormData((prev) => ({ ...prev, designation: initialDesignation }));
+    }
+  }, [initialDesignation]);
+
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
   const [showGuide, setShowGuide] = useState(false);
+
+  // Forced password change state (first login or admin reset)
+  const [pendingUser, setPendingUser] = useState(null);
+  const [newPersonalPassword, setNewPersonalPassword] = useState('');
+  const [confirmPersonalPassword, setConfirmPersonalPassword] = useState('');
+
+  // Forgot Password via Gmail OTP state
+  const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
+  const [recoveryMeta, setRecoveryMeta] = useState(null); // { deliveryEmail, demoOtp, username, employeeName }
+  const [recoveryOtpInput, setRecoveryOtpInput] = useState('');
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('');
 
   const selectedDeptConfig = DEPARTMENT_CONFIGS[formData.designation];
 
@@ -24,29 +54,32 @@ export default function LoginForm({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
     }));
-    if (authError) {
-      setAuthError('');
-    }
+    if (authError) setAuthError('');
+    if (authSuccess) setAuthSuccess('');
   };
 
   const handleQuickFill = (designation, username, password) => {
-    setFormData({
+    setFormData((prev) => ({
+      ...prev,
       designation,
       username,
       password,
       rememberMe: true,
-    });
+    }));
     setAuthError('');
+    setAuthSuccess('');
   };
 
-  const handleSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setAuthError('');
+    setAuthSuccess('');
 
-    const authResult = authenticateEmployee(
+    const authResult = await authenticateEmployeeAsync(
       formData.designation,
       formData.username,
-      formData.password
+      formData.password,
+      formData.rememberMe
     );
 
     if (!authResult.success) {
@@ -54,15 +87,424 @@ export default function LoginForm({
       return;
     }
 
-    // Pass validated form data along with authenticated employee payload
+    if (authResult.requirePasswordChange) {
+      setPendingUser(authResult.user);
+      setNewPersonalPassword('');
+      setConfirmPersonalPassword('');
+      setAuthView('force_change_password');
+      return;
+    }
+
     onSubmit({
       ...formData,
       authenticatedEmployee: authResult.user,
+      serverToken: authResult.token || null,
     });
   };
 
+  const handleForcePasswordChangeSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    if (newPersonalPassword.trim().length < 6) {
+      setAuthError('New personal password must be at least 6 characters.');
+      return;
+    }
+    if (newPersonalPassword !== confirmPersonalPassword) {
+      setAuthError('Passwords do not match. Please confirm carefully.');
+      return;
+    }
+
+    const res = await completeFirstLoginPasswordChangeAsync({
+      employeeId: pendingUser.id,
+      username: pendingUser.username,
+      currentPassword: formData.password,
+      newPassword: newPersonalPassword,
+      rememberMe: formData.rememberMe,
+    });
+
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+
+    onSubmit({
+      ...formData,
+      password: newPersonalPassword,
+      authenticatedEmployee: res.user,
+      serverToken: res.token || null,
+      passwordJustUpdated: true,
+    });
+  };
+
+  const handleRequestRecoveryOtp = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthSuccess('');
+
+    const res = await requestEmployeePasswordResetOtpAsync(recoveryIdentifier);
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+    setRecoveryMeta(res);
+    setRecoveryOtpInput('');
+    setRecoveryNewPassword('');
+    setRecoveryConfirmPassword('');
+    setAuthSuccess(`6-digit recovery code generated for ${res.deliveryEmail}.`);
+  };
+
+  const handleVerifyRecoverySubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    if (recoveryNewPassword.trim().length < 6) {
+      setAuthError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (recoveryNewPassword !== recoveryConfirmPassword) {
+      setAuthError('New password and confirmation do not match.');
+      return;
+    }
+
+    const res = await verifyEmployeePasswordResetOtpAsync(
+      recoveryIdentifier,
+      recoveryOtpInput,
+      recoveryNewPassword
+    );
+
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      designation: res.employee.designation || prev.designation,
+      username: res.employee.username,
+      password: '',
+    }));
+    setRecoveryMeta(null);
+    setRecoveryOtpInput('');
+    setRecoveryNewPassword('');
+    setRecoveryConfirmPassword('');
+    setAuthView('login');
+    setAuthSuccess(`Password reset successful for ${res.employee.username}! Enter your new password to sign in.`);
+  };
+
+  /* =========================================================================
+     VIEW A: FORCE PASSWORD CHANGE ON FIRST LOGIN / ADMIN RESET
+     ========================================================================= */
+  if (authView === 'force_change_password' && pendingUser) {
+    return (
+      <form className="auth-form login-form active" onSubmit={handleForcePasswordChangeSubmit}>
+        <div className="employee-login-header">
+          <h1 className="employee-login-title">
+            SET PERSONAL<br />
+            <span>NEW PASSWORD</span>
+          </h1>
+          <p className="employee-login-subtitle">
+            Security Policy: First-time / temporary password detected for{' '}
+            <strong>{pendingUser.name}</strong> (<code>{pendingUser.username}</code>).
+          </p>
+        </div>
+
+        <div
+          style={{
+            background: '#fffbeb',
+            border: '1px solid #f59e0b',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            color: '#92400e',
+            fontSize: '0.78rem',
+            lineHeight: 1.4,
+            marginBottom: '12px',
+          }}
+        >
+          <strong>🔑 Temporary Credential Verified:</strong> Please choose a private password (min 6 chars) before entering{' '}
+          <strong>{pendingUser.facility}</strong>.
+        </div>
+
+        {authError && (
+          <div
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #f87171',
+              borderRadius: '10px',
+              padding: '10px 14px',
+              color: '#991b1b',
+              fontSize: '0.8rem',
+              marginBottom: '12px',
+            }}
+            role="alert"
+          >
+            ⚠️ <strong>Error:</strong> {authError}
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="newPersonalPwd">New Personal Password</label>
+          <div className="input-wrap">
+            <span className="field-icon">🔒</span>
+            <input
+              id="newPersonalPwd"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Minimum 6 characters"
+              value={newPersonalPassword}
+              onChange={(e) => {
+                setNewPersonalPassword(e.target.value);
+                setAuthError('');
+              }}
+              required
+            />
+            <button
+              className="show-password"
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="confirmPersonalPwd">Confirm Personal Password</label>
+          <div className="input-wrap">
+            <span className="field-icon">✓</span>
+            <input
+              id="confirmPersonalPwd"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Re-enter your new password"
+              value={confirmPersonalPassword}
+              onChange={(e) => {
+                setConfirmPersonalPassword(e.target.value);
+                setAuthError('');
+              }}
+              required
+            />
+          </div>
+        </div>
+
+        <button className="primary-btn" type="submit">
+          Save Password &amp; Enter Portal →
+        </button>
+
+        <div className="auth-bottom-row" style={{ marginTop: '12px' }}>
+          <button
+            type="button"
+            className="auth-link-btn"
+            onClick={() => {
+              setPendingUser(null);
+              setAuthView('login');
+              setAuthError('');
+            }}
+          >
+            ← Cancel &amp; Return to Login
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  /* =========================================================================
+     VIEW B: FORGOT PASSWORD VIA GMAIL RECOVERY OTP
+     ========================================================================= */
+  if (authView === 'forgot_password') {
+    return (
+      <div className="auth-form login-form active">
+        <div className="employee-login-header">
+          <h1 className="employee-login-title">
+            PASSWORD<br />
+            <span>RECOVERY CODE</span>
+          </h1>
+          <p className="employee-login-subtitle">
+            Enter your departmental username or registered email address to generate a recovery verification code.
+          </p>
+        </div>
+
+        {authError && (
+          <div
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #f87171',
+              borderRadius: '10px',
+              padding: '10px 14px',
+              color: '#991b1b',
+              fontSize: '0.8rem',
+              marginBottom: '12px',
+            }}
+            role="alert"
+          >
+            ⚠️ <strong>Recovery Error:</strong> {authError}
+          </div>
+        )}
+
+        {authSuccess && (
+          <div
+            style={{
+              background: '#ecfdf5',
+              border: '1px solid #34d399',
+              borderRadius: '10px',
+              padding: '10px 14px',
+              color: '#065f46',
+              fontSize: '0.8rem',
+              marginBottom: '12px',
+            }}
+          >
+            ✅ {authSuccess}
+          </div>
+        )}
+
+        {!recoveryMeta ? (
+          <form onSubmit={handleRequestRecoveryOtp} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="field">
+              <label htmlFor="recoveryIdentifier">Departmental Username or Registered Email</label>
+              <div className="input-wrap">
+                <span className="field-icon">✉</span>
+                <input
+                  id="recoveryIdentifier"
+                  type="text"
+                  placeholder="e.g. phc.mo.paderu.sandeep or dr.sandeep.phc@gmail.com"
+                  value={recoveryIdentifier}
+                  onChange={(e) => {
+                    setRecoveryIdentifier(e.target.value);
+                    setAuthError('');
+                  }}
+                  required
+                />
+              </div>
+            </div>
+
+            <div style={{ fontSize: '0.73rem', color: '#475569', background: '#f8fafc', padding: '8px 10px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              🔐 <strong>In-App Recovery Verification:</strong> Generates a server-signed 6-digit recovery code directly in the portal (no external email gateway required).
+            </div>
+
+            <button className="primary-btn" type="submit">
+              Generate Recovery Code →
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyRecoverySubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* In-App Recovery Code Preview */}
+            <div
+              style={{
+                background: '#eff6ff',
+                border: '1.5px solid #93c5fd',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                fontSize: '0.76rem',
+                color: '#1e3a8a',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <strong>🔐 In-App Verification Code Preview</strong>
+                <button
+                  type="button"
+                  onClick={() => setRecoveryOtpInput(recoveryMeta.demoOtp)}
+                  style={{
+                    background: '#2563eb',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '2px 8px',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Fill Code
+                </button>
+              </div>
+              <div>Account: <code>{recoveryMeta.deliveryEmail}</code> ({recoveryMeta.employeeName})</div>
+              <div style={{ marginTop: '4px' }}>
+                6-Digit Recovery Code:{' '}
+                <strong style={{ fontSize: '0.95rem', letterSpacing: '2px', background: '#fff', padding: '2px 8px', borderRadius: '4px', border: '1px solid #bfdbfe' }}>
+                  {recoveryMeta.demoOtp}
+                </strong>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="recoveryOtp">6-Digit Recovery Code</label>
+              <div className="input-wrap">
+                <input
+                  id="recoveryOtp"
+                  type="text"
+                  maxLength={6}
+                  placeholder="Enter 6-digit OTP"
+                  value={recoveryOtpInput}
+                  onChange={(e) => setRecoveryOtpInput(e.target.value.replace(/\D/g, ''))}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="recoveryNewPwd">New Password</label>
+              <div className="input-wrap">
+                <span className="field-icon">🔒</span>
+                <input
+                  id="recoveryNewPwd"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Minimum 6 characters"
+                  value={recoveryNewPassword}
+                  onChange={(e) => setRecoveryNewPassword(e.target.value)}
+                  required
+                />
+                <button
+                  className="show-password"
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="recoveryConfirmPwd">Confirm New Password</label>
+              <div className="input-wrap">
+                <span className="field-icon">✓</span>
+                <input
+                  id="recoveryConfirmPwd"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Re-enter new password"
+                  value={recoveryConfirmPassword}
+                  onChange={(e) => setRecoveryConfirmPassword(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <button className="primary-btn" type="submit">
+              Verify Code &amp; Reset Password →
+            </button>
+          </form>
+        )}
+
+        <div className="auth-bottom-row" style={{ marginTop: '12px' }}>
+          <button
+            type="button"
+            className="auth-link-btn"
+            onClick={() => {
+              setRecoveryMeta(null);
+              setAuthError('');
+              setAuthSuccess('');
+              setAuthView('login');
+            }}
+          >
+            ← Back to Employee Sign In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     VIEW C: STANDARD EMPLOYEE LOGIN
+     ========================================================================= */
   return (
-    <form className="auth-form login-form active" onSubmit={handleSubmit}>
+    <form className="auth-form login-form active" onSubmit={handleLoginSubmit}>
       <div className="employee-login-header">
         <h1 className="employee-login-title">
           {language === 'te' ? (
@@ -83,6 +525,39 @@ export default function LoginForm({
             : 'Sign in to continue to your secure healthcare workspace.'}
         </p>
       </div>
+
+      {teleconsultNotice && (
+        <div
+          style={{
+            background: '#eff6ff',
+            border: '1px solid #93c5fd',
+            borderRadius: '10px',
+            padding: '8px 12px',
+            color: '#1e40af',
+            fontSize: '0.78rem',
+            marginBottom: '12px',
+          }}
+        >
+          📹 {teleconsultNotice}
+        </div>
+      )}
+
+      {authSuccess && (
+        <div
+          style={{
+            background: '#ecfdf5',
+            border: '1px solid #34d399',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            color: '#065f46',
+            fontSize: '0.8rem',
+            lineHeight: 1.4,
+            marginBottom: '12px',
+          }}
+        >
+          ✅ {authSuccess}
+        </div>
+      )}
 
       {authError && (
         <div
@@ -182,7 +657,29 @@ export default function LoginForm({
       </div>
 
       <div className="field">
-        <label htmlFor="loginPassword">Password</label>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <label htmlFor="loginPassword">Password</label>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthError('');
+              setAuthSuccess('');
+              setRecoveryIdentifier(formData.username || '');
+              setAuthView('forgot_password');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#0284c7',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              padding: 0,
+            }}
+          >
+            Forgot password?
+          </button>
+        </div>
         <div className="input-wrap">
           <span className="field-icon">⌑</span>
           <input
@@ -206,7 +703,7 @@ export default function LoginForm({
         </div>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px' }}>
         <label className="remember" style={{ margin: 0 }}>
           <input
             type="checkbox"
@@ -215,7 +712,7 @@ export default function LoginForm({
             checked={formData.rememberMe}
             onChange={handleChange}
           />
-          Remember me
+          Remember me (7d session)
         </label>
 
         <button
@@ -249,7 +746,7 @@ export default function LoginForm({
           }}
         >
           <div style={{ fontWeight: 800, marginBottom: '6px' }}>
-            🔑 Standard Pre-Configured Departmental Logins:
+            🔑 Pre-Configured Departmental Accounts (SHA-256 Protected):
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -314,7 +811,7 @@ export default function LoginForm({
             </div>
           </div>
           <div style={{ marginTop: '6px', fontSize: '0.7rem', color: '#9a3412', fontStyle: 'italic' }}>
-            Tip: Logins created by System Admin in the IAM Console can be used directly here!
+            Tip: Accounts created or reset by System Admin prompt personal password setup on first login.
           </div>
         </div>
       )}

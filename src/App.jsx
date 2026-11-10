@@ -11,35 +11,78 @@ import DistrictAdminDashboard from './components/Dashboard/DistrictAdminDashboar
 import SystemAdminDashboard from './components/Dashboard/SystemAdminDashboard';
 import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
 import ANMPortalLayout from './components/anm/ANMPortalLayout';
+import {
+  restoreActiveSession,
+  verifySessionWithServer,
+  createDemoServerSession,
+  getStoredSession,
+  saveSession,
+  clearSession,
+  getDemoMode,
+  setDemoMode as persistDemoMode,
+  designationToViewMode,
+} from './services/sessionService';
+import { changeEmployeePasswordAsync } from './services/employeeAuthService';
+import { syncPatientsFromServer } from './services/referralRoutingService';
 
 export default function App() {
+  const [initialSession] = useState(() => restoreActiveSession());
   const [mode, setMode] = useState('login');
-  const [user, setUser] = useState({
-    name: 'Dr. Sandeep Kumar',
-    fullName: 'Dr. Sandeep Kumar',
-    email: 'dr.sandeep@phc.aarogyadrishti.in',
-    role: 'doctor',
-    avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80'
-  });
-  // Default directly to PHC Medical Officer Dashboard
-  const [viewMode, setViewMode] = useState('phc_dashboard'); 
-  // 'phc_dashboard' | 'specialist_dashboard' | 'district_admin_dashboard' | 'system_admin_dashboard' | 'anm_portal' | 'patient' | 'doctor'
+  const [demoMode, setDemoModeState] = useState(() => getDemoMode());
+  const [user, setUser] = useState(() => initialSession?.user || null);
+  const [viewMode, setViewMode] = useState(() => initialSession?.viewMode || 'phc_dashboard');
+
+  const [pendingDesignation, setPendingDesignation] = useState('');
+  const [teleconsultNotice, setTeleconsultNotice] = useState('');
   const [toast, setToast] = useState({ message: '', visible: false });
   const toastTimerRef = useRef(null);
-  const { language, toggleLanguage, t } = useLanguage();
+
+  // Self-service Change Password modal state for authenticated employees
+  const [isChangePwdOpen, setIsChangePwdOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdError, setPwdError] = useState('');
+
+  const { language, toggleLanguage } = useLanguage();
+
+  // Enforce strict server-verified session backing & hydrate live patient DB on mount
+  useEffect(() => {
+    if (user && !getStoredSession()) {
+      setUser(null);
+      setViewMode('phc_dashboard');
+      return;
+    }
+    if (user && getStoredSession()) {
+      verifySessionWithServer().then((res) => {
+        if (!res.valid) {
+          setUser(null);
+          setViewMode('phc_dashboard');
+        } else {
+          if (res.user) {
+            setUser(res.user);
+            if (res.viewMode) setViewMode(res.viewMode);
+          }
+          syncPatientsFromServer().catch(() => {});
+        }
+      });
+    }
+  }, []);
 
   useEffect(() => {
-    let title = 'Aarogya Drishti | Village Clinic (PHC)';
-    if (viewMode === 'specialist_dashboard') {
-      title = 'Aarogya Drishti | Hospital Specialist (Cancer Care)';
-    } else if (viewMode === 'district_admin_dashboard') {
-      title = 'Aarogya Drishti | District Health Office';
-    } else if (viewMode === 'system_admin_dashboard') {
-      title = 'Aarogya Drishti | System Settings & Security';
-    } else if (viewMode === 'anm_portal') {
-      title = 'Aarogya Drishti | Village Health Worker (ANM)';
-    } else if (viewMode === 'patient') {
-      title = 'Aarogya Drishti | Patient & Citizen Care';
+    let title = 'Aarogya Drishti | Secure Healthcare Portal Login';
+    if (user) {
+      if (viewMode === 'specialist_dashboard') {
+        title = 'Aarogya Drishti | Hospital Specialist (Cancer Care)';
+      } else if (viewMode === 'district_admin_dashboard') {
+        title = 'Aarogya Drishti | District Health Office';
+      } else if (viewMode === 'system_admin_dashboard') {
+        title = 'Aarogya Drishti | System Settings & Security';
+      } else if (viewMode === 'anm_portal') {
+        title = 'Aarogya Drishti | Village Health Worker (ANM)';
+      } else if (viewMode === 'patient') {
+        title = 'Aarogya Drishti | Patient & Citizen Care';
+      } else {
+        title = 'Aarogya Drishti | Village Clinic (PHC)';
+      }
     }
     document.title = title;
 
@@ -50,21 +93,41 @@ export default function App() {
       document.head.appendChild(link);
     }
     link.href = '/logo.png?v=' + Date.now();
-  }, [viewMode]);
+  }, [viewMode, user]);
 
-  // Direct role & teleconsultation routing from URL query params (e.g. invite links)
+  // Handle shared teleconsultation invite links without bypassing real authentication
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const roleParam = params.get('role');
-      if (roleParam === 'specialist') {
-        handleSwitchDashboard('specialist_dashboard');
-      } else if (roleParam === 'patient') {
-        handleSwitchDashboard('patient');
-      } else if (roleParam === 'anm') {
-        handleSwitchDashboard('anm_portal');
-      } else if (roleParam === 'doctor' || roleParam === 'phc') {
-        handleSwitchDashboard('phc_dashboard');
+      const roomParam = params.get('room');
+      if (roleParam || roomParam) {
+        const mappedDesignation =
+          roleParam === 'specialist'
+            ? 'specialist'
+            : roleParam === 'anm'
+            ? 'anm'
+            : roleParam === 'doctor' || roleParam === 'phc'
+            ? 'phc_officer'
+            : '';
+
+        if (!user) {
+          if (roleParam === 'patient') {
+            setMode('register');
+            setTeleconsultNotice(`Verify your Gmail OTP to join consultation${roomParam ? ` (Room: ${roomParam})` : ''}.`);
+          } else {
+            setMode('login');
+            if (mappedDesignation) setPendingDesignation(mappedDesignation);
+            setTeleconsultNotice(
+              `Please sign in with your departmental credentials to join teleconsultation${roomParam ? ` (Room: ${roomParam})` : ''}.`
+            );
+          }
+        } else if (demoMode && roleParam) {
+          if (roleParam === 'specialist') handleSwitchDashboard('specialist_dashboard');
+          else if (roleParam === 'patient') handleSwitchDashboard('patient');
+          else if (roleParam === 'anm') handleSwitchDashboard('anm_portal');
+          else handleSwitchDashboard('phc_dashboard');
+        }
       }
     } catch (e) {
       console.warn('URL param parse error:', e);
@@ -78,318 +141,520 @@ export default function App() {
     setToast({ message, visible: true });
     toastTimerRef.current = setTimeout(() => {
       setToast((prev) => ({ ...prev, visible: false }));
-    }, 3200);
+    }, 3600);
   };
 
-  const handleSwitchDashboard = (targetMode) => {
-    if (targetMode === 'specialist_dashboard') {
-      setUser({
-        name: 'Dr. Ananya Varma, MD',
-        fullName: 'Dr. Ananya Varma, MD',
-        email: 'dr.ananya@oncology.areahosp.gov.in',
-        role: 'specialist',
-        avatar: 'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80',
-      });
-      setViewMode('specialist_dashboard');
-      showToast('Opened Hospital Specialist Portal (Cancer Care)');
-    } else if (targetMode === 'district_admin_dashboard') {
-      setUser({
-        name: 'Dr. K. Venkateswara Rao',
-        fullName: 'Dr. K. Venkateswara Rao, MBBS, MD',
-        email: 'dmho.paderu@hmfw.ap.gov.in',
-        role: 'district_admin',
-        avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80',
-      });
-      setViewMode('district_admin_dashboard');
-      showToast('Opened District Health Office Portal');
-    } else if (targetMode === 'system_admin_dashboard') {
-      setUser({
-        name: 'S. Ramakrishna',
-        fullName: 'S. Ramakrishna, M.Tech',
-        email: 'sysadmin.cloud@itda.ap.gov.in',
-        role: 'system_admin',
-        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-      });
-      setViewMode('system_admin_dashboard');
-      showToast('Opened System Settings & Security Portal');
-    } else if (targetMode === 'anm_portal') {
-      setUser({
-        name: 'ANM Lakshmi Devi',
-        fullName: 'Lakshmi Devi, GNM',
-        email: 'lakshmi.anm@paderu.hfw.gov.in',
-        role: 'anm',
-        avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
-      });
-      setViewMode('anm_portal');
-      showToast('Opened Health Worker (ANM) Portal');
-    } else if (targetMode === 'patient') {
-      setUser({
-        name: 'Citizen Rahul',
-        fullName: 'Citizen Rahul Sharma',
-        email: 'rahul.citizen@aarogyadrishti.in',
-        role: 'citizen',
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      });
-      setViewMode('patient');
-      showToast('Opened Patient & Citizen Portal');
-    } else {
-      setUser({
-        name: 'Dr. Sandeep Kumar',
-        fullName: 'Dr. Sandeep Kumar',
-        email: 'dr.sandeep@phc.aarogyadrishti.in',
-        role: 'doctor',
-        avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-      });
-      setViewMode('phc_dashboard');
-      showToast('Opened Village Clinic (PHC) Portal');
-    }
+  const handleToggleDemoMode = () => {
+    const next = !demoMode;
+    persistDemoMode(next);
+    setDemoModeState(next);
+    showToast(
+      next
+        ? '🎭 Demo Mode ENABLED: Quick portal switcher is visible for evaluation.'
+        : '🔒 Demo Mode DISABLED: Strict authentication is enforced.'
+    );
   };
 
-  const handleRegisterSubmit = (data) => {
-    const citizenName = data.name || (data.identifier ? data.identifier.split('@')[0] : 'Citizen User');
-    const newCitizen = {
-      name: citizenName,
-      fullName: citizenName,
-      email: data.email || (data.identifier?.includes('@') ? data.identifier : 'citizen@aarogyadrishti.in'),
-      phone: data.phone || (!data.identifier?.includes('@') && data.identifier ? data.identifier : '+91 98765 43210'),
-      role: 'citizen',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'
-    };
-    setUser(newCitizen);
-    setViewMode('patient');
-    const action = data.isOtpMode ? 'Sign-in code' : 'Verification code';
-    showToast(`${action} sent via ${data.verificationMethod === 'sms' ? 'SMS' : 'Email'}! Welcome ${newCitizen.name}.`);
-  };
-
-  const handleLoginSubmit = (data) => {
-    const designation = data.designation;
-    const authEmp = data.authenticatedEmployee;
-
-    if (authEmp) {
-      setUser({
-        name: authEmp.name,
-        fullName: authEmp.name,
-        email: authEmp.email,
-        role: authEmp.designation === 'phc_officer' ? 'doctor' : authEmp.designation,
-        designation: authEmp.designation,
-        facility: authEmp.facility,
-        mandal: authEmp.mandal,
-        regId: authEmp.regId,
-        username: authEmp.username,
-        avatar: authEmp.avatar,
-      });
-
-      if (designation === 'specialist') {
-        setViewMode('specialist_dashboard');
-        showToast(`Welcome Dr. ${authEmp.name} (Head of Oral Oncology & Tertiary Review)`);
-      } else if (designation === 'district_admin') {
-        setViewMode('district_admin_dashboard');
-        showToast(`Welcome ${authEmp.name} (District Health Officer - DMHO)`);
-      } else if (designation === 'system_admin') {
-        setViewMode('system_admin_dashboard');
-        showToast(`Welcome ${authEmp.name} (System Administrator)`);
-      } else if (designation === 'anm') {
-        setViewMode('anm_portal');
-        showToast(`Welcome ${authEmp.name} (Village Health Worker - ANM)`);
-      } else {
-        setViewMode('phc_dashboard');
-        showToast(`Welcome ${authEmp.name} (PHC Medical Officer - ${authEmp.facility || 'Clinical Operations'})`);
-      }
+  const handleSwitchDashboard = async (targetMode) => {
+    if (!demoMode) {
+      showToast('🔒 Strict Auth Active: Sign out and log in with that department’s credentials, or enable Demo Mode in the footer.');
       return;
     }
 
-    if (designation === 'specialist') {
-      handleSwitchDashboard('specialist_dashboard');
-    } else if (designation === 'district_admin') {
-      handleSwitchDashboard('district_admin_dashboard');
-    } else if (designation === 'system_admin') {
-      handleSwitchDashboard('system_admin_dashboard');
-    } else if (designation === 'anm') {
-      handleSwitchDashboard('anm_portal');
-    } else if (designation === 'citizen' || data.role === 'citizen') {
-      handleSwitchDashboard('patient');
+    let demoUser = null;
+    if (targetMode === 'specialist_dashboard') {
+      demoUser = {
+        id: 'EMP-SPEC-001',
+        name: 'Dr. Ananya Varma, MD',
+        fullName: 'Dr. Ananya Varma, MD',
+        email: 'dr.ananya.onco@gmail.com',
+        role: 'specialist',
+        roleLabel: 'Oral Oncology Specialist',
+        designation: 'specialist',
+        regId: 'APMC-2012-68492',
+        facility: 'Area Hospital Paderu (Tertiary Hub)',
+        mandal: 'Paderu',
+        avatar: 'https://images.unsplash.com/photo-1594824813576-9289139f40c7?auto=format&fit=crop&w=150&q=80',
+      };
+      showToast('Demo Mode: Opened Hospital Specialist Portal (Cancer Care)');
+    } else if (targetMode === 'district_admin_dashboard') {
+      demoUser = {
+        id: 'EMP-DMHO-001',
+        name: 'Dr. K. Venkateswara Rao',
+        fullName: 'Dr. K. Venkateswara Rao, MBBS, MD',
+        email: 'dmho.asr.paderu@gmail.com',
+        role: 'district_admin',
+        roleLabel: 'District Health Officer (DMHO)',
+        designation: 'district_admin',
+        regId: 'APMC-EXEC-2004',
+        facility: 'District Collectorate & DMHO Office, ASR',
+        mandal: 'Paderu',
+        avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=150&q=80',
+      };
+      showToast('Demo Mode: Opened District Health Office Portal');
+    } else if (targetMode === 'system_admin_dashboard') {
+      demoUser = {
+        id: 'EMP-SYS-001',
+        name: 'S. Ramakrishna',
+        fullName: 'S. Ramakrishna, M.Tech',
+        email: 'sysadmin.itda.paderu@gmail.com',
+        role: 'system_admin',
+        roleLabel: 'System Administrator',
+        designation: 'system_admin',
+        regId: 'ITDA-SYS-001',
+        facility: 'ITDA Cyber Command Center, Paderu HQ',
+        mandal: 'Paderu',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
+      };
+      showToast('Demo Mode: Opened System Settings & Security Portal');
+    } else if (targetMode === 'anm_portal') {
+      demoUser = {
+        id: 'EMP-ANM-001',
+        name: 'ANM Lakshmi Devi',
+        fullName: 'Lakshmi Devi, GNM',
+        email: 'lakshmi.anm.paderu@gmail.com',
+        role: 'anm',
+        roleLabel: 'Village Health Worker (ANM / ASHA)',
+        designation: 'anm',
+        regId: 'AP-GNM-94182',
+        facility: 'G. Madugula Sub-Centre',
+        mandal: 'G. Madugula',
+        avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
+      };
+      showToast('Demo Mode: Opened Health Worker (ANM) Portal');
+    } else if (targetMode === 'patient') {
+      demoUser = {
+        id: 'CIT-2026-0046',
+        name: 'Appa Rao',
+        fullName: 'Appa Rao',
+        email: 'apparao.gm@gmail.com',
+        phone: '+91 98480 12345',
+        mandal: 'G. Madugula',
+        role: 'citizen',
+        abhaId: '14-9041-7821-4601',
+        matchedPatientId: 'ADP-2026-0046',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
+      };
+      showToast('Demo Mode: Opened Patient & Citizen Portal');
     } else {
-      handleSwitchDashboard('phc_dashboard');
+      demoUser = {
+        id: 'EMP-PHC-001',
+        name: 'Dr. Sandeep Kumar',
+        fullName: 'Dr. Sandeep Kumar',
+        email: 'dr.sandeep.phc@gmail.com',
+        role: 'doctor',
+        roleLabel: 'PHC Medical Officer',
+        designation: 'phc_officer',
+        regId: 'APMC-2018-84920',
+        facility: 'G. Madugula Primary Health Centre',
+        mandal: 'G. Madugula',
+        avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+      };
+      targetMode = 'phc_dashboard';
+      showToast('Demo Mode: Opened Village Clinic (PHC) Portal');
+    }
+
+    const serverToken = await createDemoServerSession(demoUser, targetMode);
+    setUser(demoUser);
+    setViewMode(targetMode);
+    saveSession({
+      userType: 'demo',
+      userId: demoUser.id,
+      designation: demoUser.designation || demoUser.role,
+      viewMode: targetMode,
+      rememberMe: false,
+      demoUserOverride: demoUser,
+      serverToken,
+    });
+    syncPatientsFromServer().catch(() => {});
+  };
+
+  const handleRegisterSubmit = (data) => {
+    const citizen = data.authenticatedCitizen;
+    if (!citizen) return;
+
+    setUser(citizen);
+    setViewMode('patient');
+    saveSession({
+      userType: 'citizen',
+      userId: citizen.id,
+      designation: 'citizen',
+      viewMode: 'patient',
+      rememberMe: true,
+      serverToken: data.serverToken || null,
+    });
+    syncPatientsFromServer().catch(() => {});
+
+    const matchText =
+      data.matchedCount > 0
+        ? ` Linked ${data.matchedCount} screening record (${citizen.matchedPatientId}).`
+        : ' Registered new citizen care profile.';
+    showToast(`✅ Verification complete! Welcome ${citizen.name}.${matchText}`);
+  };
+
+  const handleLoginSubmit = (data) => {
+    const authEmp = data.authenticatedEmployee;
+    if (!authEmp) return;
+
+    const targetViewMode = designationToViewMode(authEmp.designation);
+    const normalizedUser = {
+      ...authEmp,
+      fullName: authEmp.name,
+      roleLabel: authEmp.role,
+      role: authEmp.designation === 'phc_officer' ? 'doctor' : authEmp.designation,
+    };
+
+    setUser(normalizedUser);
+    setViewMode(targetViewMode);
+    saveSession({
+      userType: 'employee',
+      userId: authEmp.id,
+      designation: authEmp.designation,
+      viewMode: targetViewMode,
+      rememberMe: Boolean(data.rememberMe),
+      serverToken: data.serverToken || null,
+    });
+    syncPatientsFromServer().catch(() => {});
+
+    if (data.passwordJustUpdated) {
+      showToast(`🔐 Personal password saved! Welcome ${authEmp.name} (${authEmp.facility}).`);
+    } else {
+      showToast(`✅ Authenticated as ${authEmp.name} (${authEmp.role} • ${authEmp.mandal})`);
     }
   };
 
   const handleLogout = () => {
+    clearSession();
     setUser(null);
+    setTeleconsultNotice('');
+    setIsChangePwdOpen(false);
     showToast('You have been logged out securely.');
   };
 
   const handleForgotPassword = () => {
-    showToast('Password recovery link sent to your registered email or ABHA mobile.');
+    showToast('Use the Forgot Password Gmail OTP workflow right inside the Employee Login form.');
   };
 
-  const handleSocialClick = (provider) => {
-    showToast(`${provider} sign-in: Authenticating with ABHA Digital Locker...`);
-    setUser({
-      name: 'Dr. Sandeep Kumar',
-      email: `dr.sandeep.${provider.toLowerCase()}@abdm.gov.in`,
-      role: 'doctor',
-      avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80'
-    });
-    setViewMode('phc_dashboard');
+  const handleSocialClick = () => {
+    showToast('Please authenticate using your Departmental Login or Citizen Gmail OTP.');
   };
 
   const handleHelpClick = () => {
     showToast('Aarogya Drishti 24x7 PHC Healthcare Helpline: 1800-11-4477');
   };
 
-  // Reusable Floating Switcher component for all views
-  const renderFloatingSwitcher = () => (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '18px',
-        left: '20px',
-        zIndex: 999,
-        display: 'flex',
-        alignItems: 'center',
-        background: '#ffffff',
-        padding: '6px 12px',
-        borderRadius: '30px',
-        boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-        border: '1.5px solid #0d9488',
-        gap: '8px',
-      }}
-    >
-      <button
-        type="button"
-        onClick={toggleLanguage}
+  const handleSubmitSelfPasswordChange = async (e) => {
+    e.preventDefault();
+    setPwdError('');
+    if (!user?.id) return;
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setPwdError('New password and confirmation do not match.');
+      return;
+    }
+
+    const res = await changeEmployeePasswordAsync(user.id, {
+      currentPassword: pwdForm.currentPassword,
+      newPassword: pwdForm.newPassword,
+    });
+
+    if (!res.success) {
+      setPwdError(res.message);
+      return;
+    }
+
+    setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setIsChangePwdOpen(false);
+    showToast('🔐 Password updated securely with salted SHA-256 encryption!');
+  };
+
+  // Floating Switcher: ONLY rendered when explicit Demo Mode is toggled ON
+  const renderFloatingSwitcher = () => {
+    if (!demoMode) return null;
+
+    return (
+      <div
         style={{
-          background: language === 'te' ? '#ffedd5' : '#eff6ff',
-          color: language === 'te' ? '#c2410c' : '#0052cc',
-          border: `1.5px solid ${language === 'te' ? '#f97316' : '#93c5fd'}`,
-          borderRadius: '16px',
-          padding: '4px 10px',
-          fontSize: '11px',
-          fontWeight: 800,
-          cursor: 'pointer',
+          position: 'fixed',
+          bottom: '18px',
+          left: '20px',
+          zIndex: 999,
           display: 'flex',
           alignItems: 'center',
-          gap: '4px',
-          boxShadow: '0 2px 5px rgba(0,0,0,0.06)',
-          transition: 'all 0.15s ease',
+          flexWrap: 'wrap',
+          background: '#ffffff',
+          padding: '6px 12px',
+          borderRadius: '30px',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+          border: '1.5px solid #f59e0b',
+          gap: '8px',
         }}
-        title="Switch language between English and Telugu"
       >
-        <span>🌐</span>
-        <span>{language === 'te' ? 'తెలుగు (Active)' : 'English | తెలుగు'}</span>
-      </button>
-
-      <span style={{ fontSize: '11px', fontWeight: 800, color: '#0d9488', textTransform: 'uppercase' }}>
-        {language === 'te' ? 'పోర్టల్:' : 'Portal:'}
-      </span>
-      {[
-        { key: 'phc_dashboard', label: language === 'te' ? '🏥 గ్రామ క్లినిక్ (PHC)' : '🏥 Village Clinic (PHC)' },
-        { key: 'specialist_dashboard', label: language === 'te' ? '🔬 హాస్పిటల్ స్పెషలిస్ట్' : '🔬 Hospital Specialist' },
-        { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా ఆఫీస్' : '🏛️ District Office' },
-        { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ System Settings' },
-        { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ Health Worker (ANM)' },
-        { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Patient / Citizen' },
-      ].map((tab) => (
         <button
-          key={tab.key}
-          onClick={() => handleSwitchDashboard(tab.key)}
+          type="button"
+          onClick={toggleLanguage}
           style={{
-            background: viewMode === tab.key ? '#0d9488' : 'transparent',
-            color: viewMode === tab.key ? '#ffffff' : '#334155',
-            border: 'none',
+            background: language === 'te' ? '#ffedd5' : '#eff6ff',
+            color: language === 'te' ? '#c2410c' : '#0052cc',
+            border: `1.5px solid ${language === 'te' ? '#f97316' : '#93c5fd'}`,
             borderRadius: '16px',
             padding: '4px 10px',
             fontSize: '11px',
-            fontWeight: 700,
+            fontWeight: 800,
             cursor: 'pointer',
-            transition: 'all 0.15s ease',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
           }}
         >
-          {tab.label}
+          <span>🌐</span>
+          <span>{language === 'te' ? 'తెలుగు (Active)' : 'English | తెలుగు'}</span>
         </button>
-      ))}
-      <button
-        onClick={handleLogout}
-        title="Exit to Login Page"
-        style={{
-          background: '#fee2e2',
-          color: '#dc2626',
-          border: 'none',
-          borderRadius: '16px',
-          padding: '4px 8px',
-          fontSize: '11px',
-          fontWeight: 700,
-          cursor: 'pointer',
-        }}
-      >
-        {language === 'te' ? '🚪 లాగిన్' : '🚪 Login'}
-      </button>
-    </div>
-  );
 
-  // If user is authenticated:
+        <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#d97706', textTransform: 'uppercase' }}>
+          🎭 Demo Switcher:
+        </span>
+        {[
+          { key: 'phc_dashboard', label: language === 'te' ? '🏥 గ్రామ క్లినిక్ (PHC)' : '🏥 PHC Clinic' },
+          { key: 'specialist_dashboard', label: language === 'te' ? '🔬 హాస్పిటల్ స్పెషలిస్ట్' : '🔬 Specialist' },
+          { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా ఆఫీస్' : '🏛️ DMHO' },
+          { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ SysAdmin' },
+          { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ ANM' },
+          { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Citizen' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => handleSwitchDashboard(tab.key)}
+            style={{
+              background: viewMode === tab.key ? '#0d9488' : 'transparent',
+              color: viewMode === tab.key ? '#ffffff' : '#334155',
+              border: 'none',
+              borderRadius: '16px',
+              padding: '4px 10px',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+
+        <button
+          onClick={handleToggleDemoMode}
+          title="Disable Demo Mode & Return to Strict Auth"
+          style={{
+            background: '#fef3c7',
+            color: '#92400e',
+            border: 'none',
+            borderRadius: '16px',
+            padding: '4px 8px',
+            fontSize: '11px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          ✕ Hide Demo
+        </button>
+
+        <button
+          onClick={handleLogout}
+          title="Logout to Login Page"
+          style={{
+            background: '#fee2e2',
+            color: '#dc2626',
+            border: 'none',
+            borderRadius: '16px',
+            padding: '4px 8px',
+            fontSize: '11px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          🚪 Logout
+        </button>
+      </div>
+    );
+  };
+
+  // Self-service password modal for authenticated employees
+  const renderChangePasswordModal = () => {
+    if (!isChangePwdOpen) return null;
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 10000,
+          padding: '16px',
+        }}
+        onClick={() => setIsChangePwdOpen(false)}
+      >
+        <div
+          style={{
+            background: '#ffffff',
+            borderRadius: '16px',
+            maxWidth: '420px',
+            width: '100%',
+            padding: '24px',
+            boxShadow: '0 24px 48px rgba(0,0,0,0.25)',
+            border: '1.5px solid #e2e8f0',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+              🔐 Change Account Password
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsChangePwdOpen(false)}
+              style={{ border: 'none', background: '#f1f5f9', borderRadius: '8px', padding: '4px 8px', cursor: 'pointer' }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <p style={{ fontSize: '0.78rem', color: '#64748b', marginBottom: '14px' }}>
+            Updating password for <strong>{user?.name}</strong> (<code>{user?.username || user?.email}</code>).
+          </p>
+
+          {pwdError && (
+            <div style={{ background: '#fef2f2', border: '1px solid #f87171', borderRadius: '8px', padding: '8px 12px', color: '#991b1b', fontSize: '0.78rem', marginBottom: '12px' }}>
+              ⚠️ {pwdError}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmitSelfPasswordChange} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Current Password</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.currentPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>New Password (min 6 chars)</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.newPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>Confirm New Password</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.confirmPassword}
+                onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setIsChangePwdOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontWeight: 600 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#0d9488', color: '#fff', cursor: 'pointer', fontWeight: 700 }}
+              >
+                Update Password
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  };
+
+  // Protected Portals (Authenticated User Required)
   if (user) {
-    // 1. PRIMARY HEALTH CENTRE (PHC) DASHBOARD
     if (viewMode === 'phc_dashboard' || viewMode === 'oral_screening') {
       return (
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <PHCDashboard
+            user={user}
+            demoMode={demoMode}
             onToast={showToast}
             onSwitchDashboard={handleSwitchDashboard}
             onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
           />
+          {renderChangePasswordModal()}
           <Toast message={toast.message} visible={toast.visible} />
         </div>
       );
     }
 
-    // 2. SPECIALIST DASHBOARD (ORAL ONCOLOGY)
     if (viewMode === 'specialist_dashboard') {
       return (
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <SpecialistDashboard
+            user={user}
+            demoMode={demoMode}
             onToast={showToast}
             onSwitchDashboard={handleSwitchDashboard}
             onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
           />
+          {renderChangePasswordModal()}
           <Toast message={toast.message} visible={toast.visible} />
         </div>
       );
     }
 
-    // 3. DISTRICT ADMINISTRATOR DASHBOARD (DMHO)
     if (viewMode === 'district_admin_dashboard') {
       return (
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <DistrictAdminDashboard
+            user={user}
+            demoMode={demoMode}
             onToast={showToast}
             onSwitchDashboard={handleSwitchDashboard}
             onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
           />
+          {renderChangePasswordModal()}
           <Toast message={toast.message} visible={toast.visible} />
         </div>
       );
     }
 
-    // 4. SYSTEM ADMINISTRATOR DASHBOARD (SECURITY & IT)
     if (viewMode === 'system_admin_dashboard') {
       return (
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <SystemAdminDashboard
+            user={user}
+            demoMode={demoMode}
             onToast={showToast}
             onSwitchDashboard={handleSwitchDashboard}
             onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
           />
+          {renderChangePasswordModal()}
           <Toast message={toast.message} visible={toast.visible} />
         </div>
       );
     }
 
-    // 5. ANM & VILLAGE HEALTH WORKER PORTAL
     if (viewMode === 'anm_portal') {
       return (
         <>
@@ -397,16 +662,12 @@ export default function App() {
           <ANMPortalLayout
             user={user}
             onLogout={handleLogout}
-
-
-
           />
           <Toast message={toast.message} visible={toast.visible} />
         </>
       );
     }
 
-    // 6. CITIZEN CARE PORTAL
     if (viewMode === 'patient') {
       return (
         <>
@@ -414,15 +675,12 @@ export default function App() {
           <CitizenPortalLayout
             user={user}
             onLogout={handleLogout}
-
-
           />
           <Toast message={toast.message} visible={toast.visible} />
         </>
       );
     }
 
-    // 7. CLINICAL TELECONSULTATION SUITE
     return (
       <>
         {renderFloatingSwitcher()}
@@ -436,11 +694,12 @@ export default function App() {
     );
   }
 
-  // Otherwise show login/register authentication page
+  // Default Landing Screen: Login / Citizen Gmail OTP Portal
   return (
     <main className="page-shell">
       <Header
         onOpenDashboard={handleSwitchDashboard}
+        demoMode={demoMode}
       />
 
       <AuthCard
@@ -450,9 +709,15 @@ export default function App() {
         onLoginSubmit={handleLoginSubmit}
         onForgotPassword={handleForgotPassword}
         onSocialClick={handleSocialClick}
+        initialDesignation={pendingDesignation}
+        teleconsultNotice={teleconsultNotice}
       />
 
-      <Footer onHelpClick={handleHelpClick} />
+      <Footer
+        onHelpClick={handleHelpClick}
+        demoMode={demoMode}
+        onToggleDemoMode={handleToggleDemoMode}
+      />
 
       <Toast message={toast.message} visible={toast.visible} />
     </main>

@@ -21,7 +21,7 @@ import { getAllPatients } from '../../services/referralRoutingService';
 import { useLanguage } from '../../context/LanguageContext';
 import PatientProfileView from '../clinical/PatientProfileView';
 
-export default function ANMPatientDirectoryView({ onStartTeleconsult }) {
+export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUser = null }) {
   const { language, t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedHamlet, setSelectedHamlet] = useState('ALL');
@@ -486,7 +486,15 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult }) {
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#f8fafc', overflow: 'auto' }}>
           <PatientProfileView
             patient={selectedPatientModal}
-            currentUser={{ name: 'ANM Lakshmi Devi', role: 'Village Health Worker (ANM)' }}
+            currentUser={
+              currentUser
+                ? {
+                    name: currentUser.name,
+                    role: `${currentUser.roleLabel || currentUser.role || 'ANM'} (${currentUser.regId || 'ANM'})`,
+                    avatar: currentUser.avatar,
+                  }
+                : { name: 'ANM Lakshmi Devi', role: 'Village Health Worker (ANM)' }
+            }
             onBack={() => setSelectedPatientModal(null)}
             onScheduleVisit={() => alert('Follow-up village visit scheduled for ' + selectedPatientModal.name)}
             onStartTeleconsult={onStartTeleconsult ? () => {

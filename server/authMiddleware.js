@@ -1,0 +1,200 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  db,
+  UPLOADS_DIR,
+  mapEmployeeRow,
+  mapCitizenRow,
+  getAllPatientObjects,
+} from './db.js';
+
+const AUTH_SECRET = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
+
+export function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || '127.0.0.1';
+}
+
+function signRawToken(rawId) {
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(rawId).digest('hex').slice(0, 24);
+  return `${rawId}.${sig}`;
+}
+
+export function verifySignedToken(token) {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [rawId, providedSig] = parts;
+  const expectedSig = crypto.createHmac('sha256', AUTH_SECRET).update(rawId).digest('hex').slice(0, 24);
+  if (providedSig.length !== expectedSig.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(providedSig), Buffer.from(expectedSig));
+}
+
+export function normalizePhoneLast10(phone = '') {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+export function hydrateCitizenProfile(citizenObj) {
+  if (!citizenObj) return null;
+  const normPhone = normalizePhoneLast10(citizenObj.phone);
+  const cleanEmail = String(citizenObj.email || '').trim().toLowerCase();
+  const patients = getAllPatientObjects();
+  const matchedRecords = patients.filter((p) => {
+    const pPhone = normalizePhoneLast10(p.contact || p.phone || '');
+    const phoneMatch = normPhone.length === 10 && pPhone.length === 10 && pPhone === normPhone;
+    const emailMatch = cleanEmail && p.email && String(p.email).trim().toLowerCase() === cleanEmail;
+    return phoneMatch || emailMatch;
+  });
+  const primaryRecord = matchedRecords[0] || null;
+  return {
+    ...citizenObj,
+    role: 'citizen',
+    matchedPatientId: primaryRecord?.id || null,
+    abhaId: primaryRecord?.abhaId || citizenObj.abhaId || null,
+    mandal: primaryRecord?.mandal || citizenObj.mandal || 'Paderu',
+    matchedPatientRecords: matchedRecords,
+    primaryPatientRecord: primaryRecord,
+  };
+}
+
+export function issueServerSession({
+  userType,
+  userId,
+  designation,
+  viewMode,
+  demoUser = null,
+  rememberMe = false,
+}) {
+  const rawId = `AD-TOK-${crypto.randomBytes(16).toString('hex')}`;
+  const token = signRawToken(rawId);
+  const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  const issuedAt = Date.now();
+  const expiresAt = issuedAt + ttlMs;
+
+  db.prepare(`
+    INSERT INTO sessions (token, user_type, user_id, designation, view_mode, demo_user_json, remember_me, issued_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    token,
+    userType,
+    userId,
+    designation,
+    viewMode,
+    demoUser ? JSON.stringify(demoUser) : null,
+    rememberMe ? 1 : 0,
+    issuedAt,
+    expiresAt
+  );
+
+  return { token, issuedAt, expiresAt };
+}
+
+export function resolveRequestSession(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token || !verifySignedToken(token)) return null;
+
+  const session = db.prepare('SELECT * FROM sessions WHERE token = ?').get(token);
+  if (!session) return null;
+
+  if (Date.now() > session.expires_at) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    return null;
+  }
+
+  if (session.user_type === 'employee') {
+    const empRow = db.prepare('SELECT * FROM employees WHERE id = ?').get(session.user_id);
+    if (!empRow || empRow.status !== 'Active' || empRow.must_change_password) {
+      return null;
+    }
+    const emp = mapEmployeeRow(empRow, false);
+    return {
+      session,
+      userType: 'employee',
+      user: {
+        ...emp,
+        fullName: emp.name,
+        roleLabel: emp.role,
+        role: emp.designation === 'phc_officer' ? 'doctor' : emp.designation,
+      },
+    };
+  }
+
+  if (session.user_type === 'citizen') {
+    const citRow = db.prepare('SELECT * FROM citizens WHERE id = ?').get(session.user_id);
+    if (!citRow) return null;
+    return {
+      session,
+      userType: 'citizen',
+      user: hydrateCitizenProfile(mapCitizenRow(citRow)),
+    };
+  }
+
+  if (session.user_type === 'demo' && session.demo_user_json) {
+    try {
+      const demoUser = JSON.parse(session.demo_user_json);
+      return { session, userType: 'demo', user: demoUser };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export function requireAuth(req, res, next) {
+  const resolved = resolveRequestSession(req);
+  if (!resolved) {
+    return res.status(401).json({ success: false, message: 'Authentication required or session expired.' });
+  }
+  req.auth = resolved;
+  return next();
+}
+
+export function requireRole(...allowedDesignations) {
+  return (req, res, next) => {
+    const resolved = resolveRequestSession(req);
+    if (!resolved) {
+      return res.status(401).json({ success: false, message: 'Authentication required or session expired.' });
+    }
+    req.auth = resolved;
+    const d = resolved.user?.designation || resolved.session?.designation;
+    if (!allowedDesignations.includes(d)) {
+      return res.status(403).json({
+        success: false,
+        message: `Access denied. Requires one of roles: ${allowedDesignations.join(', ')}`,
+      });
+    }
+    return next();
+  };
+}
+
+/**
+ * Save base64 dataURL image safely to server/uploads/ and return media URL path.
+ * Passes through existing non-dataURL http(s) or /api/media paths unchanged.
+ */
+export function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy = 'system' } = {}) {
+  if (!imageInput || typeof imageInput !== 'string') return imageInput;
+  if (!imageInput.startsWith('data:image/')) return imageInput;
+
+  const match = imageInput.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  if (!match) return imageInput;
+
+  const mimeType = match[1];
+  const base64Data = match[2];
+  const ext = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'jpg';
+  const id = `MED-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const filename = `${id}.${ext}`;
+  const filePath = path.join(UPLOADS_DIR, filename);
+
+  fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+  db.prepare(`
+    INSERT INTO media_files (id, filename, mime_type, file_path, patient_id, uploaded_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, filename, mimeType, filePath, patientId, uploadedBy, new Date().toISOString());
+
+  return `/api/media/${id}`;
+}

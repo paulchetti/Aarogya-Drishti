@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import '../../styles/dashboard.css';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
@@ -18,9 +18,25 @@ import ClinicianProfileModal from './ClinicianProfileModal';
 import CareContinuityModal from './CareContinuityModal';
 import PatientProfileView from '../clinical/PatientProfileView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
-import { getAllPatients } from '../../services/referralRoutingService';
+import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
 
-export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
+export default function PHCDashboard({
+  user = null,
+  demoMode = false,
+  onToast,
+  onSwitchDashboard,
+  onLogout,
+  onChangePassword,
+}) {
+  const clinicianName = user?.name || 'Dr. Sandeep Kumar';
+  const clinicianRole = user?.roleLabel || 'PHC Medical Officer';
+  const clinicianRegId = user?.regId || 'APMC-2018-84920';
+  const clinicianFacility = user?.facility || 'G. Madugula Primary Health Centre';
+  const clinicianMandal = user?.mandal || 'G. Madugula';
+  const clinicianAvatar =
+    user?.avatar ||
+    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
+
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -32,10 +48,19 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
   const [isNavigationModalOpen, setIsNavigationModalOpen] = useState(false);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
   const [isTelehealthOpen, setIsTelehealthOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
     const p = new URLSearchParams(window.location.search);
     return p.get('teleconsult') === 'true' || !!p.get('room');
   });
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [, setPatientSyncTick] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setPatientSyncTick((v) => v + 1);
+    window.addEventListener('aarogya_patients_updated', refresh);
+    syncPatientsFromServer();
+    return () => window.removeEventListener('aarogya_patients_updated', refresh);
+  }, []);
 
   const defaultDemoPatient = getAllPatients().find((p) => p.id === 'ADP-2026-0046') || getAllPatients()[0];
 
@@ -108,13 +133,14 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
     if (onToast) onToast(`Registration complete for ${patient.name} (${patient.id})`);
   };
 
-  const handleScreeningComplete = (action) => {
+  const handleScreeningComplete = (payload) => {
+    const action = typeof payload === 'string' ? payload : payload?.action;
     if (action === 'refer') {
       setSelectedPatient(defaultDemoPatient);
       setIsReferralModalOpen(true);
       if (onToast) onToast('Opening Specialist Referral Form...');
     } else {
-      if (onToast) onToast('Care Continuity Tracking: Follow-up scheduled.');
+      if (onToast) onToast('Care Continuity Tracking: Screening saved to EHR & follow-up scheduled.');
     }
   };
 
@@ -132,10 +158,16 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
       {/* Top Navbar with clean logo in top left */}
       <DashboardNavbar
         dashboardTitle="Village Clinic (PHC)"
-        userName="Dr. Sandeep Kumar"
-        userRole="Clinic Doctor (MBBS)"
+        userName={clinicianName}
+        userRole={clinicianRole}
+        userRegId={clinicianRegId}
+        userFacility={clinicianFacility}
+        userMandal={clinicianMandal}
+        userAvatar={clinicianAvatar}
+        demoMode={demoMode}
         notificationCount={3}
         onSwitchDashboard={onSwitchDashboard}
+        onChangePassword={onChangePassword}
         onLogout={onLogout}
       />
 
@@ -153,7 +185,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
 
           <div className="dash-facility-badge">
             <span className="badge-dot">●</span>
-            <span>Village Clinic (PHC) • Paderu Health Centre</span>
+            <span>{clinicianFacility} • {clinicianMandal} Mandal</span>
           </div>
         </div>
 
@@ -164,6 +196,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
               <div style={{ marginBottom: '24px' }}>
                 <TeleconsultationSuite
                   patientData={selectedPatient || defaultDemoPatient}
+                  currentUser={user}
                   currentUserRole="doctor"
                   onEndCall={() => setIsTelehealthOpen(false)}
                 />
@@ -171,7 +204,13 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
             ) : (
               <>
                 {/* Welcome Banner */}
-                <WelcomeBanner doctorName="Dr. Sandeep Kumar" />
+                <WelcomeBanner
+                  doctorName={clinicianName}
+                  roleSubtitle={`${clinicianRole} • Village Clinic Dashboard`}
+                  regId={clinicianRegId}
+                  facility={clinicianFacility}
+                  mandal={clinicianMandal}
+                />
 
                 {/* 4 Stat Metric Cards with Exact Bottom Colored Lines */}
                 <StatCards />
@@ -214,18 +253,22 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
         isOpen={isPatientModalOpen}
         onClose={() => setIsPatientModalOpen(false)}
         onSave={handlePatientSaved}
+        currentUser={user}
       />
 
       <ScreeningModal
         isOpen={isScreeningModalOpen}
         onClose={() => setIsScreeningModalOpen(false)}
         onComplete={handleScreeningComplete}
+        patient={selectedPatient || defaultDemoPatient}
+        currentUser={user}
       />
 
       {/* Escalate Specialist Referral Modal */}
       <InitiateReferralModal
         isOpen={isReferralModalOpen}
         patient={selectedPatient || defaultDemoPatient}
+        currentUser={user}
         onClose={() => setIsReferralModalOpen(false)}
         onReferralCreated={(updated) => {
           setSelectedPatient(updated);
@@ -241,6 +284,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
       <AppointmentSchedulingModal
         isOpen={isAppointmentModalOpen}
         initialPatient={selectedPatient || defaultDemoPatient}
+        currentUser={user}
         onClose={() => setIsAppointmentModalOpen(false)}
         onAppointmentBooked={(confirmation) => {
           if (onToast) {
@@ -265,6 +309,8 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
       <ClinicianProfileModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
+        user={user}
+        demoMode={demoMode}
         onSwitchDashboard={onSwitchDashboard}
         onLogout={onLogout}
       />
@@ -273,6 +319,7 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
       <CareContinuityModal
         isOpen={isNavigationModalOpen}
         initialPatient={selectedPatient || defaultDemoPatient}
+        currentUser={user}
         onClose={() => setIsNavigationModalOpen(false)}
       />
 
@@ -281,9 +328,9 @@ export default function PHCDashboard({ onToast, onSwitchDashboard, onLogout }) {
         <PatientProfileView
           patient={selectedPatient || defaultDemoPatient}
           currentUser={{
-            name: 'Dr. Sandeep Kumar',
-            role: 'PHC Medical Officer',
-            avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+            name: clinicianName,
+            role: `${clinicianRole} (${clinicianRegId})`,
+            avatar: clinicianAvatar,
           }}
           onBack={() => setIsProfileViewOpen(false)}
           onScheduleVisit={() => setIsAppointmentModalOpen(true)}

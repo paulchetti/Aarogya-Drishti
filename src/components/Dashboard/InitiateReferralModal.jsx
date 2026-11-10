@@ -17,9 +17,19 @@ import {
   initiateSpecialistReferral,
   TERTIARY_SPECIALIST_CENTER,
 } from '../../services/referralRoutingService';
+import { getActiveClinicianContext, formatClinicianSignature } from '../../services/sessionService';
 
-export default function InitiateReferralModal({ isOpen, patient, onClose, onReferralCreated, onStartVideoCall }) {
+export default function InitiateReferralModal({
+  isOpen,
+  patient,
+  currentUser = null,
+  onClose,
+  onReferralCreated,
+  onStartVideoCall,
+}) {
   const { language } = useLanguage();
+  const clinicianCtx = getActiveClinicianContext(currentUser);
+  const signedDoctorLabel = formatClinicianSignature(currentUser);
   const [priority, setPriority] = useState('urgent');
   const [clinicalRationale, setClinicalRationale] = useState(
     patient
@@ -46,7 +56,8 @@ export default function InitiateReferralModal({ isOpen, patient, onClose, onRefe
     e.preventDefault();
     const updatedPatient = initiateSpecialistReferral(patient.id, {
       priority,
-      referringDoctor: 'Dr. Sandeep Kumar, MBBS (G. Madugula PHC)',
+      referringDoctor: signedDoctorLabel,
+      referringRegId: clinicianCtx.regId,
       clinicalRationale,
       indicatedProcedures: indicatedWorkups,
     });
@@ -177,11 +188,11 @@ export default function InitiateReferralModal({ isOpen, patient, onClose, onRefe
                 </div>
 
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>REFERRING CLINICIAN</span>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>REFERRING CLINICIAN (E-SIGNED)</span>
                   <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f766e' }}>
-                    Dr. Sandeep Kumar, MBBS
+                    {clinicianCtx.name} ({clinicianCtx.regId})
                   </div>
-                  <div style={{ fontSize: '11px', color: '#475569' }}>G. Madugula PHC</div>
+                  <div style={{ fontSize: '11px', color: '#475569' }}>{clinicianCtx.facility}</div>
                 </div>
               </div>
 

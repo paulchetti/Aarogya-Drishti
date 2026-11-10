@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function Header({ onOpenDashboard }) {
+export default function Header({ onOpenDashboard, demoMode = false }) {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
   const { language, toggleLanguage, t } = useLanguage();
@@ -133,7 +133,7 @@ export default function Header({ onOpenDashboard }) {
           <span>{language === 'te' ? 'తెలుగు (Active)' : 'English | తెలుగు'}</span>
         </button>
 
-        {onOpenDashboard && (
+        {demoMode && onOpenDashboard && (
           <div ref={dropdownRef} style={{ position: 'relative' }}>
             <button
               type="button"

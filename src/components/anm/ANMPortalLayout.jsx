@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
+import { syncPatientsFromServer } from '../../services/referralRoutingService';
 import './anmPortal.css';
 import {
   UserPlus,
@@ -42,7 +43,14 @@ export default function ANMPortalLayout({
 
   const [teleconsultPatient, setTeleconsultPatient] = useState(null);
 
+  useEffect(() => {
+    syncPatientsFromServer();
+  }, []);
+
   const workerName = user?.name || 'ANM Lakshmi Devi';
+  const workerRegId = user?.regId || 'AP-GNM-94182';
+  const workerMandal = user?.mandal || 'G. Madugula';
+  const workerFacility = user?.facility || `${workerMandal} Sub-Centre`;
   const workerAvatar =
     user?.avatar ||
     'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80';
@@ -191,7 +199,7 @@ export default function ANMPortalLayout({
                 <div className="patient-capsule-info">
                   <span className="patient-capsule-name">{workerName}</span>
                   <span className="patient-capsule-tag">
-                    <span className="tag-dot">●</span> {language === 'te' ? 'ఏఎన్‌ఎం ఫీల్డ్ వర్కర్ | పాడేరు' : 'ANM Field Worker | Paderu'}
+                    <span className="tag-dot">●</span> {workerRegId} | {workerMandal} ({workerFacility})
                   </span>
                 </div>
               </div>
@@ -522,17 +530,27 @@ export default function ANMPortalLayout({
                 <span>🌐</span>
                 <span>{language === 'te' ? 'తెలుగు (Active)' : 'English | తెలుగు'}</span>
               </button>
-              <span className="patient-status-indicator">{language === 'te' ? '● యాక్టివ్ సెషన్ • సబ్-సెంటర్ పాడేరు' : '● Active Session • Sub-Centre Paderu'}</span>
+              <span className="patient-status-indicator">● {workerName} ({workerRegId}) • {workerFacility}</span>
+              <button
+                type="button"
+                className="patient-logout-btn"
+                onClick={onLogout}
+                title="Logout to Login Page"
+                style={{ marginLeft: '8px' }}
+              >
+                <LogOut size={14} />
+                <span>{language === 'te' ? 'లాగౌట్' : 'Logout'}</span>
+              </button>
             </div>
           </div>
 
           <div className="patient-focused-body">
             {activeModule === 'enrollment' && (
-              <ANMPatientEnrollmentView onStartTeleconsult={handleStartTeleconsult} />
+              <ANMPatientEnrollmentView onStartTeleconsult={handleStartTeleconsult} currentUser={user} />
             )}
 
             {activeModule === 'directory' && (
-              <ANMPatientDirectoryView onStartTeleconsult={handleStartTeleconsult} />
+              <ANMPatientDirectoryView onStartTeleconsult={handleStartTeleconsult} currentUser={user} />
             )}
 
             {activeModule === 'catchment' && (
@@ -562,6 +580,7 @@ export default function ANMPortalLayout({
             {activeModule === 'live_teleconsult' && (
               <TeleconsultationSuite
                 patientData={teleconsultPatient}
+                currentUser={user}
                 currentUserRole="anm"
                 onEndCall={() => setActiveModule(null)}
               />

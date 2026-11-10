@@ -6,8 +6,9 @@ import {
   ITDA_PADERU_MANDALS,
 } from '../../services/referralRoutingService';
 import { AlertCircle, ShieldCheck, CheckCircle2, UserCheck, X } from 'lucide-react';
+import { formatClinicianSignature } from '../../services/sessionService';
 
-export default function PatientModal({ isOpen, onClose, onSave }) {
+export default function PatientModal({ isOpen, onClose, onSave, currentUser = null }) {
   const { language } = useLanguage();
 
   const [formData, setFormData] = useState({
@@ -138,7 +139,7 @@ export default function PatientModal({ isOpen, onClose, onSave }) {
         ...formData.consents,
         timestamp: new Date().toISOString(),
       },
-      actor: 'Dr. Sandeep Kumar, MBBS (PHC Medical Officer)',
+      actor: formatClinicianSignature(currentUser),
     });
 
     if (onSave) onSave(createdPatient);

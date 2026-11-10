@@ -37,7 +37,8 @@ import {
 } from 'lucide-react';
 import Peer from 'peerjs';
 import { useLanguage } from '../../context/LanguageContext';
-import { TERTIARY_SPECIALIST_CENTER } from '../../services/referralRoutingService';
+import { TERTIARY_SPECIALIST_CENTER, appendConsultationNote } from '../../services/referralRoutingService';
+import { getActiveClinicianContext } from '../../services/sessionService';
 
 // Sub-component for playing remote video streams with robust autoplay handling
 function RemoteStreamPlayer({ stream, roleName }) {
@@ -203,10 +204,12 @@ function createVirtualClinicianStream(role, displayName) {
 
 export default function TeleconsultationSuite({
   patientData,
+  currentUser = null,
   currentUserRole = 'doctor',
   onEndCall,
 }) {
   const { language, t } = useLanguage();
+  const clinicianCtx = getActiveClinicianContext(currentUser);
 
   const urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
   const initialRoom = urlParams.get('room') || 'paderu-telemed-101';
@@ -330,9 +333,12 @@ export default function TeleconsultationSuite({
   };
 
   const getRoleDisplayName = (r) => {
+    if (r === myRole && currentUser?.name) {
+      return `${currentUser.name} (${clinicianCtx.role})`;
+    }
     if (r === 'specialist') return 'Dr. Ananya Varma, MD (Specialist)';
     if (r === 'phc') return 'Dr. Sandeep Kumar, MBBS (PHC Doctor)';
-    return 'Appa Rao & ANM Lakshmi (Village Kiosk)';
+    return `${patient.name} & ANM (Village Kiosk)`;
   };
 
   // 1. Initialize Media Stream (Webcam or Virtual Stream)
@@ -861,12 +867,25 @@ export default function TeleconsultationSuite({
   const [showParticipantsModal, setShowParticipantsModal] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const phcDoctorLabel =
+    myRole === 'phc' ? `${clinicianCtx.name}` : (patientData?.assignedPhc?.medicalOfficer || 'Dr. Sandeep Kumar');
+  const specialistDoctorLabel =
+    myRole === 'specialist' ? `${clinicianCtx.name}` : 'Dr. Ananya Varma, MD';
+
   const handleSaveNotes = () => {
     setNotesSavedToast(true);
+    const signer = `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`;
+    appendConsultationNote(patient.id, {
+      note: consultationNotes,
+      clinicianName: clinicianCtx.name,
+      clinicianRegId: clinicianCtx.regId,
+      clinicianFacility: clinicianCtx.facility,
+      mode: callMode === '3-way' ? '3-Way Video Teleconsultation' : '2-Way Video Consultation',
+    });
     const noteMsg = {
       id: Date.now(),
-      sender: myRole === 'phc' ? 'Dr. Sandeep Kumar' : myRole === 'specialist' ? 'Dr. Ananya Varma' : 'Patient/ANM',
-      text: `📋 Note Saved: ${consultationNotes}`,
+      sender: signer,
+      text: `📋 E-Signed Clinical Note Saved: ${consultationNotes}`,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
     setChatMessages((prev) => [...prev, noteMsg]);
@@ -919,12 +938,10 @@ export default function TeleconsultationSuite({
         {/* Center: Consultation Title & Rural Health Details */}
         <div className="telemed-header-center">
           <h2 className="telemed-consult-title">
-            Consultation with {myRole === 'specialist' ? 'Dr. Ananya Varma' : 'Dr. Sandeep Kumar'}
+            Consultation with {myRole === 'specialist' ? specialistDoctorLabel : phcDoctorLabel}
           </h2>
           <div className="telemed-consult-sub">
-            {myRole === 'specialist'
-              ? 'Surgical Oncology Specialist • Area Hospital Paderu'
-              : 'PHC Medical Officer • ITDA Paderu'}
+            {clinicianCtx.role} • {clinicianCtx.facility} • {clinicianCtx.regId}
           </div>
         </div>
 
@@ -1147,7 +1164,7 @@ export default function TeleconsultationSuite({
               <div className="telemed-tile-bottom">
                 <div className="telemed-name-badge">
                   <span className="telemed-name-dot" />
-                  <span>Dr. Sandeep Kumar</span>
+                  <span>{phcDoctorLabel}</span>
                 </div>
                 <div className={`telemed-mic-status-pill ${!micOn && myRole === 'phc' ? 'muted' : ''}`}>
                   {myRole === 'phc' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
@@ -1254,7 +1271,7 @@ export default function TeleconsultationSuite({
                 <div className="telemed-tile-bottom">
                   <div className="telemed-name-badge">
                     <span className="telemed-name-dot" />
-                    <span>Dr. Ananya Varma, MD (Oral Oncology)</span>
+                    <span>{specialistDoctorLabel} (Oral Oncology)</span>
                   </div>
                   <div className={`telemed-mic-status-pill ${!micOn && myRole === 'specialist' ? 'muted' : ''}`}>
                     {myRole === 'specialist' && !micOn ? <MicOff size={15} /> : <Mic size={15} />}
@@ -1382,7 +1399,10 @@ export default function TeleconsultationSuite({
                 placeholder="Type clinical observations, trismus assessment, or referral notes..."
               />
 
-              <div className="telemed-notes-foot">
+              <div className="telemed-notes-foot" style={{ justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>
+                  ✍️ Signatory: <strong style={{ color: '#0f172a' }}>{clinicianCtx.name}</strong> ({clinicianCtx.regId})
+                </span>
                 <button
                   type="button"
                   className="telemed-save-notes-btn"
@@ -1881,7 +1901,7 @@ export default function TeleconsultationSuite({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#22c55e' }} />
                   <div>
-                    <strong style={{ fontSize: '13px' }}>Dr. Sandeep Kumar, MBBS</strong>
+                    <strong style={{ fontSize: '13px' }}>{phcDoctorLabel}</strong>
                     <div style={{ fontSize: '11px', color: '#64748b' }}>PHC Medical Officer (Referring Clinician)</div>
                   </div>
                 </div>
@@ -1904,7 +1924,7 @@ export default function TeleconsultationSuite({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#f97316' }} />
                     <div>
-                      <strong style={{ fontSize: '13px' }}>Dr. Ananya Varma, MD</strong>
+                      <strong style={{ fontSize: '13px' }}>{specialistDoctorLabel}</strong>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>Oral Oncology Specialist (Paderu)</div>
                     </div>
                   </div>

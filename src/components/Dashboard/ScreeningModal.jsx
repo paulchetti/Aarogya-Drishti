@@ -6,12 +6,15 @@ import {
   getOfflineClinicalEvaluation,
 } from '../../services/geminiOralCancerService';
 import { useLanguage } from '../../context/LanguageContext';
+import { formatClinicianSignature } from '../../services/sessionService';
+import { saveScreeningAssessment } from '../../services/referralRoutingService';
 
-export default function ScreeningModal({ isOpen = true, onClose, onComplete, patient }) {
+export default function ScreeningModal({ isOpen = true, onClose, onComplete, patient, currentUser = null }) {
+  const signedEvaluator = formatClinicianSignature(currentUser);
   const { language, toggleLanguage, t, isOffline, speakText } = useLanguage();
   const [selectedSite, setSelectedSite] = useState(patient?.site || 'Buccal Mucosa (Cheek)');
   const [selectedHabit, setSelectedHabit] = useState('Tobacco Chewing (Gutkha/Khaini/Paan)');
-  const [patientId, setPatientId] = useState(patient?.id || patient?.abhaId || 'ADP-2026-4412');
+  const [patientId, setPatientId] = useState(patient?.id || patient?.abhaId || 'ADP-2026-0046');
   const [patientAgeSex, setPatientAgeSex] = useState(
     patient ? `${patient.age || '45'} Yrs / ${patient.gender || 'Adult'}` : '48 Yrs / Male'
   );
@@ -337,7 +340,22 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   };
 
   const handleFinish = (action) => {
-    if (onComplete) onComplete({ action, result: geminiResult, image: capturedImage });
+    saveScreeningAssessment(patientId, {
+      site: selectedSite,
+      image: capturedImage,
+      aiResult: geminiResult,
+      action,
+      clinicianSignature: signedEvaluator,
+    });
+    if (onComplete) {
+      onComplete({
+        action,
+        result: geminiResult,
+        image: capturedImage,
+        signedBy: signedEvaluator,
+        signedAt: new Date().toISOString(),
+      });
+    }
     setStep(1);
     setCapturedImage(null);
     setGeminiResult(null);
@@ -1525,6 +1543,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                               ${(geminiResult?.clinicalActionPlan || []).map((a) => `<li>${a}</li>`).join('')}
                             </ol>
                             <p><em>Engine: ${geminiResult?.modelUsed || 'Aarogya Oncology AI'}</em></p>
+                            <p><strong>Clinically Reviewed &amp; E-Signed By:</strong> ${signedEvaluator}</p>
                           </body>
                         </html>
                       `);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './citizenPortal.css';
 import {
   UserPlus,
@@ -16,26 +16,43 @@ import EHRHistoryView from '../clinical/EHRHistoryView';
 import ScheduledConsultationsView from '../clinical/ScheduledConsultationsView';
 import ClinicalQuestionnaireView from '../clinical/ClinicalQuestionnaireView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
+import PatientProfileView from '../clinical/PatientProfileView';
 import ScreeningModal from '../Dashboard/ScreeningModal';
 import AIChatBot from '../Dashboard/AIChatBot';
 import { useLanguage } from '../../context/LanguageContext';
+import { findMatchingPatientRecords } from '../../services/citizenAuthService';
+import { syncPatientsFromServer } from '../../services/referralRoutingService';
 
 export default function CitizenPortalLayout({
   user,
   onLogout
 }) {
   const { language, toggleLanguage, t } = useLanguage();
-  const [activeModule, setActiveModule] = useState(null); // null = dashboard, or 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult'
-  const [teleconsultPatient, setTeleconsultPatient] = useState(null);
+  const [activeModule, setActiveModule] = useState(null); // null = dashboard, or 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'profile_record'
+  const [, setPatientSyncTick] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setPatientSyncTick((v) => v + 1);
+    window.addEventListener('aarogya_patients_updated', refresh);
+    syncPatientsFromServer();
+    return () => window.removeEventListener('aarogya_patients_updated', refresh);
+  }, []);
+
+  const liveMatched = findMatchingPatientRecords({ phone: user?.phone, email: user?.email });
+  const matchedRecords = liveMatched.length ? liveMatched : (user?.matchedPatientRecords || []);
+  const matchedPatient = matchedRecords[0] || user?.primaryPatientRecord || null;
+  const [teleconsultPatient, setTeleconsultPatient] = useState(matchedPatient);
   const [isScreeningOpen, setIsScreeningOpen] = useState(false);
 
-  const patientName = user?.name || (language === 'te' ? 'పౌరుడు రాహుల్' : 'Citizen Rahul');
+  const patientName = user?.name || (language === 'te' ? 'పౌరుడు' : 'Citizen Patient');
+  const patientMandal = matchedPatient?.mandal || user?.mandal || 'Paderu';
+  const patientAbha = matchedPatient?.abhaId || user?.abhaId || 'ABHA Pending';
   const patientAvatar =
     user?.avatar ||
     'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
 
   const handleStartTeleconsult = (pt) => {
-    setTeleconsultPatient(pt);
+    setTeleconsultPatient(pt || matchedPatient);
     setActiveModule('teleconsult');
   };
 
@@ -191,7 +208,7 @@ export default function CitizenPortalLayout({
                 <div className="patient-capsule-info">
                   <span className="patient-capsule-name">{patientName}</span>
                   <span className="patient-capsule-tag">
-                    <span className="tag-dot">●</span> {language === 'te' ? 'పౌర పోర్టల్' : 'Citizen Portal'}
+                    <span className="tag-dot">●</span> {matchedPatient ? `${matchedPatient.id} | ` : ''}{patientMandal} | {patientAbha}
                   </span>
                 </div>
               </div>
@@ -260,6 +277,54 @@ export default function CitizenPortalLayout({
                 : 'Select an Aarogya Drishti citizen healthcare service:'}
             </span>
           </div>
+
+          {/* Matched Longitudinal Screening Record Strip (Matched via Phone Number / Gmail) */}
+          {matchedPatient && (
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+                border: '1.5px solid #0d9488',
+                borderRadius: '14px',
+                padding: '12px 18px',
+                marginBottom: '16px',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                boxShadow: '0 4px 14px rgba(13, 148, 136, 0.1)',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0f766e', textTransform: 'uppercase' }}>
+                  ✓ Verified Longitudinal Health Record Linked ({matchedPatient.id})
+                </div>
+                <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+                  {matchedPatient.name} • {matchedPatient.mandal} Mandal • PHC: {matchedPatient.assignedPhc?.name}
+                </div>
+                <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: '2px' }}>
+                  Current Care Stage: <strong>{matchedPatient.referral?.status || matchedPatient.status}</strong> • Navigator: {matchedPatient.navigation?.assignedNavigator || matchedPatient.assignedAnm?.name}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModule('profile_record')}
+                style={{
+                  background: '#0d9488',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '8px 16px',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(13,148,136,0.25)',
+                }}
+              >
+                📋 View My Longitudinal Record →
+              </button>
+            </div>
+          )}
 
           {/* 3. THE 5 SERVICE ACTION CARDS GRID (3 columns x 2 rows) */}
           <div className="patient-cards-grid">
@@ -473,12 +538,26 @@ export default function CitizenPortalLayout({
                 (language === 'te'
                   ? 'ఎన్‌క్రిప్టెడ్ వీడియో టెలిహెల్త్ విభాగం'
                   : 'Teleconsultation Suite')}
+              {activeModule === 'profile_record' &&
+                (language === 'te'
+                  ? 'నా పూర్తి నోటి ఆరోగ్య స్క్రీనింగ్ & రిఫరల్ రికార్డు'
+                  : 'My Longitudinal Screening & Referral Record')}
             </div>
 
             <div className="patient-focused-actions">
               <span className="patient-status-indicator">
                 ● {language === 'te' ? 'యాక్టివ్ సెషన్' : 'Active Session'}
               </span>
+              <button
+                type="button"
+                className="patient-logout-btn"
+                onClick={onLogout}
+                title="Logout to Login Page"
+                style={{ marginLeft: '8px' }}
+              >
+                <LogOut size={14} />
+                <span>{language === 'te' ? 'లాగౌట్' : 'Logout'}</span>
+              </button>
             </div>
           </div>
 
@@ -505,9 +584,20 @@ export default function CitizenPortalLayout({
 
             {activeModule === 'teleconsult' && (
               <TeleconsultationSuite
-                patientData={teleconsultPatient}
+                patientData={teleconsultPatient || matchedPatient}
+                currentUser={user}
                 currentUserRole="patient"
                 onEndCall={() => setActiveModule(null)}
+              />
+            )}
+
+            {activeModule === 'profile_record' && matchedPatient && (
+              <PatientProfileView
+                patient={matchedPatient}
+                currentUser={{ name: patientName, role: `Citizen (${patientAbha})`, avatar: patientAvatar }}
+                onBack={() => setActiveModule(null)}
+                onScheduleVisit={() => setActiveModule('consultations')}
+                onStartTeleconsult={() => handleStartTeleconsult(matchedPatient)}
               />
             )}
           </div>
@@ -517,6 +607,8 @@ export default function CitizenPortalLayout({
       {/* Oral Cancer AI Diagnostic Screening Modal */}
       <ScreeningModal
         isOpen={isScreeningOpen}
+        patient={matchedPatient}
+        currentUser={user}
         onClose={() => setIsScreeningOpen(false)}
         onComplete={(res) => {
           console.info('Screening completed:', res);

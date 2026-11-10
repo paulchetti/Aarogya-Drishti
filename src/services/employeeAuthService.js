@@ -1,15 +1,16 @@
 /**
  * Aarogya Drishti - Employee Identity & Access Management (IAM) Authentication Service
- * Manages authentic logins, departmental username specifications, credentials and persistence
- * for ANM, PHC, Specialist, District Admin, and System Admin.
- *
- * "do not create any dummy" - all accounts persist in localStorage and are directly authenticatable.
+ * Offline-first IAM with salted SHA-256 password hashing, temporary password rotation,
+ * first-login password enforcement, and simulated Gmail OTP password recovery.
  */
+import { hashPassword, verifyPassword, generateSalt } from './cryptoHash.js';
+import { apiRequest } from './apiClient.js';
 
 const STORAGE_KEY = 'aarogya_employee_accounts_v1';
+const RECOVERY_OTP_KEY = 'aarogya_employee_recovery_otp_v1';
 
-// In-memory fallback for non-browser/SSR environments
 let memoryStorage = null;
+let memoryOtpStorage = null;
 
 function getStorageItem(key) {
   try {
@@ -17,24 +18,26 @@ function getStorageItem(key) {
       return window.localStorage.getItem(key);
     }
   } catch (e) {
-    // ignore
+    // ignore storage access issues
   }
-  return memoryStorage;
+  return key === RECOVERY_OTP_KEY ? memoryOtpStorage : memoryStorage;
 }
 
 function setStorageItem(key, val) {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(key, val);
+      if (val === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, val);
     }
   } catch (e) {
     // ignore
   }
-  memoryStorage = val;
+  if (key === RECOVERY_OTP_KEY) memoryOtpStorage = val;
+  else memoryStorage = val;
 }
 
 /**
- * Extract clean, natural name slug skipping honorifics and single-letter initials (e.g. "Dr. K. Venkateswara" -> "venkateswara")
+ * Extract clean natural name slug skipping honorifics & initials.
  */
 function extractNameSlug(name = '', fallback = 'user') {
   const clean = name
@@ -57,7 +60,8 @@ export const DEPARTMENT_CONFIGS = {
     bgColor: '#fef3c7',
     prefix: 'anm.',
     example: 'anm.paderu.lakshmi',
-    uniqueFeatureDescription: 'Must start with "anm.<mandal>.<worker_name>". Identifies village frontline health worker by assigned tribal mandal.',
+    uniqueFeatureDescription:
+      'Must start with "anm.<mandal>.<worker_name>". Identifies village frontline health worker by assigned tribal mandal.',
     regPrefix: 'AP-GNM-',
     defaultFacilitySuffix: 'Sub-Centre',
     validate: (username) => {
@@ -79,7 +83,8 @@ export const DEPARTMENT_CONFIGS = {
     bgColor: '#ccfbf1',
     prefix: 'phc.mo.',
     example: 'phc.mo.paderu.sandeep',
-    uniqueFeatureDescription: 'Must start with "phc.mo.<mandal>.<doctor_name>". Identifies Medical Officer (MO) clinical tier linked to mandal Primary Health Centre.',
+    uniqueFeatureDescription:
+      'Must start with "phc.mo.<mandal>.<doctor_name>". Identifies Medical Officer (MO) clinical tier linked to mandal Primary Health Centre.',
     regPrefix: 'APMC-',
     defaultFacilitySuffix: 'Primary Health Centre',
     validate: (username) => {
@@ -101,7 +106,8 @@ export const DEPARTMENT_CONFIGS = {
     bgColor: '#e0f2fe',
     prefix: 'spec.onco.',
     example: 'spec.onco.oral.ananya',
-    uniqueFeatureDescription: 'Must start with "spec.onco.<subspecialty>.<specialist_name>". Identifies oncology tertiary discipline (oral, surgical, patho, headneck).',
+    uniqueFeatureDescription:
+      'Must start with "spec.onco.<subspecialty>.<specialist_name>". Identifies oncology tertiary discipline (oral, surgical, patho, radiation, telehealth).',
     regPrefix: 'APMC-',
     specialties: [
       { id: 'oral', label: 'Oral Oncology & Triage' },
@@ -130,7 +136,8 @@ export const DEPARTMENT_CONFIGS = {
     bgColor: '#ffedd5',
     prefix: 'dmho.asr.',
     example: 'dmho.asr.venkateswara',
-    uniqueFeatureDescription: 'Must start with "dmho.asr.<officer_name>". Identifies district executive public health leadership for Alluri Sitharama Raju (ASR) District.',
+    uniqueFeatureDescription:
+      'Must start with "dmho.asr.<officer_name>". Identifies district executive public health leadership for Alluri Sitharama Raju (ASR) District.',
     regPrefix: 'AP-DMHO-',
     defaultFacilitySuffix: 'District Medical & Health Office (DMHO)',
     validate: (username) => {
@@ -151,7 +158,8 @@ export const DEPARTMENT_CONFIGS = {
     bgColor: '#ede9fe',
     prefix: 'sysadmin.asr.',
     example: 'sysadmin.asr.root',
-    uniqueFeatureDescription: 'Must start with "sysadmin.asr.<name>". Grants ITDA security console and credential provisioning permissions.',
+    uniqueFeatureDescription:
+      'Must start with "sysadmin.asr.<name>". Grants ITDA security console and credential provisioning permissions.',
     regPrefix: 'ITDA-SYS-',
     defaultFacilitySuffix: 'ITDA Paderu Cyber Command Center',
     validate: (username) => {
@@ -166,129 +174,184 @@ export const DEPARTMENT_CONFIGS = {
   },
 };
 
-/**
- * Pre-seeded authentic initial employee accounts.
- * Always available so system starts fully working right away.
- */
-const INITIAL_EMPLOYEE_ACCOUNTS = [
-  {
-    id: 'EMP-ANM-001',
-    designation: 'anm',
-    role: 'Village ANM / Field Worker',
-    name: 'ANM Lakshmi Devi',
-    username: 'anm.paderu.lakshmi',
-    password: 'Anm@2026!',
-    mandal: 'G. Madugula',
-    facility: 'G. Madugula Sub-Centre',
-    regId: 'AP-GNM-94182',
-    phone: '+91 94912 38012',
-    email: 'lakshmi.anm@paderu.hfw.gov.in',
-    status: 'Active',
-    createdAt: '2026-01-15T08:30:00.000Z',
-    lastLogin: '18 mins ago',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
-  },
-  {
-    id: 'EMP-PHC-001',
-    designation: 'phc_officer',
-    role: 'PHC Medical Officer',
-    name: 'Dr. Sandeep Kumar',
-    username: 'phc.mo.paderu.sandeep',
-    password: 'Phc@2026!',
-    mandal: 'G. Madugula',
-    facility: 'G. Madugula Primary Health Centre',
-    regId: 'APMC-2018-84920',
-    phone: '+91 89123 45601',
-    email: 'dr.sandeep@phc.aarogyadrishti.in',
-    status: 'Active',
-    createdAt: '2026-01-10T09:15:00.000Z',
-    lastLogin: '10 mins ago',
-    avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'EMP-SPEC-001',
-    designation: 'specialist',
-    role: 'Oral Oncology Specialist',
-    specialty: 'oral',
-    name: 'Dr. Ananya Varma, MD',
-    username: 'spec.onco.oral.ananya',
-    password: 'Spec@2026!',
-    mandal: 'Paderu',
-    facility: 'Area Hospital Paderu (Tertiary Hub)',
-    regId: 'APMC-2012-68492',
-    phone: '+91 89125 99401',
-    email: 'dr.ananya@oncology.areahosp',
-    status: 'Active',
-    createdAt: '2026-01-05T10:00:00.000Z',
-    lastLogin: '4 mins ago',
-    avatar: 'https://images.unsplash.com/photo-1594824813576-9289139f40c7?auto=format&fit=crop&w=150&q=80',
-  },
-  {
-    id: 'EMP-DMHO-001',
-    designation: 'district_admin',
-    role: 'District Health Officer (DMHO)',
-    name: 'Dr. K. Venkateswara Rao',
-    username: 'dmho.asr.venkateswara',
-    password: 'Dmho@2026!',
-    mandal: 'Paderu',
-    facility: 'District Collectorate & DMHO Office, ASR',
-    regId: 'APMC-EXEC-2004',
-    phone: '+91 89128 77210',
-    email: 'dmho.asr@ap.gov.in',
-    status: 'Active',
-    createdAt: '2026-01-01T08:00:00.000Z',
-    lastLogin: '25 mins ago',
-    avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=150&q=80',
-  },
-  {
-    id: 'EMP-SYS-001',
-    designation: 'system_admin',
-    role: 'System Administrator',
-    name: 'S. Ramakrishna',
-    username: 'sysadmin.asr.root',
-    password: 'Admin@2026!',
-    mandal: 'Paderu',
-    facility: 'ITDA Cyber Command Center, Paderu HQ',
-    regId: 'ITDA-SYS-001',
-    phone: '+91 89129 00112',
-    email: 'admin.cyber@itda.paderu.gov.in',
-    status: 'Active',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    lastLogin: 'Active now',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
-  },
-];
+function buildSeedAccounts() {
+  return [
+    {
+      id: 'EMP-ANM-001',
+      designation: 'anm',
+      role: 'Village Health Worker (ANM / ASHA)',
+      name: 'ANM Lakshmi Devi',
+      username: 'anm.paderu.lakshmi',
+      passwordHash: hashPassword('Anm@2026!', 'seed_anm_001_salt'),
+      mustChangePassword: false,
+      mandal: 'G. Madugula',
+      facility: 'G. Madugula Sub-Centre',
+      regId: 'AP-GNM-94182',
+      phone: '+91 94912 38012',
+      email: 'lakshmi.anm.paderu@gmail.com',
+      status: 'Active',
+      createdAt: '2026-01-15T08:30:00.000Z',
+      lastLogin: '18 mins ago',
+      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
+    },
+    {
+      id: 'EMP-PHC-001',
+      designation: 'phc_officer',
+      role: 'PHC Medical Officer',
+      name: 'Dr. Sandeep Kumar',
+      username: 'phc.mo.paderu.sandeep',
+      passwordHash: hashPassword('Phc@2026!', 'seed_phc_001_salt'),
+      mustChangePassword: false,
+      mandal: 'G. Madugula',
+      facility: 'G. Madugula Primary Health Centre',
+      regId: 'APMC-2018-84920',
+      phone: '+91 89123 45601',
+      email: 'dr.sandeep.phc@gmail.com',
+      status: 'Active',
+      createdAt: '2026-01-10T09:15:00.000Z',
+      lastLogin: '10 mins ago',
+      avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'EMP-SPEC-001',
+      designation: 'specialist',
+      role: 'Oral Oncology Specialist',
+      specialty: 'oral',
+      name: 'Dr. Ananya Varma, MD',
+      username: 'spec.onco.oral.ananya',
+      passwordHash: hashPassword('Spec@2026!', 'seed_spec_001_salt'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'Area Hospital Paderu (Tertiary Hub)',
+      regId: 'APMC-2012-68492',
+      phone: '+91 89125 99401',
+      email: 'dr.ananya.onco@gmail.com',
+      status: 'Active',
+      createdAt: '2026-01-05T10:00:00.000Z',
+      lastLogin: '4 mins ago',
+      avatar: 'https://images.unsplash.com/photo-1594824813576-9289139f40c7?auto=format&fit=crop&w=150&q=80',
+    },
+    {
+      id: 'EMP-DMHO-001',
+      designation: 'district_admin',
+      role: 'District Health Officer (DMHO)',
+      name: 'Dr. K. Venkateswara Rao',
+      username: 'dmho.asr.venkateswara',
+      passwordHash: hashPassword('Dmho@2026!', 'seed_dmho_001_salt'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'District Collectorate & DMHO Office, ASR',
+      regId: 'APMC-EXEC-2004',
+      phone: '+91 89128 77210',
+      email: 'dmho.asr.paderu@gmail.com',
+      status: 'Active',
+      createdAt: '2026-01-01T08:00:00.000Z',
+      lastLogin: '25 mins ago',
+      avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=150&q=80',
+    },
+    {
+      id: 'EMP-SYS-001',
+      designation: 'system_admin',
+      role: 'System Administrator',
+      name: 'S. Ramakrishna',
+      username: 'sysadmin.asr.root',
+      passwordHash: hashPassword('Admin@2026!', 'seed_sys_001_salt'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'ITDA Cyber Command Center, Paderu HQ',
+      regId: 'ITDA-SYS-001',
+      phone: '+91 89129 00112',
+      email: 'sysadmin.itda.paderu@gmail.com',
+      status: 'Active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      lastLogin: 'Active now',
+      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
+    },
+  ];
+}
 
 /**
- * Get all employees from localStorage. Initializes with pre-seeded accounts if not found.
+ * Migrate any legacy plaintext password account into salted SHA-256 format.
+ */
+function sanitizeAndMigrateEmployee(emp) {
+  if (!emp || typeof emp !== 'object') return { emp, changed: false };
+  let changed = false;
+  const copy = { ...emp };
+
+  if (copy.password && !copy.passwordHash) {
+    copy.passwordHash = hashPassword(String(copy.password));
+    delete copy.password;
+    changed = true;
+  } else if ('password' in copy) {
+    delete copy.password;
+    changed = true;
+  }
+
+  if (typeof copy.mustChangePassword !== 'boolean') {
+    copy.mustChangePassword = false;
+    changed = true;
+  }
+
+  return { emp: copy, changed };
+}
+
+/**
+ * Strip sensitive hash fields when exposing user session profile to React UI state.
+ */
+export function sanitizeEmployeePublicProfile(emp) {
+  if (!emp) return null;
+  const { passwordHash, password, ...safeUser } = emp;
+  return safeUser;
+}
+
+/**
+ * Get all employees from localStorage, migrating any plaintext entries cleanly.
  */
 export function getEmployees() {
   try {
     const raw = getStorageItem(STORAGE_KEY);
     if (!raw) {
-      setStorageItem(STORAGE_KEY, JSON.stringify(INITIAL_EMPLOYEE_ACCOUNTS));
-      return [...INITIAL_EMPLOYEE_ACCOUNTS];
+      const seeds = buildSeedAccounts();
+      setStorageItem(STORAGE_KEY, JSON.stringify(seeds));
+      return seeds;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      let anyMigrated = false;
+      const migrated = parsed.map((item) => {
+        const { emp, changed } = sanitizeAndMigrateEmployee(item);
+        if (changed) anyMigrated = true;
+        return emp;
+      });
+      if (anyMigrated) {
+        setStorageItem(STORAGE_KEY, JSON.stringify(migrated));
+      }
+      return migrated;
     }
-    setStorageItem(STORAGE_KEY, JSON.stringify(INITIAL_EMPLOYEE_ACCOUNTS));
-    return [...INITIAL_EMPLOYEE_ACCOUNTS];
+    const seeds = buildSeedAccounts();
+    setStorageItem(STORAGE_KEY, JSON.stringify(seeds));
+    return seeds;
   } catch (err) {
     console.error('Error reading employee accounts:', err);
-    return [...INITIAL_EMPLOYEE_ACCOUNTS];
+    return buildSeedAccounts();
   }
 }
 
+export function getEmployeeById(id) {
+  if (!id) return null;
+  const found = getEmployees().find((e) => e.id === id);
+  return sanitizeEmployeePublicProfile(found);
+}
+
 /**
- * Save employees to localStorage and trigger real-time window sync
+ * Save employees to localStorage and notify open tabs/components.
  */
 export function saveEmployees(employees) {
   try {
-    setStorageItem(STORAGE_KEY, JSON.stringify(employees));
+    const sanitizedList = employees.map((item) => sanitizeAndMigrateEmployee(item).emp);
+    setStorageItem(STORAGE_KEY, JSON.stringify(sanitizedList));
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('aarogya_employee_accounts_updated', { detail: employees }));
+      window.dispatchEvent(new CustomEvent('aarogya_employee_accounts_updated', { detail: sanitizedList }));
     }
     return true;
   } catch (err) {
@@ -297,30 +360,21 @@ export function saveEmployees(employees) {
   }
 }
 
-/**
- * Generate unique departmental username
- */
 export function generateDepartmentUsername(designation, { name = '', mandal = '', subSpecialty = 'oral' } = {}) {
   const config = DEPARTMENT_CONFIGS[designation];
   if (!config) return `usr.${extractNameSlug(name, 'emp')}`;
   return config.generateUsername(name, mandal, subSpecialty);
 }
 
-/**
- * Generate a cryptographically strong, memorable temporary password
- */
-export function generateStrongPassword(prefix = 'Asr') {
+export function generateStrongPassword() {
   const symbols = ['!', '@', '#', '$'];
   const words = ['Kavach', 'Raksha', 'Arogya', 'Drishti', 'Seva', 'Care'];
   const randWord = words[Math.floor(Math.random() * words.length)];
   const randSym = symbols[Math.floor(Math.random() * symbols.length)];
   const randNum = Math.floor(100 + Math.random() * 900);
-  return `${randWord}@${randNum}!`;
+  return `${randWord}${randSym}${randNum}!`;
 }
 
-/**
- * Validate departmental username format
- */
 export function validateUsernameFormat(designation, username) {
   const config = DEPARTMENT_CONFIGS[designation];
   if (!config) return { isValid: false, message: 'Invalid designation selected' };
@@ -341,7 +395,7 @@ export function validateUsernameFormat(designation, username) {
 }
 
 /**
- * Create a new authentic Employee Account (System Admin action)
+ * Provision a new Employee Account with hashed credentials (System Admin action).
  */
 export function createEmployee(data) {
   const {
@@ -355,6 +409,7 @@ export function createEmployee(data) {
     phone,
     email,
     subSpecialty,
+    mustChangePassword = true,
   } = data;
 
   if (!designation || !DEPARTMENT_CONFIGS[designation]) {
@@ -366,21 +421,17 @@ export function createEmployee(data) {
   if (!username || !username.trim()) {
     return { success: false, message: 'Username is required' };
   }
-  if (!password || password.trim().length < 4) {
-    return { success: false, message: 'Password must be at least 4 characters' };
+  if (!password || password.trim().length < 6) {
+    return { success: false, message: 'Temporary password must be at least 6 characters' };
   }
 
   const cleanUsername = username.trim().toLowerCase();
-
-  // Validate Departmental Format
   const validation = validateUsernameFormat(designation, cleanUsername);
   if (!validation.isValid) {
     return { success: false, message: validation.message };
   }
 
   const currentList = getEmployees();
-
-  // Check username uniqueness (must be 100% unique across all accounts)
   const existing = currentList.find((emp) => emp.username.toLowerCase() === cleanUsername);
   if (existing) {
     return {
@@ -389,6 +440,7 @@ export function createEmployee(data) {
     };
   }
 
+  const cleanPassword = password.trim();
   const deptConfig = DEPARTMENT_CONFIGS[designation];
   const newId = `EMP-${deptConfig.shortLabel.replace(/[^A-Z]/g, '') || 'STF'}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -399,12 +451,13 @@ export function createEmployee(data) {
     specialty: designation === 'specialist' ? subSpecialty || 'oral' : undefined,
     name: name.trim(),
     username: cleanUsername,
-    password: password.trim(),
+    passwordHash: hashPassword(cleanPassword),
+    mustChangePassword: Boolean(mustChangePassword),
     mandal: mandal || 'Paderu',
     facility: facility?.trim() || `${mandal || 'Paderu'} ${deptConfig.defaultFacilitySuffix}`,
     regId: regId?.trim() || `${deptConfig.regPrefix}2026-${Math.floor(10000 + Math.random() * 90000)}`,
     phone: phone?.trim() || '+91 94912 00000',
-    email: email?.trim() || `${cleanUsername}@asr.health.ap.gov.in`,
+    email: email?.trim() || `${cleanUsername}@gmail.com`,
     status: 'Active',
     createdAt: new Date().toISOString(),
     lastLogin: 'Never (Newly Provisioned)',
@@ -426,13 +479,11 @@ export function createEmployee(data) {
   return {
     success: true,
     message: `Successfully provisioned ${newEmployee.name} with username "${newEmployee.username}"!`,
-    employee: newEmployee,
+    employee: sanitizeEmployeePublicProfile(newEmployee),
+    issuedTempPassword: cleanPassword,
   };
 }
 
-/**
- * Update employee status (Active / Suspended)
- */
 export function toggleEmployeeStatus(id) {
   const currentList = getEmployees();
   let updatedEmployee = null;
@@ -447,21 +498,23 @@ export function toggleEmployeeStatus(id) {
 
   if (updatedEmployee) {
     saveEmployees(updatedList);
-    return { success: true, employee: updatedEmployee };
+    return { success: true, employee: sanitizeEmployeePublicProfile(updatedEmployee) };
   }
   return { success: false, message: 'Employee not found' };
 }
 
-/**
- * Update employee details or password
- */
 export function updateEmployee(id, updates) {
   const currentList = getEmployees();
   let updatedEmployee = null;
 
   const updatedList = currentList.map((emp) => {
     if (emp.id === id) {
-      updatedEmployee = { ...emp, ...updates };
+      const next = { ...emp, ...updates };
+      if (next.password) {
+        next.passwordHash = hashPassword(String(next.password));
+        delete next.password;
+      }
+      updatedEmployee = next;
       return updatedEmployee;
     }
     return emp;
@@ -469,14 +522,94 @@ export function updateEmployee(id, updates) {
 
   if (updatedEmployee) {
     saveEmployees(updatedList);
-    return { success: true, employee: updatedEmployee };
+    return { success: true, employee: sanitizeEmployeePublicProfile(updatedEmployee) };
   }
   return { success: false, message: 'Employee not found' };
 }
 
 /**
- * Revoke/Delete employee account
+ * SysAdmin-triggered password reset: sets new salted SHA-256 hash and forces rotation on next login.
  */
+export function resetEmployeePassword(id, { customPassword = '', forceChange = true } = {}) {
+  const currentList = getEmployees();
+  const target = currentList.find((e) => e.id === id);
+  if (!target) {
+    return { success: false, message: 'Employee account not found' };
+  }
+
+  const tempPwd = customPassword.trim() || generateStrongPassword();
+  if (tempPwd.length < 6) {
+    return { success: false, message: 'Temporary password must be at least 6 characters' };
+  }
+
+  const nextHash = hashPassword(tempPwd);
+  const updatedList = currentList.map((emp) =>
+    emp.id === id
+      ? {
+          ...emp,
+          passwordHash: nextHash,
+          mustChangePassword: Boolean(forceChange),
+          lastPasswordResetAt: new Date().toISOString(),
+        }
+      : emp
+  );
+
+  saveEmployees(updatedList);
+  const updated = updatedList.find((e) => e.id === id);
+
+  return {
+    success: true,
+    employee: sanitizeEmployeePublicProfile(updated),
+    temporaryPassword: tempPwd,
+    message: `Temporary password generated for ${target.username}. User must update it upon next sign-in.`,
+  };
+}
+
+/**
+ * Authenticated password change (first-login forced change or voluntary self-service update).
+ */
+export function changeEmployeePassword(id, { currentPassword = '', newPassword = '', skipCurrentCheck = false } = {}) {
+  const cleanNew = newPassword.trim();
+  if (cleanNew.length < 6) {
+    return { success: false, message: 'New password must be at least 6 characters long' };
+  }
+
+  const currentList = getEmployees();
+  const target = currentList.find((e) => e.id === id);
+  if (!target) {
+    return { success: false, message: 'Employee account not found' };
+  }
+
+  if (!skipCurrentCheck && !verifyPassword(currentPassword.trim(), target.passwordHash)) {
+    return { success: false, message: 'Current password is incorrect' };
+  }
+
+  if (verifyPassword(cleanNew, target.passwordHash)) {
+    return { success: false, message: 'New password cannot be identical to your temporary/current password' };
+  }
+
+  const nextHash = hashPassword(cleanNew);
+  const updatedList = currentList.map((emp) =>
+    emp.id === id
+      ? {
+          ...emp,
+          passwordHash: nextHash,
+          mustChangePassword: false,
+          lastLogin: 'Just now',
+          lastPasswordChangeAt: new Date().toISOString(),
+        }
+      : emp
+  );
+
+  saveEmployees(updatedList);
+  const updated = updatedList.find((e) => e.id === id);
+  return {
+    success: true,
+    message: 'Personal password updated securely!',
+    user: sanitizeEmployeePublicProfile(updated),
+  };
+}
+
 export function deleteEmployee(id) {
   const currentList = getEmployees();
   const target = currentList.find((emp) => emp.id === id);
@@ -488,8 +621,7 @@ export function deleteEmployee(id) {
 }
 
 /**
- * Authenticate Employee Login against active persisted store.
- * Verifies designation, username, password, and account active state.
+ * Authenticate Employee Login against persisted hashed credential store.
  */
 export function authenticateEmployee(designation, username, password) {
   const cleanUsername = (username || '').trim().toLowerCase();
@@ -503,11 +635,7 @@ export function authenticateEmployee(designation, username, password) {
   }
 
   const allEmployees = getEmployees();
-
-  // Find by username match
-  const employee = allEmployees.find(
-    (emp) => emp.username.toLowerCase() === cleanUsername
-  );
+  const employee = allEmployees.find((emp) => emp.username.toLowerCase() === cleanUsername);
 
   if (!employee) {
     const config = DEPARTMENT_CONFIGS[designation];
@@ -518,7 +646,6 @@ export function authenticateEmployee(designation, username, password) {
     };
   }
 
-  // Check designation match
   if (designation && employee.designation !== designation) {
     const expected = DEPARTMENT_CONFIGS[employee.designation]?.label || employee.role;
     return {
@@ -527,30 +654,291 @@ export function authenticateEmployee(designation, username, password) {
     };
   }
 
-  // Check account status
   if (employee.status !== 'Active') {
     return {
       success: false,
-      message: `Account is currently ${employee.status}. Access revoked by System Administrator.`,
+      message: `Account is currently ${employee.status}. Access suspended by System Administrator.`,
     };
   }
 
-  // Check password
-  if (employee.password !== cleanPassword) {
+  if (!verifyPassword(cleanPassword, employee.passwordHash)) {
     return {
       success: false,
       message: 'Incorrect password. Passwords are case-sensitive.',
     };
   }
 
-  // Update last login timestamp
-  const nowStr = 'Just now';
-  employee.lastLogin = nowStr;
-  updateEmployee(employee.id, { lastLogin: nowStr });
+  // Require personal password creation before entering portal if flagged by SysAdmin
+  if (employee.mustChangePassword) {
+    return {
+      success: true,
+      requirePasswordChange: true,
+      message: 'Temporary credential verified. Please set a new personal password to continue.',
+      user: sanitizeEmployeePublicProfile(employee),
+    };
+  }
+
+  updateEmployee(employee.id, { lastLogin: 'Just now' });
 
   return {
     success: true,
+    requirePasswordChange: false,
     message: `Welcome ${employee.name}! Authenticated as ${employee.role}.`,
-    user: employee,
+    user: sanitizeEmployeePublicProfile({ ...employee, lastLogin: 'Just now' }),
   };
+}
+
+/**
+ * Simulated Gmail OTP delivery for Employee Forgot Password flow.
+ */
+export function requestEmployeePasswordResetOtp(identifier) {
+  const q = (identifier || '').trim().toLowerCase();
+  if (!q) {
+    return { success: false, message: 'Please enter your departmental username or registered Gmail/email address.' };
+  }
+
+  const employee = getEmployees().find(
+    (emp) => emp.username.toLowerCase() === q || (emp.email && emp.email.toLowerCase() === q)
+  );
+
+  if (!employee) {
+    return {
+      success: false,
+      message: `No employee account found matching "${identifier}". Contact ITDA SysAdmin if you need a username check.`,
+    };
+  }
+
+  if (employee.status !== 'Active') {
+    return {
+      success: false,
+      message: `Account "${employee.username}" is currently ${employee.status}. Contact System Administrator.`,
+    };
+  }
+
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  const deliveryEmail = employee.email || `${employee.username}@gmail.com`;
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+
+  const payload = {
+    employeeId: employee.id,
+    username: employee.username,
+    email: deliveryEmail,
+    otpHash: hashPassword(otp, generateSalt(4)),
+    demoOtp: otp, // Displayed strictly inside offline Demo Gmail Inbox preview
+    expiresAt,
+  };
+  setStorageItem(RECOVERY_OTP_KEY, JSON.stringify(payload));
+
+  return {
+    success: true,
+    employeeId: employee.id,
+    employeeName: employee.name,
+    username: employee.username,
+    designation: employee.designation,
+    deliveryEmail,
+    demoOtp: otp,
+    expiresAt,
+    message: `Recovery OTP sent via Gmail to ${deliveryEmail}`,
+  };
+}
+
+/**
+ * Verify Gmail Recovery OTP and store the newly chosen hashed password.
+ */
+export function verifyEmployeePasswordResetOtp(identifier, otpInput, newPassword) {
+  const cleanOtp = (otpInput || '').trim();
+  const cleanNew = (newPassword || '').trim();
+
+  if (!cleanOtp || cleanOtp.length !== 6) {
+    return { success: false, message: 'Please enter the 6-digit recovery OTP sent to Gmail.' };
+  }
+  if (cleanNew.length < 6) {
+    return { success: false, message: 'New password must be at least 6 characters long.' };
+  }
+
+  try {
+    const raw = getStorageItem(RECOVERY_OTP_KEY);
+    if (!raw) {
+      return { success: false, message: 'No active recovery OTP found. Please request a new code.' };
+    }
+    const record = JSON.parse(raw);
+    if (Date.now() > record.expiresAt) {
+      setStorageItem(RECOVERY_OTP_KEY, null);
+      return { success: false, message: 'Recovery OTP has expired. Please request a new code.' };
+    }
+
+    const q = (identifier || '').trim().toLowerCase();
+    const matchesTarget =
+      !q || record.username.toLowerCase() === q || record.email.toLowerCase() === q;
+    if (!matchesTarget) {
+      return { success: false, message: 'Identifier does not match active recovery session.' };
+    }
+
+    if (!verifyPassword(cleanOtp, record.otpHash)) {
+      return { success: false, message: 'Invalid 6-digit recovery OTP. Please check the code and retry.' };
+    }
+
+    const result = changeEmployeePassword(record.employeeId, {
+      newPassword: cleanNew,
+      skipCurrentCheck: true,
+    });
+    if (!result.success) return result;
+
+    setStorageItem(RECOVERY_OTP_KEY, null);
+    return {
+      success: true,
+      employee: result.user,
+      message: `Password reset verified! You can now sign in with ${record.username}.`,
+    };
+  } catch (err) {
+    return { success: false, message: 'Unable to verify recovery OTP. Please try again.' };
+  }
+}
+
+/* ==========================================================================
+ * BACKEND-CONNECTED ASYNC IAM & AUTHENTICATION CALLS (With Offline Fallback)
+ * ========================================================================== */
+
+export async function authenticateEmployeeAsync(designation, username, password, rememberMe = false) {
+  const res = await apiRequest('/auth/login', {
+    method: 'POST',
+    body: { designation, username, password, rememberMe },
+  });
+
+  if (res.networkOffline) {
+    return authenticateEmployee(designation, username, password);
+  }
+
+  if (!res.ok || !res.data?.success) {
+    return {
+      success: false,
+      message: res.data?.message || 'Authentication failed.',
+    };
+  }
+
+  return res.data;
+}
+
+export async function completeFirstLoginPasswordChangeAsync({
+  employeeId,
+  username,
+  currentPassword,
+  newPassword,
+  rememberMe = false,
+}) {
+  const res = await apiRequest('/auth/complete-first-login', {
+    method: 'POST',
+    body: { username, currentPassword, newPassword, rememberMe },
+  });
+
+  if (res.networkOffline) {
+    return changeEmployeePassword(employeeId, { newPassword, skipCurrentCheck: true });
+  }
+
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Password setup failed.' };
+  }
+  return res.data;
+}
+
+export async function changeEmployeePasswordAsync(id, { currentPassword, newPassword }) {
+  const res = await apiRequest('/auth/change-password', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  });
+  if (res.networkOffline) {
+    return changeEmployeePassword(id, { currentPassword, newPassword, skipCurrentCheck: false });
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Password update failed.' };
+  }
+  return res.data;
+}
+
+export async function requestEmployeePasswordResetOtpAsync(identifier) {
+  const res = await apiRequest('/auth/forgot-password/request', {
+    method: 'POST',
+    body: { identifier },
+  });
+  if (res.networkOffline) {
+    return requestEmployeePasswordResetOtp(identifier);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Recovery request failed.' };
+  }
+  return res.data;
+}
+
+export async function verifyEmployeePasswordResetOtpAsync(identifier, otp, newPassword) {
+  const res = await apiRequest('/auth/forgot-password/verify', {
+    method: 'POST',
+    body: { identifier, otp, newPassword },
+  });
+  if (res.networkOffline) {
+    return verifyEmployeePasswordResetOtp(identifier, otp, newPassword);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Recovery verification failed.' };
+  }
+  return res.data;
+}
+
+export async function fetchEmployeesFromServer() {
+  const res = await apiRequest('/admin/employees');
+  if (res.ok && res.data?.success && Array.isArray(res.data.employees)) {
+    saveEmployees(res.data.employees);
+    return res.data.employees;
+  }
+  return getEmployees();
+}
+
+export async function createEmployeeAsync(data) {
+  const res = await apiRequest('/admin/employees', { method: 'POST', body: data });
+  if (res.networkOffline) {
+    return createEmployee(data);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Failed to provision employee.' };
+  }
+  await fetchEmployeesFromServer();
+  return res.data;
+}
+
+export async function toggleEmployeeStatusAsync(id) {
+  const res = await apiRequest(`/admin/employees/${id}/toggle-status`, { method: 'POST' });
+  if (res.networkOffline) {
+    return toggleEmployeeStatus(id);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Failed to update status.' };
+  }
+  await fetchEmployeesFromServer();
+  return res.data;
+}
+
+export async function resetEmployeePasswordAsync(id, options = {}) {
+  const res = await apiRequest(`/admin/employees/${id}/reset-password`, {
+    method: 'POST',
+    body: options,
+  });
+  if (res.networkOffline) {
+    return resetEmployeePassword(id, options);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Failed to reset password.' };
+  }
+  await fetchEmployeesFromServer();
+  return res.data;
+}
+
+export async function deleteEmployeeAsync(id) {
+  const res = await apiRequest(`/admin/employees/${id}`, { method: 'DELETE' });
+  if (res.networkOffline) {
+    return deleteEmployee(id);
+  }
+  if (!res.ok || !res.data?.success) {
+    return { success: false, message: res.data?.message || 'Failed to revoke account.' };
+  }
+  await fetchEmployeesFromServer();
+  return res.data;
 }

@@ -66,6 +66,7 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
           searchQuery={searchQuery}
           onNavigate={setCurrentView}
           onSwitchToCitizenPortal={onSwitchToCitizenPortal}
+          onLogout={onLogout}
         />
 
         {/* View Router */}

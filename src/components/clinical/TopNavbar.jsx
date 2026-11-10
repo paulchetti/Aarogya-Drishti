@@ -7,7 +7,8 @@ export default function TopNavbar({
   onSearch,
   searchQuery,
   onNavigate,
-  onSwitchToCitizenPortal
+  onSwitchToCitizenPortal,
+  onLogout
 }) {
   const [showMonthMenu, setShowMonthMenu] = useState(false);
   const [selectedPeriod, setSelectedPeriod] = useState('November 2025');
@@ -196,6 +197,26 @@ export default function TopNavbar({
             </div>
           </div>
         </div>
+
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              background: '#fef2f2',
+              color: '#dc2626',
+              border: '1.5px solid #fecaca',
+              borderRadius: '18px',
+              padding: '6px 12px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              marginLeft: '6px'
+            }}
+          >
+            🚪 Logout
+          </button>
+        )}
       </div>
     </header>
   );

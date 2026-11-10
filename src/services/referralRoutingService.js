@@ -4,6 +4,8 @@
  * Modules A, B, C, D, E, F, G, H, I, J
  */
 
+import { apiRequest } from './apiClient.js';
+
 export const ITDA_PADERU_MANDALS = [
   {
     mandal: 'G. Madugula',
@@ -692,7 +694,7 @@ export const TERTIARY_SPECIALIST_CENTER = {
 };
 
 // Initial Synthetic Patient Callset - Compulsory Demonstration Cases from Hackathon PDF
-const INITIAL_DEMO_PATIENTS = [
+export const INITIAL_DEMO_PATIENTS = [
   {
     id: 'ADP-2026-0046',
     name: 'Appa Rao (Compulsory Hackathon Demo)',
@@ -1103,6 +1105,100 @@ export function getAllPatients() {
   }
 }
 
+const OFFLINE_QUEUE_KEY = 'aarogya_offline_sync_queue_v1';
+
+export function getOfflineSyncQueue() {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getPendingOfflineQueueCount() {
+  return getOfflineSyncQueue().length;
+}
+
+function enqueueOfflineMutation(item) {
+  if (typeof window === 'undefined') return;
+  try {
+    const q = getOfflineSyncQueue();
+    q.push(item);
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(q));
+  } catch (e) {
+    console.warn('Unable to queue offline mutation:', e);
+  }
+}
+
+async function syncWriteToServer(path, body) {
+  if (typeof window === 'undefined') return null;
+  const res = await apiRequest(path, { method: 'POST', body });
+  if (res.networkOffline) {
+    enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
+    return null;
+  }
+  if (res.ok && res.data?.patient) {
+    const current = getAllPatients();
+    const idx = current.findIndex((p) => p.id === res.data.patient.id);
+    if (idx !== -1) {
+      current[idx] = res.data.patient;
+      savePatients(current);
+    } else {
+      savePatients([res.data.patient, ...current]);
+    }
+    return res.data.patient;
+  }
+  return null;
+}
+
+export async function flushOfflineSyncQueue() {
+  if (typeof window === 'undefined') return { flushed: 0, remaining: 0 };
+  const queue = getOfflineSyncQueue();
+  if (queue.length === 0) return { flushed: 0, remaining: 0 };
+
+  const remaining = [];
+  let flushed = 0;
+
+  for (const item of queue) {
+    const res = await apiRequest(item.path, { method: 'POST', body: item.body });
+    if (res.networkOffline) {
+      remaining.push(item);
+    } else {
+      flushed++;
+    }
+  }
+
+  localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
+  return { flushed, remaining: remaining.length };
+}
+
+export async function syncPatientsFromServer() {
+  if (typeof window === 'undefined') return getAllPatients();
+  await flushOfflineSyncQueue();
+  const res = await apiRequest('/patients');
+  if (res.ok && res.data?.success && Array.isArray(res.data.patients)) {
+    savePatients(res.data.patients);
+    return res.data.patients;
+  }
+  return getAllPatients();
+}
+
+export async function uploadClinicalMedia(dataUrl, patientId = '') {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  const res = await apiRequest('/media/upload', {
+    method: 'POST',
+    body: { dataUrl, patientId },
+  });
+  if (res.ok && res.data?.url) {
+    return res.data.url;
+  }
+  return dataUrl;
+}
+
 // Save patients list and dispatch update event across all portals
 function savePatients(list) {
   if (typeof window === 'undefined') return;
@@ -1238,6 +1334,7 @@ export function registerPatient(patientFormData) {
 
   const updated = [newPatient, ...all];
   savePatients(updated);
+  syncWriteToServer('/patients', newPatient);
   return newPatient;
 }
 
@@ -1268,6 +1365,7 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
     priorityLabel: referralDetails.priority === 'urgent' ? 'URGENT (Action within 48-72h)' : 'ROUTINE SPECIALIST REVIEW',
     priorityLabelTe: referralDetails.priority === 'urgent' ? 'అత్యవసరం (48-72 గంటల్లోపు)' : 'సాధారణ స్పెషలిస్ట్ సమీక్ష',
     referringDoctor: referralDetails.referringDoctor || 'Dr. Sandeep Kumar, MBBS (G. Madugula PHC)',
+    referringRegId: referralDetails.referringRegId || 'APMC-VERIFIED',
     destinationHospital: TERTIARY_SPECIALIST_CENTER.hospitalName,
     specialistName: TERTIARY_SPECIALIST_CENTER.specialistName,
     clinicalRationale:
@@ -1300,15 +1398,18 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
 
   // Append to longitudinal timeline (Module H)
   target.timeline = target.timeline || [];
+  const regSuffix = referralDetails.referringRegId ? ` • E-Signed [${referralDetails.referringRegId}]` : '';
   target.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: referralDetails.referringDoctor || 'PHC Medical Officer',
+    regId: referralDetails.referringRegId || '',
     action: `Specialist Referral Generated (${referralId})`,
-    details: `Priority: ${updatedReferral.priority.toUpperCase()}. Escalated to Area Hospital Paderu for oncology review and indicated biopsy.`,
+    details: `Priority: ${updatedReferral.priority.toUpperCase()}. Escalated to Area Hospital Paderu for oncology review and indicated biopsy.${regSuffix}`,
   });
 
   all[index] = target;
   savePatients(all);
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/referrals`, referralDetails);
   return target;
 }
 
@@ -1335,6 +1436,9 @@ export function updateSpecialistReview(patientId, reviewData) {
   }
 
   // Create Diagnostic Investigation (Module G)
+  const signedSpecialistName = reviewData.specialistName || TERTIARY_SPECIALIST_CENTER.specialistName;
+  const signedSpecialistReg = reviewData.specialistRegId || TERTIARY_SPECIALIST_CENTER.specialistReg;
+
   const newInvestigation = {
     id: `LAB-2025-${Math.floor(100 + Math.random() * 900)}`,
     type: reviewData.biopsyType || '4mm Punch Biopsy',
@@ -1343,26 +1447,173 @@ export function updateSpecialistReview(patientId, reviewData) {
     status: 'scheduled',
     statusLabel: 'Biopsy Scheduled • Cold-Chain Logistics Dispatched',
     tnmStage: reviewData.tnmStage || 'cT2 N0 M0',
-    specialistSignedBy: reviewData.specialistName || TERTIARY_SPECIALIST_CENTER.specialistName,
-    regId: TERTIARY_SPECIALIST_CENTER.specialistReg,
+    specialistSignedBy: signedSpecialistName,
+    regId: signedSpecialistReg,
     reportPending: true,
   };
 
   target.investigations = target.investigations || [];
   target.investigations.unshift(newInvestigation);
 
-  // Append to longitudinal timeline (Module H)
+  // Append to longitudinal timeline (Module H) with dynamic clinician e-signature
   target.timeline = target.timeline || [];
   target.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    actor: 'Dr. Ananya Varma, MD (Surgical Oncology)',
+    actor: signedSpecialistName,
+    regId: signedSpecialistReg,
     action: `Tertiary Oncological Review & Biopsy Endorsement`,
-    details: `AJCC TNM Staging: ${reviewData.tnmStage}. Authorized ${reviewData.biopsyType}. Digitally e-signed (APMC-2016-89412).`,
+    details: `AJCC TNM Staging: ${reviewData.tnmStage}. Authorized ${reviewData.biopsyType}. Digitally e-signed (${signedSpecialistReg}).`,
   });
 
   all[index] = target;
   savePatients(all);
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/specialist-review`, reviewData);
   return target;
+}
+
+// Append Signed Teleconsultation / Clinical Note to Longitudinal Patient Record (Module E & H)
+export function appendConsultationNote(patientId, { note, clinicianName, clinicianRegId = '', clinicianFacility = '', mode = 'Teleconsultation' } = {}) {
+  const cleanNote = (note || '').trim();
+  if (!cleanNote) return null;
+
+  const all = getAllPatients();
+  const index = all.findIndex((p) => p.id === patientId);
+  if (index === -1) return null;
+
+  const target = all[index];
+  const signedActor = clinicianName || 'Attending Clinician';
+  const sigTag = clinicianRegId ? ` • E-Signed [${clinicianRegId}]` : '';
+  const facTag = clinicianFacility ? ` • ${clinicianFacility}` : '';
+
+  target.clinicalNotes = target.clinicalNotes || [];
+  target.clinicalNotes.unshift({
+    id: `NOTE-${Date.now()}`,
+    text: cleanNote,
+    signedBy: signedActor,
+    regId: clinicianRegId,
+    facility: clinicianFacility,
+    mode,
+    timestamp: new Date().toISOString(),
+  });
+
+  target.timeline = target.timeline || [];
+  target.timeline.unshift({
+    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    actor: `${signedActor}${clinicianRegId ? ` (${clinicianRegId})` : ''}`,
+    action: `Signed ${mode} Clinical Note`,
+    details: `${cleanNote}${sigTag}${facTag}`,
+  });
+
+  all[index] = target;
+  savePatients(all);
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/notes`, {
+    note: cleanNote,
+    clinicianName: signedActor,
+    clinicianRegId,
+    clinicianFacility,
+    mode,
+  });
+  return target;
+}
+
+// Persist AI Oral Screening Result & E-Signed Clinician Impression (Module B & C)
+export function saveScreeningAssessment(patientId, { site, image, aiResult, action = 'routine', clinicianSignature = '' } = {}) {
+  const all = getAllPatients();
+  const index = all.findIndex((p) => p.id === patientId);
+  if (index === -1) {
+    syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/screening`, { site, image, aiResult, action });
+    return null;
+  }
+
+  const target = all[index];
+  if (image) {
+    target.oralPhotos = target.oralPhotos || [];
+    target.oralPhotos.unshift({
+      site: site || 'Oral Cavity',
+      url: image,
+      capturedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      quality: { lighting: 'Optimal', blur: 'Clear Focus', glare: 'Controlled' },
+    });
+  }
+  if (aiResult) {
+    target.aiAssessment = {
+      finding: (aiResult.classification || '').toLowerCase().includes('low') ? 'no_suspicious_finding' : 'suspicious_finding',
+      classification: aiResult.classification,
+      concordanceScore: aiResult.confidenceScore,
+      modelUsed: aiResult.modelUsed,
+      doctorAgreement: {
+        status: action === 'refer' ? 'agreed' : 'deferred',
+        clinicianName: clinicianSignature || 'Attending Medical Officer',
+        signedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        notes: aiResult.summaryNarrative || '',
+      },
+    };
+  }
+  target.timeline = target.timeline || [];
+  target.timeline.unshift({
+    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    actor: clinicianSignature || 'Attending Medical Officer',
+    action: `Oral Cavity Screening (${site || 'Oral Mucosa'})`,
+    details: `${aiResult?.classification || 'Visual Exam'} (${aiResult?.confidenceScore || '--'}%).`,
+  });
+
+  all[index] = target;
+  savePatients(all);
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/screening`, { site, image, aiResult, action });
+  return target;
+}
+
+// Schedule Appointment & Sync to Patient Record + Server (Module E & F)
+export function schedulePatientAppointment(patientId, confirmation, clinicianSignature = '') {
+  const all = getAllPatients();
+  const index = all.findIndex((p) => p.id === patientId);
+  if (index !== -1) {
+    const target = all[index];
+    target.appointments = target.appointments || [];
+    target.appointments.unshift({
+      ...confirmation,
+      createdAt: new Date().toISOString(),
+      status: 'Confirmed & Scheduled',
+    });
+    target.timeline = target.timeline || [];
+    target.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: clinicianSignature || 'PHC Medical Officer',
+      action: `${confirmation.consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical OPD Visit Scheduled'} (${confirmation.tokenNumber || ''})`,
+      details: `${confirmation.doctor} • ${confirmation.slotDate} at ${confirmation.slotTime}`,
+    });
+    all[index] = target;
+    savePatients(all);
+  }
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/appointments`, confirmation);
+}
+
+// Log Patient Navigator Follow-Up Contact Attempt + Sync (Module I)
+export function logNavigationContact(patientId, { mode, outcome, clinicianSignature = '' } = {}) {
+  const all = getAllPatients();
+  const index = all.findIndex((p) => p.id === patientId);
+  if (index !== -1) {
+    const target = all[index];
+    target.navigation = target.navigation || { assignedNavigator: 'ASHA Community Navigator', contactAttempts: [], remindersSent: 0 };
+    target.navigation.contactAttempts = target.navigation.contactAttempts || [];
+    target.navigation.contactAttempts.unshift({
+      date: new Date().toISOString().replace('T', ' ').slice(0, 16),
+      type: mode,
+      outcome,
+      by: clinicianSignature || 'Clinician',
+    });
+    target.navigation.remindersSent = (target.navigation.remindersSent || 0) + 1;
+    target.timeline = target.timeline || [];
+    target.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: clinicianSignature || 'Clinician',
+      action: `Contact attempt logged (${mode})`,
+      details: outcome,
+    });
+    all[index] = target;
+    savePatients(all);
+  }
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/navigation`, { mode, outcome });
 }
 
 // Assign Patient Navigator & Record Task (Module I)
@@ -1385,6 +1636,10 @@ export function assignPatientNavigator(patientId, navData) {
 
   all[index] = target;
   savePatients(all);
+  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/navigation`, {
+    mode: 'Navigator Assigned',
+    outcome: `Assigned ${target.navigation.assignedNavigator}`,
+  });
   return target;
 }
 

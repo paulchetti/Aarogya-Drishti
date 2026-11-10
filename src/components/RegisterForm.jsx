@@ -1,42 +1,287 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { ITDA_PADERU_MANDALS } from '../services/referralRoutingService';
+import {
+  requestCitizenOtpAsync,
+  verifyCitizenOtpAsync,
+} from '../services/citizenAuthService';
 
 export default function RegisterForm({ onSwitchMode, onSubmit }) {
   const { language } = useLanguage();
   const [isOtpMode, setIsOtpMode] = useState(false);
+  const [step, setStep] = useState('details'); // 'details' | 'verify_otp'
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
     mandal: 'Paderu',
-    identifier: '',
-    verificationMethod: 'email',
   });
+
+  const [otpChallenge, setOtpChallenge] = useState(null); // { email, demoOtp, expiresAt }
+  const [otpInput, setOtpInput] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(300);
+  const [authError, setAuthError] = useState('');
+
+  useEffect(() => {
+    if (step !== 'verify_otp' || !otpChallenge) return undefined;
+    const timer = setInterval(() => {
+      const rem = Math.max(0, Math.floor((otpChallenge.expiresAt - Date.now()) / 1000));
+      setSecondsLeft(rem);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [step, otpChallenge]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (authError) setAuthError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleRequestOtp = async (e) => {
     e.preventDefault();
-    onSubmit({
-      ...formData,
+    setAuthError('');
+
+    const res = await requestCitizenOtpAsync({
       isOtpMode,
-      role: 'citizen',
-      name: isOtpMode ? (formData.identifier.split('@')[0] || 'Citizen User') : (formData.name || 'Citizen User'),
+      name: formData.name,
+      email: formData.email,
+      phone: formData.phone,
+      mandal: formData.mandal,
+    });
+
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+
+    setOtpChallenge(res);
+    setOtpInput('');
+    setSecondsLeft(300);
+    setStep('verify_otp');
+  };
+
+  const handleResendOtp = async () => {
+    setAuthError('');
+    const res = await requestCitizenOtpAsync({
+      isOtpMode,
+      name: formData.name,
+      email: otpChallenge?.email || formData.email,
+      phone: formData.phone,
+      mandal: formData.mandal,
+    });
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+    setOtpChallenge(res);
+    setOtpInput('');
+    setSecondsLeft(300);
+  };
+
+  const handleVerifyOtpSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    const res = await verifyCitizenOtpAsync(otpChallenge?.email || formData.email, otpInput);
+    if (!res.success) {
+      setAuthError(res.message);
+      return;
+    }
+
+    onSubmit({
+      authenticatedCitizen: res.citizen,
+      matchedCount: res.matchedCount,
+      serverToken: res.token || null,
+      verificationMethod: 'email',
+      isOtpMode,
     });
   };
 
+  const formatTimer = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  /* =========================================================================
+     STEP 2: VERIFY 6-DIGIT GMAIL OTP
+     ========================================================================= */
+  if (step === 'verify_otp' && otpChallenge) {
+    return (
+      <form className="auth-form register-form active" onSubmit={handleVerifyOtpSubmit}>
+        <div className="eyebrow">
+          {language === 'te' ? 'OTP ధృవీకరణ • దశ 2/2' : 'STEP 2 OF 2 • CODE VERIFICATION'}
+        </div>
+
+        <h1>
+          {language === 'te' ? (
+            <>
+              మీ ధృవీకరణ<br />
+              <em>కోడ్ నమోదు చేయండి.</em>
+            </>
+          ) : (
+            <>
+              Enter your<br />
+              <em>verification code.</em>
+            </>
+          )}
+        </h1>
+
+        <p className="form-intro">
+          {language === 'te'
+            ? `${otpChallenge.email} ఖాతా కోసం 6 అంకెల ధృవీకరణ కోడ్ సిద్ధమైంది.`
+            : `We generated a 6-digit verification code for ${otpChallenge.email}. Enter it below to unlock your health records.`}
+        </p>
+
+        {authError && (
+          <div
+            style={{
+              background: '#fef2f2',
+              border: '1px solid #f87171',
+              borderRadius: '10px',
+              padding: '10px 14px',
+              color: '#991b1b',
+              fontSize: '0.8rem',
+              marginBottom: '12px',
+            }}
+            role="alert"
+          >
+            ⚠️ {authError}
+          </div>
+        )}
+
+        {/* In-App Verification Code Preview */}
+        <div
+          style={{
+            background: '#eff6ff',
+            border: '1.5px solid #93c5fd',
+            borderRadius: '12px',
+            padding: '10px 14px',
+            fontSize: '0.78rem',
+            color: '#1e3a8a',
+            marginBottom: '14px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+            <strong>🔐 In-App Verification Code Preview</strong>
+            <button
+              type="button"
+              onClick={() => setOtpInput(otpChallenge.demoOtp)}
+              style={{
+                background: '#2563eb',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '3px 9px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Fill Code
+            </button>
+          </div>
+          <div style={{ fontSize: '0.72rem', color: '#3b82f6' }}>
+            Source: Aarogya Drishti Auth Challenge • Expires in <strong>{formatTimer(secondsLeft)}</strong>
+          </div>
+          <div style={{ marginTop: '4px' }}>
+            Account: <code>{otpChallenge.email}</code>
+          </div>
+          <div style={{ marginTop: '6px' }}>
+            Verification Code:{' '}
+            <strong
+              style={{
+                fontSize: '1rem',
+                letterSpacing: '3px',
+                background: '#ffffff',
+                padding: '2px 10px',
+                borderRadius: '6px',
+                border: '1px solid #bfdbfe',
+                color: '#0f172a',
+              }}
+            >
+              {otpChallenge.demoOtp}
+            </strong>
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="citizenOtpCode">
+            {language === 'te' ? '6-అంకెల Gmail OTP కోడ్' : '6-Digit Gmail Verification Code'}
+          </label>
+          <div className="input-wrap">
+            <span className="field-icon">🔐</span>
+            <input
+              id="citizenOtpCode"
+              type="text"
+              maxLength={6}
+              inputMode="numeric"
+              placeholder="Enter 6-digit OTP"
+              value={otpInput}
+              onChange={(e) => {
+                setOtpInput(e.target.value.replace(/\D/g, ''));
+                if (authError) setAuthError('');
+              }}
+              style={{ letterSpacing: '4px', fontWeight: 800, fontSize: '1rem' }}
+              required
+            />
+          </div>
+        </div>
+
+        <button className="primary-btn" type="submit">
+          {language === 'te' ? 'ధృవీకరించి పోర్టల్ తెరవండి →' : 'Verify Gmail OTP & Enter Portal →'}
+        </button>
+
+        <div className="auth-bottom-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
+          <button
+            type="button"
+            className="auth-link-btn"
+            onClick={() => {
+              setStep('details');
+              setAuthError('');
+            }}
+          >
+            ← Change Gmail
+          </button>
+
+          <button
+            type="button"
+            className="auth-link-btn"
+            onClick={handleResendOtp}
+          >
+            {language === 'te' ? 'కోడ్ మళ్ళీ పంపండి' : 'Resend Gmail OTP'}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  /* =========================================================================
+     STEP 1: ENTER CITIZEN DETAILS OR REGISTERED GMAIL
+     ========================================================================= */
   return (
-    <form className="auth-form register-form active" onSubmit={handleSubmit}>
+    <form className="auth-form register-form active" onSubmit={handleRequestOtp}>
       <div className="eyebrow">
-        {language === 'te' ? 'మీ ఖాతాను సృష్టించండి' : 'CREATE YOUR ACCOUNT'}
+        {isOtpMode
+          ? (language === 'te' ? 'పౌర / రోగి సైన్ ఇన్' : 'CITIZEN / PATIENT SIGN IN')
+          : (language === 'te' ? 'మీ ఖాతాను సృష్టించండి' : 'CREATE YOUR CITIZEN ACCOUNT')}
       </div>
 
       <h1>
-        {language === 'te' ? (
+        {isOtpMode ? (
+          language === 'te' ? (
+            <>
+              తిరిగి<br />
+              <em>స్వాగతం.</em>
+            </>
+          ) : (
+            <>
+              Access your<br />
+              <em>health records.</em>
+            </>
+          )
+        ) : language === 'te' ? (
           <>
             మా సంరక్షణ సంఘంలో<br />
             <em>చేరండి.</em>
@@ -50,33 +295,74 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
       </h1>
 
       <p className="form-intro">
-        {language === 'te'
-          ? 'మీ పేరు, ఇమెయిల్ మరియు ఫోన్ నంబర్‌ను నమోదు చేయండి. ఇమెయిల్ లేదా SMS ద్వారా పంపిన కోడ్‌తో ఒకసారి ధృవీకరించండి.'
-          : 'Enter your name, email, and phone. Verify once with a code sent by email or SMS.'}
+        {isOtpMode
+          ? (language === 'te'
+              ? 'మీ నమోదిత ఇమెయిల్ చిరునామాను నమోదు చేసి మీ స్క్రీనింగ్ రికార్డులను చూడండి.'
+              : 'Enter your registered email address to generate a one-time code and view your screening records.')
+          : (language === 'te'
+              ? 'మీ పేరు, ఇమెయిల్ మరియు ఫోన్ నంబర్‌ను నమోదు చేసి ఇన్-యాప్ OTPతో ధృవీకరించండి.'
+              : 'Enter your name, email, and phone (used to match your village screening records). Verify via 6-digit code.')}
       </p>
 
+      {authError && (
+        <div
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #f87171',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            color: '#991b1b',
+            fontSize: '0.8rem',
+            marginBottom: '12px',
+          }}
+          role="alert"
+        >
+          ⚠️ {authError}
+        </div>
+      )}
+
       {isOtpMode ? (
-        /* Sign in with OTP Mode (as per source image) */
         <div className="field">
-          <label htmlFor="regIdentifier">
-            {language === 'te' ? 'నమోదిత ఇమెయిల్ లేదా ఫోన్' : 'Registered email or phone'}
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <label htmlFor="regGmailSignIn">
+              {language === 'te' ? 'నమోదిత ఇమెయిల్ చిరునామా' : 'Registered Email Address'}
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setFormData((prev) => ({ ...prev, email: 'apparao.gm@gmail.com' }));
+                setAuthError('');
+              }}
+              style={{
+                background: '#fff7ed',
+                border: '1px solid #fdba74',
+                color: '#c2410c',
+                borderRadius: '6px',
+                padding: '2px 7px',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+              title="Fill sample patient Appa Rao's registered email (linked to ADP-2026-0046)"
+            >
+              Demo Patient: Appa Rao
+            </button>
+          </div>
           <div className="input-wrap">
             <span className="field-icon">✉</span>
             <input
-              id="regIdentifier"
-              name="identifier"
-              type="text"
-              placeholder={language === 'te' ? 'ఇమెయిల్ చిరునామా లేదా ఫోన్ నంబర్' : 'Email address or phone number'}
-              autoComplete="username"
-              value={formData.identifier}
+              id="regGmailSignIn"
+              name="email"
+              type="email"
+              placeholder={language === 'te' ? 'yourname@gmail.com' : 'yourname@gmail.com'}
+              autoComplete="email"
+              value={formData.email}
               onChange={handleChange}
               required
             />
           </div>
         </div>
       ) : (
-        /* Full Registration Mode */
         <>
           <div className="field">
             <label htmlFor="regName">{language === 'te' ? 'పూర్తి పేరు' : 'Full name'}</label>
@@ -96,14 +382,14 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
           </div>
 
           <div className="field">
-            <label htmlFor="regEmail">{language === 'te' ? 'ఇమెయిల్ చిరునామా' : 'Email address'}</label>
+            <label htmlFor="regEmail">{language === 'te' ? 'Gmail / ఇమెయిల్ చిరునామా (OTP కోసం)' : 'Gmail / Email address (OTP delivery)'}</label>
             <div className="input-wrap">
               <span className="field-icon">✉</span>
               <input
                 id="regEmail"
                 name="email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="yourname@gmail.com"
                 autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
@@ -113,14 +399,16 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
           </div>
 
           <div className="field">
-            <label htmlFor="regPhone">{language === 'te' ? 'ఫోన్ నంబర్' : 'Phone number'}</label>
+            <label htmlFor="regPhone">
+              {language === 'te' ? 'ఫోన్ నంబర్ (రికార్డుల లింక్ కోసం)' : 'Phone number (to link screening records)'}
+            </label>
             <div className="input-wrap">
               <span className="field-icon">☎</span>
               <input
                 id="regPhone"
                 name="phone"
                 type="tel"
-                placeholder="+91 98765 43210"
+                placeholder="+91 98480 12345"
                 autoComplete="tel"
                 value={formData.phone}
                 onChange={handleChange}
@@ -156,35 +444,34 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
         </>
       )}
 
-      {/* Verification channel pills */}
+      {/* In-App 6-Digit Verification Challenge (No External Email Gateway Required) */}
       <div className="field">
-        <label>{language === 'te' ? 'ధృవీకరణ కోడ్‌ను దీనికి పంపండి' : 'Send verification code to'}</label>
-        <div className="channel-select-grid">
-          <button
-            type="button"
-            className={`channel-option-btn ${formData.verificationMethod === 'email' ? 'selected' : ''}`}
-            onClick={() => setFormData((prev) => ({ ...prev, verificationMethod: 'email' }))}
-          >
-            <span className="channel-radio">{formData.verificationMethod === 'email' ? '◉' : '○'}</span>
-            <span className="channel-icon">✉</span>
-            <span className="channel-label">{language === 'te' ? 'ఇమెయిల్' : 'Email'}</span>
-          </button>
-          <button
-            type="button"
-            className={`channel-option-btn ${formData.verificationMethod === 'sms' ? 'selected' : ''}`}
-            onClick={() => setFormData((prev) => ({ ...prev, verificationMethod: 'sms' }))}
-          >
-            <span className="channel-radio">{formData.verificationMethod === 'sms' ? '◉' : '○'}</span>
-            <span className="channel-icon">▣</span>
-            <span className="channel-label">{language === 'te' ? 'SMS' : 'SMS'}</span>
-          </button>
+        <label>{language === 'te' ? 'OTP ధృవీకరణ పద్ధతి' : 'Verification OTP mode'}</label>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            background: '#f0fdf4',
+            border: '1.5px solid #16a34a',
+            borderRadius: '10px',
+            padding: '9px 12px',
+            fontSize: '0.8rem',
+            color: '#14532d',
+            fontWeight: 700,
+          }}
+        >
+          <span>◉ 🔐 {language === 'te' ? 'ఇన్-యాప్ 6-అంకెల OTP (సక్రియం)' : 'In-App Server OTP (Active)'}</span>
+          <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
+            {language === 'te' ? 'బాహ్య ఇమెయిల్ అవసరం లేదు' : 'Direct Code Preview'}
+          </span>
         </div>
       </div>
 
       <button className="primary-btn" type="submit">
         {isOtpMode
-          ? (language === 'te' ? 'సైన్ ఇన్ కోడ్ పంపండి →' : 'Send sign-in code →')
-          : (language === 'te' ? 'ధృవీకరణ కోడ్ పంపండి →' : 'Send verification code →')}
+          ? (language === 'te' ? 'OTP కోడ్ రూపొందించండి →' : 'Generate Sign-In Code →')
+          : (language === 'te' ? 'ధృవీకరణ కోడ్ రూపొందించండి →' : 'Generate Verification Code →')}
       </button>
 
       <div className="auth-bottom-row">
@@ -194,7 +481,10 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
             <button
               type="button"
               className="auth-link-btn"
-              onClick={() => setIsOtpMode(false)}
+              onClick={() => {
+                setIsOtpMode(false);
+                setAuthError('');
+              }}
             >
               {language === 'te' ? 'ఖాతాను సృష్టించండి' : 'Create an account'}
             </button>
@@ -205,9 +495,12 @@ export default function RegisterForm({ onSwitchMode, onSubmit }) {
             <button
               type="button"
               className="auth-link-btn"
-              onClick={() => setIsOtpMode(true)}
+              onClick={() => {
+                setIsOtpMode(true);
+                setAuthError('');
+              }}
             >
-              {language === 'te' ? 'OTPతో సైన్ ఇన్ చేయండి' : 'Sign in with OTP'}
+              {language === 'te' ? 'OTP కోడ్‌తో సైన్ ఇన్ చేయండి' : 'Sign in with OTP code'}
             </button>
           </>
         )}

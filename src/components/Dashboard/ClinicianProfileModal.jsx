@@ -13,11 +13,24 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { getActiveClinicianContext } from '../../services/sessionService';
 
-export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboard, onLogout }) {
+export default function ClinicianProfileModal({
+  isOpen,
+  onClose,
+  user = null,
+  demoMode = false,
+  onSwitchDashboard,
+  onLogout,
+}) {
   const { language } = useLanguage();
 
   if (!isOpen) return null;
+
+  const ctx = getActiveClinicianContext(user);
+  const displayAvatar =
+    ctx.avatar ||
+    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
 
   return (
     <div
@@ -60,8 +73,8 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <img
-              src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80"
-              alt="Dr. Sandeep Kumar"
+              src={displayAvatar}
+              alt={ctx.name}
               style={{
                 width: '64px',
                 height: '64px',
@@ -74,7 +87,7 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 900, color: '#0f172a' }}>
-                  Dr. Sandeep Kumar
+                  {ctx.name}
                 </h3>
                 <span
                   style={{
@@ -94,10 +107,10 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
                 </span>
               </div>
               <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b', fontWeight: 600 }}>
-                MBBS, DNB (Family Medicine) • Medical Officer
+                {ctx.role}
               </p>
               <span style={{ fontSize: '11px', color: '#0d9488', fontWeight: 600 }}>
-                Primary Health Centre G. Madugula • ITDA Paderu
+                {ctx.facility} • {ctx.mandal} Mandal
               </span>
             </div>
           </div>
@@ -135,9 +148,9 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '12px' }}>
               <div>
-                <span style={{ color: '#64748b' }}>State Medical Council</span>
-                <div style={{ fontWeight: 700, color: '#0f172a' }}>Andhra Pradesh Medical Council (APMC)</div>
-                <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 600 }}>Reg #: APMC-2018-84920</div>
+                <span style={{ color: '#64748b' }}>State Medical Council / Reg ID</span>
+                <div style={{ fontWeight: 700, color: '#0f172a' }}>Andhra Pradesh Medical / Health Registry</div>
+                <div style={{ fontSize: '11px', color: '#0d9488', fontWeight: 600 }}>Reg #: {ctx.regId}</div>
               </div>
 
               <div>
@@ -185,7 +198,7 @@ export default function ClinicianProfileModal({ isOpen, onClose, onSwitchDashboa
 
           {/* Quick Actions */}
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '12px', borderTop: '1px solid #f1f5f9' }}>
-            {onSwitchDashboard && (
+            {demoMode && onSwitchDashboard && (
               <button
                 type="button"
                 onClick={() => {

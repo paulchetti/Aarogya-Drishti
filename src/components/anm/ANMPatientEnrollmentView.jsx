@@ -14,7 +14,9 @@ import {
   AlertCircle
 } from 'lucide-react';
 
-export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
+import { formatClinicianSignature } from '../../services/sessionService';
+
+export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUser = null }) {
   const [toastMessage, setToastMessage] = useState('');
   const [createdEnrollment, setCreatedEnrollment] = useState(null);
 
@@ -145,7 +147,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult }) {
         dataProcessingConsent: true,
         timestamp: new Date().toISOString(),
       },
-      actor: 'ANM Lakshmi Devi (Field Outreach)',
+      actor: formatClinicianSignature(currentUser),
     });
 
     // Reset Form

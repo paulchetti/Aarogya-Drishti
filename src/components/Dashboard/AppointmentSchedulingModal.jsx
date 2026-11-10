@@ -19,12 +19,15 @@ import { useLanguage } from '../../context/LanguageContext';
 import {
   getAllPatients,
   TERTIARY_SPECIALIST_CENTER,
+  schedulePatientAppointment,
 } from '../../services/referralRoutingService';
+import { formatClinicianSignature } from '../../services/sessionService';
 
 export default function AppointmentSchedulingModal({
   isOpen,
   onClose,
   initialPatient = null,
+  currentUser = null,
   onAppointmentBooked,
   onLaunchTelehealth,
 }) {
@@ -88,29 +91,9 @@ export default function AppointmentSchedulingModal({
       meetingLink: `${window.location.origin}/?teleconsult=true&room=paderu-telemed-${currentPatient.id.slice(-4)}&role=specialist`,
     };
 
-    // Save to patient longitudinal record
+    // Persist to patient longitudinal record & backend SQLite API
     try {
-      const stored = localStorage.getItem('aarogya_patients_db');
-      if (stored) {
-        const patients = JSON.parse(stored);
-        const idx = patients.findIndex((p) => p.id === currentPatient.id);
-        if (idx !== -1) {
-          if (!patients[idx].appointments) patients[idx].appointments = [];
-          patients[idx].appointments.push({
-            ...confirmation,
-            createdAt: new Date().toISOString(),
-            status: 'Confirmed & Scheduled',
-          });
-          patients[idx].longitudinalTimeline.push({
-            date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-            actor: 'Dr. Sandeep Kumar, MBBS',
-            action: `${consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical Hospital OPD Visit Scheduled'} with ${selectedDoctor} for ${slotDate} at ${slotTime}`,
-            status: 'Scheduled',
-          });
-          localStorage.setItem('aarogya_patients_db', JSON.stringify(patients));
-          window.dispatchEvent(new Event('aarogya_patients_updated'));
-        }
-      }
+      schedulePatientAppointment(currentPatient.id, confirmation, formatClinicianSignature(currentUser));
     } catch (err) {
       console.warn('Could not persist appointment record:', err);
     }

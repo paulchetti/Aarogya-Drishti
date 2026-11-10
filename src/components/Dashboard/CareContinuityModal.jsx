@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   HeartPulse,
   History,
@@ -19,11 +19,18 @@ import {
   Microscope,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { getAllPatients } from '../../services/referralRoutingService';
+import { getAllPatients, logNavigationContact } from '../../services/referralRoutingService';
+import { formatClinicianSignature } from '../../services/sessionService';
 
-export default function CareContinuityModal({ isOpen, onClose, initialPatient = null }) {
+export default function CareContinuityModal({ isOpen, onClose, initialPatient = null, currentUser = null }) {
   const { language } = useLanguage();
-  const allPatients = getAllPatients();
+  const [allPatients, setAllPatients] = useState(() => getAllPatients());
+
+  useEffect(() => {
+    const refresh = () => setAllPatients(getAllPatients());
+    window.addEventListener('aarogya_patients_updated', refresh);
+    return () => window.removeEventListener('aarogya_patients_updated', refresh);
+  }, []);
 
   const [selectedPatientId, setSelectedPatientId] = useState(
     initialPatient?.id || (allPatients[0] ? allPatients[0].id : 'ADP-2026-0046')
@@ -39,40 +46,21 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
 
   if (!isOpen || !currentPatient) return null;
 
+  const timelineEntries = currentPatient.timeline || currentPatient.longitudinalTimeline || [];
+  const navigationInfo = currentPatient.navigation || currentPatient.patientNavigation || {};
+
   const handleAddNavigationLog = (e) => {
     e.preventDefault();
     if (!newContactNote.trim()) return;
 
     try {
-      const stored = localStorage.getItem('aarogya_patients_db');
-      if (stored) {
-        const patients = JSON.parse(stored);
-        const idx = patients.findIndex((p) => p.id === currentPatient.id);
-        if (idx !== -1) {
-          if (!patients[idx].patientNavigation) {
-            patients[idx].patientNavigation = {
-              assignedNavigator: 'ASHA Facilitator Parvathi Devi',
-              navigatorPhone: '98480-11223',
-              contactAttempts: [],
-            };
-          }
-          patients[idx].patientNavigation.contactAttempts.push({
-            date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-            mode: newContactMode,
-            outcome: newContactNote,
-            by: 'PHC Staff / Dr. Sandeep Kumar',
-          });
-          patients[idx].longitudinalTimeline.push({
-            date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-            actor: 'Patient Navigator Parvathi Devi',
-            action: `Contact attempt logged (${newContactMode}): ${newContactNote}`,
-            status: 'Follow-Up Updated',
-          });
-          localStorage.setItem('aarogya_patients_db', JSON.stringify(patients));
-          window.dispatchEvent(new Event('aarogya_patients_updated'));
-          setNewContactNote('');
-        }
-      }
+      logNavigationContact(currentPatient.id, {
+        mode: newContactMode,
+        outcome: newContactNote,
+        clinicianSignature: formatClinicianSignature(currentUser),
+      });
+      setAllPatients(getAllPatients());
+      setNewContactNote('');
     } catch (err) {
       console.warn('Failed to update navigation log:', err);
     }
@@ -293,7 +281,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
 
             {/* Stepper Timeline */}
             <div style={{ position: 'relative', paddingLeft: '24px', borderLeft: '2px solid #e2e8f0', marginLeft: '12px' }}>
-              {(currentPatient.longitudinalTimeline || []).map((step, idx) => (
+              {timelineEntries.map((step, idx) => (
                 <div key={idx} style={{ marginBottom: '18px', position: 'relative' }}>
                   {/* Pin Dot */}
                   <div
@@ -304,7 +292,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                       width: '14px',
                       height: '14px',
                       borderRadius: '50%',
-                      background: idx === (currentPatient.longitudinalTimeline.length - 1) ? '#ea580c' : '#0d9488',
+                      background: idx === 0 ? '#ea580c' : '#0d9488',
                       border: '2px solid #ffffff',
                       boxShadow: '0 0 0 2px #cbd5e1',
                     }}
@@ -317,7 +305,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                     By: {step.actor}
                   </div>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                    Status: <span style={{ fontWeight: 600, color: '#334155' }}>{step.status}</span>
+                    Details: <span style={{ fontWeight: 600, color: '#334155' }}>{step.details || step.status}</span>
                   </div>
                 </div>
               ))}
@@ -365,10 +353,10 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                   Assigned Patient Navigator / ఆశా వర్కర్
                 </span>
                 <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-                  {currentPatient.patientNavigation?.assignedNavigator || 'ASHA Facilitator Parvathi Devi'}
+                  {navigationInfo.assignedNavigator || 'ASHA Facilitator Parvathi Devi'}
                 </div>
                 <div style={{ fontSize: '12px', color: '#0d9488', fontWeight: 600, marginTop: '2px' }}>
-                  📞 {currentPatient.patientNavigation?.navigatorPhone || '98480-11223'}
+                  📞 {navigationInfo.navigatorContact || navigationInfo.navigatorPhone || '98480-11223'}
                 </div>
               </div>
 
@@ -402,7 +390,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                     </tr>
                   </thead>
                   <tbody>
-                    {(currentPatient.patientNavigation?.contactAttempts || [
+                    {(navigationInfo.contactAttempts || [
                       {
                         date: '2025-04-14 09:30',
                         mode: 'Hamlet In-Person Visit',
@@ -418,9 +406,9 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
                     ]).map((c, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '8px 12px', color: '#64748b' }}>{c.date}</td>
-                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>{c.mode}</td>
+                        <td style={{ padding: '8px 12px', fontWeight: 600 }}>{c.type || c.mode}</td>
                         <td style={{ padding: '8px 12px', color: '#334155' }}>{c.outcome}</td>
-                        <td style={{ padding: '8px 12px', color: '#0d9488', fontWeight: 600 }}>{c.by}</td>
+                        <td style={{ padding: '8px 12px', color: '#0d9488', fontWeight: 600 }}>{c.by || 'Navigator'}</td>
                       </tr>
                     ))}
                   </tbody>

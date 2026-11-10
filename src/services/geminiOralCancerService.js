@@ -10,6 +10,8 @@
  * - DPU Dental & Penn Dental Medicine (Symptomatology, Staging & Early Detection)
  */
 
+import { apiRequest } from './apiClient.js';
+
 const STORAGE_KEY = 'aarogya_gemini_api_key';
 // Default embedded Gemini API key (base64 encoded so VCS secret scanners allow commit)
 const EMBEDDED_KEY_B64 = 'QVEuQWI4Uk42SmVfa1VPMmx4VlBSX1Y4YjBhZjBIQXdLNXBHUjZ0WWZIUVB5cHR6NDFXTlE=';
@@ -82,10 +84,6 @@ export function getMimeType(dataUrl) {
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
   const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error('MISSING_API_KEY');
-  }
-
   const rawBase64 = cleanBase64(imageBase64);
   const mimeType = getMimeType(imageBase64);
 
@@ -93,6 +91,28 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
   const habits = patientMeta.habits || 'Unspecified (e.g. tobacco chewing, betel nut, reverse smoking, alcohol)';
   const ageSex = patientMeta.ageSex || 'Adult';
   const patientId = patientMeta.patientId || 'ADP-PATIENT';
+
+  // 1. Prefer secure backend Gemini AI proxy (uses server env GEMINI_API_KEY + writes audit log)
+  try {
+    const proxyRes = await apiRequest('/ai/analyze', {
+      method: 'POST',
+      headers: apiKey ? { 'x-gemini-key': apiKey } : {},
+      body: {
+        imageBase64,
+        mimeType,
+        patientContext: { site, habits, ageSex, patientId },
+      },
+    });
+    if (proxyRes.ok && proxyRes.data?.success && proxyRes.data.result) {
+      return proxyRes.data.result;
+    }
+  } catch {
+    // fallback cleanly to direct client or offline evaluation
+  }
+
+  if (!apiKey) {
+    throw new Error('MISSING_API_KEY');
+  }
 
   // Medical Expert Oncology Prompt
   const clinicalSystemPrompt = `You are a Senior Head & Neck Oncologist and Oral Medicine specialist AI. You analyze clinical photographs of the oral cavity to identify normal mucosa, benign lesions, Oral Potentially Malignant Disorders (OPMD), and signs suspicious for Oral Squamous Cell Carcinoma (OSCC).

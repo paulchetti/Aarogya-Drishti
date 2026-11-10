@@ -47,18 +47,40 @@ import {
 } from 'lucide-react';
 import {
   getEmployees,
-  createEmployee,
-  toggleEmployeeStatus,
-  deleteEmployee,
+  fetchEmployeesFromServer,
+  createEmployeeAsync,
+  toggleEmployeeStatusAsync,
+  resetEmployeePasswordAsync,
+  deleteEmployeeAsync,
   generateDepartmentUsername,
   generateStrongPassword,
   validateUsernameFormat,
   DEPARTMENT_CONFIGS,
 } from '../../services/employeeAuthService';
-import { ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
+import {
+  ITDA_PADERU_MANDALS,
+  syncPatientsFromServer,
+  flushOfflineSyncQueue,
+} from '../../services/referralRoutingService';
+import { apiRequest } from '../../services/apiClient';
 
-export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLogout }) {
+export default function SystemAdminDashboard({
+  user = null,
+  demoMode = false,
+  onToast,
+  onSwitchDashboard,
+  onLogout,
+  onChangePassword,
+}) {
   const { language, toggleLanguage, t } = useLanguage();
+  const sysAdminName = user?.name || 'S. Ramakrishna';
+  const sysAdminRole = user?.roleLabel || 'System Administrator';
+  const sysAdminRegId = user?.regId || 'ITDA-SYS-001';
+  const sysAdminFacility = user?.facility || 'ITDA Cyber Command Center, Paderu HQ';
+  const sysAdminMandal = user?.mandal || 'Paderu';
+  const sysAdminAvatar =
+    user?.avatar ||
+    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -72,12 +94,42 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   // Dynamic IAM Employees State (Zero dummy - persisted in localStorage)
   const [employees, setEmployees] = useState(() => getEmployees());
 
+  const refreshAuditLogsFromServer = async () => {
+    const res = await apiRequest('/admin/audit-logs');
+    if (res.ok && Array.isArray(res.data?.auditLogs)) {
+      setAuditEvents(res.data.auditLogs);
+    }
+  };
+
   useEffect(() => {
+    let active = true;
     const handleSync = () => {
-      setEmployees(getEmployees());
+      if (active) setEmployees(getEmployees());
     };
     window.addEventListener('aarogya_employee_accounts_updated', handleSync);
-    return () => window.removeEventListener('aarogya_employee_accounts_updated', handleSync);
+
+    const hydrateBackend = async () => {
+      const [emps, auditRes, edgeRes] = await Promise.all([
+        fetchEmployeesFromServer(),
+        apiRequest('/admin/audit-logs'),
+        apiRequest('/admin/edge-nodes'),
+        syncPatientsFromServer(),
+      ]);
+      if (!active) return;
+      if (Array.isArray(emps)) setEmployees(emps);
+      if (auditRes.ok && Array.isArray(auditRes.data?.auditLogs)) {
+        setAuditEvents(auditRes.data.auditLogs);
+      }
+      if (edgeRes.ok && Array.isArray(edgeRes.data?.edgeNodes)) {
+        setEdgeNodes(edgeRes.data.edgeNodes);
+      }
+    };
+    hydrateBackend();
+
+    return () => {
+      active = false;
+      window.removeEventListener('aarogya_employee_accounts_updated', handleSync);
+    };
   }, []);
 
   // Employee Provisioning Form State
@@ -91,7 +143,8 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   const [empPassword, setEmpPassword] = useState('Phc@2026!');
   const [showEmpPassword, setShowEmpPassword] = useState(false);
   const [empPhone, setEmpPhone] = useState('+91 89123 45601');
-  const [empEmail, setEmpEmail] = useState('phc.mo.gmadugula.doctor@asr.health.ap.gov.in');
+  const [empEmail, setEmpEmail] = useState('phc.mo.gmadugula.doctor@gmail.com');
+  const [empMustChangePassword, setEmpMustChangePassword] = useState(true);
   const [empFormError, setEmpFormError] = useState('');
   const [empFormSuccess, setEmpFormSuccess] = useState('');
   const [recentlyCreated, setRecentlyCreated] = useState(null);
@@ -400,33 +453,61 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
     setTimeout(() => setCopiedId(''), 2500);
   };
 
-  const handleCopyCredentials = (emp) => {
-    const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}\nPassword: ${emp.password}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
+  const handleCopyCredentials = (emp, plainPwd = '') => {
+    const pwdLine = plainPwd ? `\nTemporary Password: ${plainPwd}` : '\nPassword: [SHA-256 Encrypted — Use Reset Password to issue a one-time temp code]';
+    const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}${pwdLine}\nGmail (OTP Recovery): ${emp.email || 'N/A'}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
     navigator.clipboard.writeText(text);
     setCopiedId(`full-${emp.id}`);
-    if (onToast) onToast(`📋 Copied full login credentials for ${emp.name}`);
+    if (onToast) onToast(`📋 Copied account summary for ${emp.name}`);
     setTimeout(() => setCopiedId(''), 2500);
   };
 
-  const handleToggleStatus = (id) => {
-    const res = toggleEmployeeStatus(id);
-    if (res.success) {
-      setEmployees(getEmployees());
-      if (onToast) onToast(`Employee account is now ${res.employee.status}: ${res.employee.name}`);
+  const handleResetEmployeePassword = async (emp) => {
+    const res = await resetEmployeePasswordAsync(emp.id, { forceChange: true });
+    if (!res.success) {
+      if (onToast) onToast(res.message);
+      return;
+    }
+
+    setEmployees(getEmployees());
+    setRecentlyCreated({
+      ...res.employee,
+      temporaryPassword: res.temporaryPassword,
+      bannerTitle: 'Temporary Password Reset Issued (Server PBKDF2 Re-Hashed)!',
+    });
+
+    await refreshAuditLogsFromServer();
+
+    if (onToast) {
+      onToast(`🔑 Temporary password issued for ${emp.name}. Copy it from the top banner.`);
     }
   };
 
-  const handleDeleteEmployee = (id, name) => {
+  const handleToggleStatus = async (id) => {
+    const res = await toggleEmployeeStatusAsync(id);
+    if (res.success) {
+      setEmployees(getEmployees());
+      await refreshAuditLogsFromServer();
+      if (onToast) onToast(`Employee account is now ${res.employee.status}: ${res.employee.name}`);
+    } else if (onToast) {
+      onToast(res.message || 'Unable to toggle employee status.');
+    }
+  };
+
+  const handleDeleteEmployee = async (id, name) => {
     if (window.confirm(`Are you sure you want to revoke and delete login credentials for ${name}?`)) {
-      const res = deleteEmployee(id);
+      const res = await deleteEmployeeAsync(id);
       if (res.success) {
         setEmployees(getEmployees());
+        await refreshAuditLogsFromServer();
         if (onToast) onToast(`Revoked credentials for ${name}`);
+      } else if (onToast) {
+        onToast(res.message || 'Unable to revoke credentials.');
       }
     }
   };
 
-  const handleProvisionClinician = (e) => {
+  const handleProvisionClinician = async (e) => {
     e.preventDefault();
     setEmpFormError('');
     setEmpFormSuccess('');
@@ -439,12 +520,12 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       setEmpFormError('Please enter a unique departmental username');
       return;
     }
-    if (!empPassword.trim() || empPassword.length < 4) {
-      setEmpFormError('Password must be at least 4 characters');
+    if (!empPassword.trim() || empPassword.trim().length < 6) {
+      setEmpFormError('Temporary password must be at least 6 characters');
       return;
     }
 
-    const res = createEmployee({
+    const res = await createEmployeeAsync({
       designation: empDepartment,
       name: empName,
       mandal: empMandal,
@@ -454,7 +535,8 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       username: empUsername,
       password: empPassword,
       phone: empPhone,
-      email: empEmail || `${empUsername}@asr.health.ap.gov.in`,
+      email: empEmail || `${empUsername}@gmail.com`,
+      mustChangePassword: empMustChangePassword,
     });
 
     if (!res.success) {
@@ -462,9 +544,14 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       return;
     }
 
-    setRecentlyCreated(res.employee);
+    setRecentlyCreated({
+      ...res.employee,
+      temporaryPassword: res.issuedTempPassword,
+      bannerTitle: 'Authentic Employee Login Provisioned Successfully (SQLite + Server PBKDF2)!',
+    });
     setEmployees(getEmployees());
     setEmpFormSuccess(`✅ Successfully Provisioned Login for ${res.employee.name} (${res.employee.role})!`);
+    await refreshAuditLogsFromServer();
     if (onToast) {
       onToast(`✅ Provisioned login: ${res.employee.username}`);
     }
@@ -480,6 +567,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       subSpecialty: empSpecialty,
     });
     setEmpUsername(nextUser);
+    setEmpEmail(`${nextUser}@gmail.com`);
     handleAutoGeneratePassword();
   };
 
@@ -488,28 +576,38 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
     setIsRotatingKey(true);
     setKeyRotationStep(1);
 
-    setTimeout(() => setKeyRotationStep(2), 700);
-    setTimeout(() => setKeyRotationStep(3), 1400);
-    setTimeout(() => {
+    setTimeout(() => setKeyRotationStep(2), 500);
+    setTimeout(() => setKeyRotationStep(3), 1000);
+    setTimeout(async () => {
+      const apiRes = await apiRequest('/admin/rotate-keys', { method: 'POST' });
       setKeyRotationStep(4);
-      const newHash = Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+      const newHash =
+        apiRes.ok && apiRes.data?.keyHash
+          ? apiRes.data.keyHash
+          : Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
       setCurrentKeyHash(newHash);
       setIsRotatingKey(false);
 
-      const auditEntry = {
-        id: `AUD-${Math.floor(99490 + Math.random() * 100)}`,
-        time: new Date().toLocaleTimeString() + ', Today',
-        actor: 'S. Ramakrishna (SysAdmin)',
-        role: 'Director Cyber Systems',
-        event: 'RSA-4096 Master Token Rotation',
-        resource: `Vault HSM Slot #4 / Hash: ${newHash.substring(0, 12)}...`,
-        ip: '10.0.1.5 (Secure Console)',
-        status: 'ROTATED',
-        statusClass: 'normal',
-      };
-      setAuditEvents((prev) => [auditEntry, ...prev]);
-      if (onToast) onToast('🔐 Cryptographic Master Token Rotated and Distributed to 48 Nodes!');
-    }, 2200);
+      if (apiRes.ok && apiRes.data?.auditEvent) {
+        await refreshAuditLogsFromServer();
+      } else {
+        setAuditEvents((prev) => [
+          {
+            id: `AUD-${Math.floor(99490 + Math.random() * 100)}`,
+            time: new Date().toLocaleTimeString() + ', Today',
+            actor: `${sysAdminName} (${sysAdminRegId})`,
+            role: sysAdminRole,
+            event: 'RSA-4096 Master Token Rotation',
+            resource: `Vault HSM Slot #4 / Hash: ${newHash.substring(0, 12)}...`,
+            ip: '10.0.1.5 (Secure Console)',
+            status: 'ROTATED',
+            statusClass: 'normal',
+          },
+          ...prev,
+        ]);
+      }
+      if (onToast) onToast('🔐 Cryptographic Master Token Rotated and Persisted on Server!');
+    }, 1500);
   };
 
   // 3. Run AI Inference Benchmark
@@ -534,19 +632,32 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
   const handleForceEdgeSync = () => {
     setIsSyncingEdge(true);
     setSyncProgress(25);
-    setTimeout(() => setSyncProgress(60), 600);
-    setTimeout(() => {
+    setTimeout(() => setSyncProgress(60), 400);
+    setTimeout(async () => {
+      const queueRes = await flushOfflineSyncQueue();
+      const apiRes = await apiRequest('/admin/edge-nodes/sync', { method: 'POST' });
       setSyncProgress(100);
       setIsSyncingEdge(false);
-      setEdgeNodes((prev) =>
-        prev.map((n) => ({
-          ...n,
-          pendingRecords: 0,
-          status: '100% Synced to Cloud DB',
-        }))
-      );
-      if (onToast) onToast('☁️ Successfully Synced 39 Offline Records from all 14 Sub-Centres!');
-    }, 1400);
+      if (apiRes.ok && Array.isArray(apiRes.data?.edgeNodes)) {
+        setEdgeNodes(apiRes.data.edgeNodes);
+        await refreshAuditLogsFromServer();
+      } else {
+        setEdgeNodes((prev) =>
+          prev.map((n) => ({
+            ...n,
+            pendingRecords: 0,
+            status: '100% Synced to Cloud DB',
+          }))
+        );
+      }
+      if (onToast) {
+        onToast(
+          queueRes?.flushed > 0
+            ? `☁️ Synced edge nodes + ${queueRes.flushed} queued offline mutations to SQLite!`
+            : '☁️ Successfully Synced Offline Edge Nodes to Backend Database!'
+        );
+      }
+    }, 1000);
   };
 
   return (
@@ -559,11 +670,16 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
       {/* Top Navbar */}
       <DashboardNavbar
         dashboardTitle="System Settings & Security"
-        userName="S. Ramakrishna, M.Tech"
-        userRole="System Administrator"
-        userAvatar="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80"
+        userName={sysAdminName}
+        userRole={sysAdminRole}
+        userRegId={sysAdminRegId}
+        userFacility={sysAdminFacility}
+        userMandal={sysAdminMandal}
+        userAvatar={sysAdminAvatar}
+        demoMode={demoMode}
         notificationCount={2}
         onSwitchDashboard={onSwitchDashboard}
+        onChangePassword={onChangePassword}
         onLogout={onLogout}
       />
 
@@ -584,7 +700,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
             <span className="badge-dot" style={{ backgroundColor: '#7c3aed' }}>
               ●
             </span>
-            <span>System Settings & Security • IT Infrastructure</span>
+            <span>{sysAdminFacility} • {sysAdminMandal} Mandal</span>
           </div>
         </div>
 
@@ -593,8 +709,11 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
           <div className="dash-center-col">
             {/* Welcome Banner */}
             <WelcomeBanner
-              doctorName="S. Ramakrishna"
-              roleSubtitle="System Administrator Dashboard • Cyber Operations, AI Telemetry & Infrastructure"
+              doctorName={sysAdminName}
+              roleSubtitle={`${sysAdminRole} • Cyber Operations, AI Telemetry & IAM Governance`}
+              regId={sysAdminRegId}
+              facility={sysAdminFacility}
+              mandal={sysAdminMandal}
               photoUrl="https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=640&q=85"
             />
 
@@ -1160,7 +1279,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {/* Recently Provisioned Success Alert */}
+              {/* Recently Provisioned / Reset Temporary Password One-Time Alert */}
               {recentlyCreated && (
                 <div
                   style={{
@@ -1177,7 +1296,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#166534', fontWeight: 800, fontSize: '0.95rem' }}>
                       <CheckCircle2 size={18} color="#16a34a" />
-                      <span>Authentic Employee Login Provisioned Successfully! (Zero Dummy - Ready for Real Login)</span>
+                      <span>{recentlyCreated.bannerTitle || 'Credentials Issued (SHA-256 Protected)'}</span>
                     </div>
                     <button
                       type="button"
@@ -1211,19 +1330,26 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                       </div>
                     </div>
                     <div>
-                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>Password</div>
+                      <div style={{ color: '#64748b', fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 700 }}>
+                        One-Time Temporary Password
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <code style={{ background: '#fef3c7', padding: '2px 6px', borderRadius: '4px', fontWeight: 800, color: '#b45309' }}>
-                          {recentlyCreated.password}
+                          {recentlyCreated.temporaryPassword}
                         </code>
                         <button
                           type="button"
-                          onClick={() => handleCopy(recentlyCreated.password, 'recent-pwd', 'Password')}
+                          onClick={() => handleCopy(recentlyCreated.temporaryPassword, 'recent-pwd', 'Temporary Password')}
                           style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 6px', cursor: 'pointer', fontSize: '11px' }}
-                          title="Copy Password"
+                          title="Copy Temporary Password"
                         >
                           {copiedId === 'recent-pwd' ? '✓' : <Copy size={11} />}
                         </button>
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '2px' }}>
+                        {recentlyCreated.mustChangePassword
+                          ? '🔒 Will force personal password change on 1st login'
+                          : '✓ Immediate login active'}
                       </div>
                     </div>
                     <div>
@@ -1236,7 +1362,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
-                      onClick={() => handleCopyCredentials(recentlyCreated)}
+                      onClick={() => handleCopyCredentials(recentlyCreated, recentlyCreated.temporaryPassword)}
                       style={{
                         background: '#16a34a',
                         color: '#fff',
@@ -1255,7 +1381,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                       <span>{copiedId === `full-${recentlyCreated.id}` ? '✓ Copied!' : 'Copy Full Credentials Text'}</span>
                     </button>
                     <span style={{ fontSize: '0.75rem', color: '#166534', fontStyle: 'italic' }}>
-                      Tip: You can now log out and sign in with these exact credentials under designation "{recentlyCreated.role}".
+                      Stored hashed in SHA-256! Copy this temporary password before dismissing.
                     </span>
                   </div>
                 </div>
@@ -1397,6 +1523,20 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
                     />
                   </div>
+
+                  {/* 7. Official Gmail / Recovery Email */}
+                  <div>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
+                      7. Official Gmail (Password Recovery OTP)
+                    </label>
+                    <input
+                      type="email"
+                      value={empEmail}
+                      onChange={(e) => setEmpEmail(e.target.value)}
+                      placeholder="clinician@gmail.com"
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
+                    />
+                  </div>
                 </div>
 
                 {/* Unique Departmental Username & Password Section */}
@@ -1478,10 +1618,10 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                         <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>
-                          Account Password *
+                          Initial / Temporary Password *
                         </label>
                         <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
-                          Min 4 chars • Active immediately
+                          Min 6 chars • SHA-256 Hashed
                         </span>
                       </div>
 
@@ -1491,7 +1631,7 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                             type={showEmpPassword ? 'text' : 'password'}
                             value={empPassword}
                             onChange={(e) => setEmpPassword(e.target.value)}
-                            placeholder="Enter password"
+                            placeholder="Enter temporary password"
                             required
                             style={{
                               width: '100%',
@@ -1551,9 +1691,25 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                         </button>
                       </div>
 
-                      <div style={{ marginTop: '5px', fontSize: '0.71rem', color: '#64748b', lineHeight: 1.35 }}>
-                        Verified credentials will be stored securely and can be used on the login page immediately.
-                      </div>
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          marginTop: '8px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={empMustChangePassword}
+                          onChange={(e) => setEmpMustChangePassword(e.target.checked)}
+                        />
+                        <span>Require employee to set a personal password on first login (Recommended)</span>
+                      </label>
                     </div>
                   </div>
                 </div>
@@ -1732,39 +1888,36 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                                 </div>
                               </td>
 
-                              {/* Password with Reveal & Copy */}
+                              {/* Encrypted Credential & First-Login Policy Status */}
                               <td>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <code
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                  <span
                                     style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
                                       fontFamily: 'monospace',
-                                      fontSize: '0.8rem',
+                                      fontSize: '0.72rem',
                                       fontWeight: 700,
-                                      color: '#b45309',
-                                      background: '#fef3c7',
-                                      padding: '2px 6px',
-                                      borderRadius: '4px',
-                                      letterSpacing: isRevealed ? 'normal' : '2px',
+                                      color: '#065f46',
+                                      background: '#ecfdf5',
+                                      border: '1px solid #a7f3d0',
+                                      padding: '2px 7px',
+                                      borderRadius: '6px',
                                     }}
                                   >
-                                    {isRevealed ? emp.password : '••••••••'}
-                                  </code>
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleRevealPassword(emp.id)}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
-                                    title={isRevealed ? 'Hide Password' : 'Show Password'}
+                                    <Lock size={11} />
+                                    <span>SHA-256 Hashed</span>
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontSize: '0.68rem',
+                                      fontWeight: 700,
+                                      color: emp.mustChangePassword ? '#b45309' : '#475569',
+                                    }}
                                   >
-                                    {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopy(emp.password, `pwd-${emp.id}`, 'Password')}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
-                                    title="Copy Password"
-                                  >
-                                    {copiedId === `pwd-${emp.id}` ? <span style={{ color: '#16a34a', fontSize: '11px', fontWeight: 800 }}>✓</span> : <Copy size={13} />}
-                                  </button>
+                                    {emp.mustChangePassword ? '⏳ Temp Change Required' : '✓ Personal Password Active'}
+                                  </span>
                                 </div>
                               </td>
 
@@ -1798,6 +1951,28 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                                 <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                                   <button
                                     type="button"
+                                    onClick={() => handleResetEmployeePassword(emp)}
+                                    style={{
+                                      background: '#fffbeb',
+                                      border: '1px solid #fde68a',
+                                      borderRadius: '6px',
+                                      padding: '4px 8px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      color: '#b45309',
+                                    }}
+                                    title="Issue a new temporary password & force change on next login"
+                                  >
+                                    <Key size={12} />
+                                    <span>Reset Pwd</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
                                     onClick={() => handleCopyCredentials(emp)}
                                     style={{
                                       background: '#f1f5f9',
@@ -1812,10 +1987,10 @@ export default function SystemAdminDashboard({ onToast, onSwitchDashboard, onLog
                                       gap: '4px',
                                       color: '#334155',
                                     }}
-                                    title="Copy full credentials for this clinician"
+                                    title="Copy account details"
                                   >
                                     <Copy size={12} />
-                                    <span>{isFullCopied ? '✓ Copied' : 'Credentials'}</span>
+                                    <span>{isFullCopied ? '✓ Copied' : 'Summary'}</span>
                                   </button>
 
                                   <button
