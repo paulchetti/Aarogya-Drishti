@@ -442,5 +442,25 @@ describe('Diagnostic Centre Staff & PHC/Doctor Chat workflows', () => {
     await user.click(specChatBtn);
     expect(await screen.findByLabelText('Chat message')).toBeInTheDocument();
   });
-});
 
+  it('opens the patient directory from the specialist dashboard and returns from the selected record', async () => {
+    const user = userEvent.setup();
+    render(
+      <LanguageProvider>
+        <SpecialistDashboard user={{ id: 'EMP-SPEC-001', name: 'Dr. Ananya Varma', designation: 'specialist' }} />
+      </LanguageProvider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Menu/i }));
+    await user.click(await screen.findByRole('button', { name: 'Patient Medical Records' }));
+    expect(await screen.findByRole('heading', { name: 'Patient Medical Records' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open medical record for Appa Rao' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open medical record for Sita Devi Unordered' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open medical record for Appa Rao' }));
+    expect(await screen.findByRole('button', { name: /Back to Patients/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Back to Patients/i }));
+    expect(await screen.findByRole('heading', { name: 'Patient Medical Records' })).toBeInTheDocument();
+  });
+});

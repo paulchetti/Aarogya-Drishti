@@ -8,8 +8,10 @@ import ScreeningChart from './ScreeningChart';
 import LesionDonutChart from './LesionDonutChart';
 import AIChatBot from './AIChatBot';
 import PatientProfileView from '../clinical/PatientProfileView';
+import PatientRecordsDirectory from './PatientRecordsDirectory';
 import {
   getAllPatients,
+  INITIAL_DEMO_PATIENTS,
   ITDA_PADERU_MANDALS,
   syncPatientsFromServer,
 } from '../../services/referralRoutingService';
@@ -52,6 +54,8 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
+const demoPatientIds = new Set(INITIAL_DEMO_PATIENTS.map((patient) => patient.id));
+
 export default function DistrictAdminDashboard({
   user = null,
   demoMode = false,
@@ -80,6 +84,8 @@ export default function DistrictAdminDashboard({
   const [isHeatmapModalOpen, setIsHeatmapModalOpen] = useState(false);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
   const [selectedProfilePatient, setSelectedProfilePatient] = useState(null);
+  const [isPatientDirectoryOpen, setIsPatientDirectoryOpen] = useState(false);
+  const [returnToPatientDirectory, setReturnToPatientDirectory] = useState(false);
 
   // Dynamic Fleet State
   const [vans, setVans] = useState([
@@ -684,6 +690,7 @@ export default function DistrictAdminDashboard({
       livePatients.find((p) => (p.mandal || '').toLowerCase() === String(mandalName).toLowerCase()) ||
       livePatients[0];
     setSelectedProfilePatient(match || null);
+    setReturnToPatientDirectory(false);
     setIsProfileViewOpen(true);
   };
 
@@ -691,7 +698,10 @@ export default function DistrictAdminDashboard({
     setActiveNav(navName);
     setIsMenuOpen(false);
     if (navName === 'Patient Medical Records' || navName === 'Patient Records') {
-      openRealPatientForMandal('');
+      setSelectedProfilePatient(null);
+      setIsProfileViewOpen(false);
+      setReturnToPatientDirectory(false);
+      setIsPatientDirectoryOpen(true);
       return;
     }
     if (navName === 'Mobile Health Vans' || navName === 'Mobile Screening Van Fleet Deployment') {
@@ -1687,15 +1697,34 @@ export default function DistrictAdminDashboard({
         </div>
       )}
 
-            {/* SOURCE IMAGE 1 PATIENT PROFILE VIEW MODAL */}
+      {isPatientDirectoryOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 99998, overflow: 'auto', background: '#f4f7fb' }}>
+          <PatientRecordsDirectory
+            patients={livePatients.filter((patient) => !demoPatientIds.has(patient.id))}
+            onBack={() => setIsPatientDirectoryOpen(false)}
+            onSelectPatient={(patient) => {
+              setSelectedProfilePatient(patient);
+              setReturnToPatientDirectory(true);
+              setIsPatientDirectoryOpen(false);
+              setIsProfileViewOpen(true);
+            }}
+          />
+        </div>
+      )}
+
+      {/* SOURCE IMAGE 1 PATIENT PROFILE VIEW MODAL */}
       {isProfileViewOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: '#f8fafc', overflow: 'auto' }}>
           <PatientProfileView
-            patient={selectedProfilePatient || livePatients[0]}
+            patient={selectedProfilePatient}
             currentUser={{ name: adminName, role: `${adminRole} (${adminRegId})`, avatar: adminAvatar }}
             onBack={() => {
               setIsProfileViewOpen(false);
-              setSelectedProfilePatient(null);
+              if (returnToPatientDirectory) {
+                setIsPatientDirectoryOpen(true);
+              } else {
+                setSelectedProfilePatient(null);
+              }
             }}
             onScheduleVisit={async () => {
               const pt = selectedProfilePatient || livePatients[0];

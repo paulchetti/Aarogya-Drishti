@@ -9,9 +9,11 @@ import LesionDonutChart from './LesionDonutChart';
 import AIChatBot from './AIChatBot';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import PatientProfileView from '../clinical/PatientProfileView';
+import PatientRecordsDirectory from './PatientRecordsDirectory';
 import ClinicalChatModal from '../common/ClinicalChatModal';
 import {
   getAllPatients,
+  INITIAL_DEMO_PATIENTS,
   getSpecialistReferrals,
   updateSpecialistReview,
   syncPatientsFromServer,
@@ -68,6 +70,8 @@ import {
   Filter,
 } from 'lucide-react';
 
+const demoPatientIds = new Set(INITIAL_DEMO_PATIENTS.map((patient) => patient.id));
+
 export default function SpecialistDashboard({
   user = null,
   demoMode = false,
@@ -101,6 +105,8 @@ export default function SpecialistDashboard({
   const [isEmrModalOpen, setIsEmrModalOpen] = useState(false);
   const [selectedEmrPatient, setSelectedEmrPatient] = useState(null);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
+  const [isPatientDirectoryOpen, setIsPatientDirectoryOpen] = useState(false);
+  const [returnToPatientDirectory, setReturnToPatientDirectory] = useState(false);
 
   // Emergency On-Call State (Persisted to SQLite)
   const [isOnCallActive, setIsOnCallActive] = useState(true);
@@ -328,8 +334,10 @@ export default function SpecialistDashboard({
     ) {
       setIsScheduleModalOpen(true);
     } else if (navName === 'Patient Medical Records' || navName === 'Longitudinal EMR Records') {
-      setSelectedEmrPatient(livePatients[0] || demoPatient);
-      setIsProfileViewOpen(true);
+      setSelectedEmrPatient(null);
+      setIsProfileViewOpen(false);
+      setReturnToPatientDirectory(false);
+      setIsPatientDirectoryOpen(true);
     } else {
       setIsTelehealthOpen(false);
       setIsProfileViewOpen(false);
@@ -2015,15 +2023,32 @@ export default function SpecialistDashboard({
       )}
 
       {/* Patient Profile View (Matching Source Image 1) */}
+      {isPatientDirectoryOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 99998, overflow: 'auto', background: '#f4f7fb' }}>
+          <PatientRecordsDirectory
+            patients={livePatients.filter((patient) => !demoPatientIds.has(patient.id))}
+            onBack={() => setIsPatientDirectoryOpen(false)}
+            onSelectPatient={(patient) => {
+              setSelectedEmrPatient(patient);
+              setReturnToPatientDirectory(true);
+              setIsPatientDirectoryOpen(false);
+              setIsProfileViewOpen(true);
+            }}
+          />
+        </div>
+      )}
       {isProfileViewOpen && (
         <PatientProfileView
-          patient={selectedEmrPatient || selectedReviewCase || demoPatient}
+          patient={selectedEmrPatient}
           currentUser={{
             name: specialistName,
             role: `${specialistRole} (${specialistRegId})`,
             avatar: specialistAvatar,
           }}
-          onBack={() => setIsProfileViewOpen(false)}
+          onBack={() => {
+            setIsProfileViewOpen(false);
+            if (returnToPatientDirectory) setIsPatientDirectoryOpen(true);
+          }}
           onScheduleVisit={() => setIsScheduleModalOpen(true)}
           onStartTeleconsult={() => {
             setIsProfileViewOpen(false);
