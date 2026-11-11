@@ -1038,12 +1038,18 @@ export const INITIAL_DEMO_PATIENTS = [
   },
 ];
 
-const STORAGE_KEY = 'aarogya_patients_db';
+const USER_STORAGE_PREFIX = 'aarogya_patients_db_v2';
 const DEMO_STORAGE_KEY = 'aarogya_demo_patients_db';
 const LEGACY_SYNTHETIC_AI_MODEL_MARKERS = ['Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)', 'Offline Fallback'];
 
 function getPatientStorageKey() {
-  return getSessionVerificationStatus().status === 'demo' ? DEMO_STORAGE_KEY : STORAGE_KEY;
+  const session = getSessionVerificationStatus();
+  if (session.status === 'demo') return DEMO_STORAGE_KEY;
+
+  // Clinical records must never be shared through a browser-wide cache. Do not
+  // fall back to the legacy key when an identity has not been server-verified.
+  const userId = String(session.userId || '').trim();
+  return userId ? `${USER_STORAGE_PREFIX}:${encodeURIComponent(userId)}` : null;
 }
 
 function canChangePatientData() {
@@ -1061,6 +1067,7 @@ export function getAllPatients() {
   if (typeof window === 'undefined') return isDemo ? INITIAL_DEMO_PATIENTS : [];
   try {
     const key = getPatientStorageKey();
+    if (!key) return isDemo ? INITIAL_DEMO_PATIENTS : [];
     const raw = localStorage.getItem(key);
     if (!raw) {
       const initialPatients = isDemo ? INITIAL_DEMO_PATIENTS : [];
@@ -1176,7 +1183,7 @@ async function syncWriteToServer(path, body) {
     return null;
   }
   const res = await apiRequest(path, { method: 'POST', body });
-  if (res.networkOffline) {
+  if (res.networkOffline || res.status === 429 || res.status >= 500) {
     enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
     return null;
   }
@@ -1335,7 +1342,9 @@ function savePatients(list, fromVerifiedServer = false) {
     return false;
   }
   try {
-    localStorage.setItem(getPatientStorageKey(), JSON.stringify(list));
+    const key = getPatientStorageKey();
+    if (!key) return false;
+    localStorage.setItem(key, JSON.stringify(list));
     window.dispatchEvent(new CustomEvent('aarogya_patients_updated', { detail: { count: list.length, timestamp: Date.now() } }));
     return true;
   } catch (e) {

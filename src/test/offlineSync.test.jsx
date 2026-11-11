@@ -134,4 +134,33 @@ describe('offline clinical action synchronization', () => {
     expect(JSON.parse(localStorage.getItem('aarogya_patients_db'))).toEqual([{ id: 'real-patient-record' }]);
     expect(localStorage.getItem('aarogya_demo_patients_db')).not.toBeNull();
   });
+
+  it('isolates cached clinical records by verified user', () => {
+    const firstUserKey = 'aarogya_patients_db_v2:patient-user-1';
+    localStorage.setItem(firstUserKey, JSON.stringify([{ id: 'first-user-record' }]));
+    expect(getAllPatients()).toEqual([{ id: 'first-user-record' }]);
+
+    syncMocks.session.userId = 'patient-user-2';
+    expect(getAllPatients()).toEqual([]);
+    expect(localStorage.getItem('aarogya_patients_db')).toBeNull();
+  });
+
+  it('queues a clinical change when the server has a transient error', async () => {
+    syncMocks.apiRequest.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      data: { message: 'Service unavailable' },
+    });
+
+    registerPatient({ name: 'Retry test patient' });
+
+    await waitFor(() => expect(syncMocks.apiRequest).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(localStorage.getItem(queueKey))).toEqual([
+      expect.objectContaining({
+        path: '/patients',
+        userId: 'patient-user-1',
+        status: 'pending',
+      }),
+    ]);
+  });
 });
