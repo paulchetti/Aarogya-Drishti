@@ -389,9 +389,7 @@ db.exec(`
 `);
 
 function seedIfEmpty() {
-  const diagnosticSeedAccounts = process.env.NODE_ENV === 'production'
-    ? getSeedEmployees().filter((employee) => employee.id !== 'EMP-LAB-001' && employee.id !== 'EMP-PATH-001')
-    : getSeedEmployees();
+  const diagnosticSeedAccounts = getSeedEmployees();
   const empCount = db.prepare('SELECT COUNT(*) AS cnt FROM employees').get().cnt;
   if (empCount === 0) {
     const insertEmp = db.prepare(`
