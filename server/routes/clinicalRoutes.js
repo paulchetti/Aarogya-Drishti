@@ -61,13 +61,20 @@ function enforceRoles(req, res, allowedRoles = STAFF_ROLES) {
 
 router.get('/patients', requireAuth, (req, res) => {
   const all = getAllPatientObjects();
+  const query = String(req.query.q || '').trim().toLowerCase();
   // Citizen portal strictly receives only their own matched patient records
   if (req.auth.userType === 'citizen') {
     const matchedIds = getCitizenMatchedIds(req);
     const filtered = matchedIds.size > 0 ? all.filter((p) => matchedIds.has(p.id)) : [];
-    return res.json({ success: true, patients: filtered });
+    const searched = query
+      ? filtered.filter((p) => [p.id, p.name, p.abhaId, p.contact, p.phone].some((value) => String(value || '').toLowerCase().includes(query)))
+      : filtered;
+    return res.json({ success: true, patients: searched });
   }
-  return res.json({ success: true, patients: all });
+  const filtered = query
+    ? all.filter((p) => [p.id, p.name, p.abhaId, p.contact, p.phone].some((value) => String(value || '').toLowerCase().includes(query)))
+    : all;
+  return res.json({ success: true, patients: filtered });
 });
 
 router.get('/patients/:id', requireAuth, (req, res) => {
@@ -486,10 +493,12 @@ router.post('/patients/:id/appointments', requireAuth, (req, res) => {
 
   const confirmation = req.body || {};
   const signer = actorSignature(req.auth);
+  const appointmentToken = confirmation.tokenNumber || `TC-${globalThis.crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
   patient.appointments = patient.appointments || [];
   patient.appointments.unshift({
     ...confirmation,
+    tokenNumber: appointmentToken,
     createdAt: new Date().toISOString(),
     status: 'Confirmed & Scheduled',
     bookedBy: signer,
@@ -499,7 +508,7 @@ router.post('/patients/:id/appointments', requireAuth, (req, res) => {
   patient.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: signer,
-    action: `${confirmation.consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical OPD Visit Scheduled'} (${confirmation.tokenNumber || 'Confirmed'})`,
+    action: `${confirmation.consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical OPD Visit Scheduled'} (${appointmentToken})`,
     details: `${confirmation.doctor} • ${confirmation.slotDate} at ${confirmation.slotTime} • ${confirmation.facility}`,
   });
 
@@ -507,7 +516,7 @@ router.post('/patients/:id/appointments', requireAuth, (req, res) => {
   writeAuditEvent({
     actor: signer,
     role: req.auth.user?.roleLabel || 'Clinician',
-    event: `Booked Appointment ${confirmation.tokenNumber || ''} for ${patient.id}`,
+    event: `Booked Appointment ${appointmentToken} for ${patient.id}`,
     resource: `${confirmation.slotDate} ${confirmation.slotTime}`,
     ip: getClientIp(req),
     status: 'SCHEDULED',

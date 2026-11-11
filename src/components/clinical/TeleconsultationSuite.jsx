@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './teleconsultationSuite.css';
-import { resolveMediaUrl } from '../../services/apiClient';
+import { apiRequest, resolveMediaUrl } from '../../services/apiClient';
 import {
   Mic,
   MicOff,
@@ -46,11 +46,7 @@ import Peer from 'peerjs';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   TERTIARY_SPECIALIST_CENTER,
-  appendConsultationNote,
-  initiateSpecialistReferral,
-  schedulePatientAppointment,
-  updateSpecialistReview,
-  saveScreeningAssessment,
+  cachePatientRecordFromServer,
 } from '../../services/referralRoutingService';
 import { getActiveClinicianContext } from '../../services/sessionService';
 import {
@@ -328,6 +324,7 @@ export default function TeleconsultationSuite({
   // WhatsApp-style Lobby vs Live Call State (Always ask Host vs Join unless accepted from notification)
   const [callPhase, setCallPhase] = useState(initialPrejoined ? 'in_call' : 'lobby');
   const [activeCall, setActiveCall] = useState(initialPrejoined?.call || null);
+  const [selectedPatient, setSelectedPatient] = useState(patientData || null);
   const [myPeerId, setMyPeerId] = useState(initialPrejoined?.myPeerId || '');
   const [isHost, setIsHost] = useState(Boolean(initialPrejoined?.isHost));
   const [invites, setInvites] = useState(initialPrejoined?.invites || []);
@@ -413,8 +410,7 @@ export default function TeleconsultationSuite({
 
   // Freeze-Frame Captured Oral Photo
   const [capturedOralPhoto, setCapturedOralPhoto] = useState(
-    resolveMediaUrl(patientData?.oralPhotos?.[0]?.url || patientData?.oralPhotos?.[0]) ||
-      'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80'
+    resolveMediaUrl(patientData?.oralPhotos?.[0]?.url || patientData?.oralPhotos?.[0]) || ''
   );
 
   // Chat State (Clean encrypted log — no fake pre-scripted strangers)
@@ -437,24 +433,122 @@ export default function TeleconsultationSuite({
     '4mm punch core under local lidocaine infiltration. Target indurated anterior border of right buccal plaque. Immediate fixation in 10% neutral buffered formalin. Route to Pathology Lab, Area Hospital Paderu.'
   );
 
-  const pData = patientData || {};
+  const pData = selectedPatient || {};
   const patient = {
-    id: pData.id || pData.abhaId || activeCall?.patientId || '',
+    id: pData.id || activeCall?.patientId || '',
     name: pData.name || activeCall?.patientName || 'Patient Record',
     nameTe: pData.nameTe || activeCall?.patientName || 'రోగి',
     age: pData.age || (typeof pData.ageSex === 'string' && pData.ageSex.includes('/') ? parseInt(pData.ageSex.split('/')[0], 10) : '--'),
-    gender: pData.gender || (typeof pData.ageSex === 'string' && pData.ageSex.includes('M') ? 'Male' : 'Female'),
+    gender: pData.gender ||
+      (typeof pData.ageSex === 'string' && pData.ageSex.includes('M')
+        ? 'Male'
+        : typeof pData.ageSex === 'string' && pData.ageSex.includes('F')
+          ? 'Female'
+          : ''),
     ageSex: typeof pData.ageSex === 'string' ? pData.ageSex : `${pData.age || '--'} / ${pData.gender === 'Male' ? 'M' : 'F'}`,
     phone: pData.phone || pData.contact || '',
-    avatar: pData.avatar || (pData.gender === 'Male' ? 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80' : 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'),
-    village: pData.village || pData.location || 'Paderu Catchment',
-    mandal: pData.mandal || 'ASR District',
-    assignedPhc: pData.assignedPhc || { name: 'Catchment PHC' },
-    assignedAnm: pData.assignedAnm || { name: 'Sub-Centre ANM' },
+    avatar: pData.avatar || pData.profilePhoto || '',
+    village: pData.village || pData.location || '',
+    mandal: pData.mandal || '',
+    assignedPhc: pData.assignedPhc || {},
+    assignedAnm: pData.assignedAnm || {},
     exposureHistory: pData.exposureHistory || [],
     symptoms: pData.symptoms || [],
     aiAssessment: pData.aiAssessment || null,
   };
+  const now = new Date();
+  const minAppointmentDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientResults, setPatientResults] = useState([]);
+  const [patientSearchLoading, setPatientSearchLoading] = useState(false);
+  const [patientSearchError, setPatientSearchError] = useState('');
+  const [patientLoadError, setPatientLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [isSavingAction, setIsSavingAction] = useState(false);
+  const [consultationNotes, setConsultationNotes] = useState('');
+
+  const persistPatientAction = async (path, body) => {
+    if (!patient.id) throw new Error('Search for and select a patient before saving.');
+    const targetPatientId = patient.id;
+    const res = await apiRequest(`/patients/${encodeURIComponent(targetPatientId)}/${path}`, {
+      method: 'POST',
+      body,
+    });
+    if (!res.ok || !res.data?.patient) {
+      throw new Error(
+        res.data?.message ||
+          (res.networkOffline ? 'The server is unavailable. The change was not saved.' : 'The patient record could not be updated.')
+      );
+    }
+    setSelectedPatient((current) => current?.id && current.id !== targetPatientId ? current : res.data.patient);
+    cachePatientRecordFromServer(res.data.patient);
+    setPatientLoadError('');
+    return res.data.patient;
+  };
+
+  useEffect(() => {
+    setSelectedPatient(patientData || null);
+  }, [patientData]);
+
+  useEffect(() => {
+    const patientId = patientData?.id || activeCall?.patientId;
+    if (!patientId) return undefined;
+
+    let cancelled = false;
+    apiRequest(`/patients/${encodeURIComponent(patientId)}`).then((res) => {
+      if (cancelled) return;
+      if (res.ok && res.data?.patient) {
+        cachePatientRecordFromServer(res.data.patient);
+        setSelectedPatient((current) => current?.id && current.id !== patientId ? current : res.data.patient);
+        setPatientLoadError('');
+      } else {
+        setPatientLoadError(res.data?.message || 'Unable to load the latest patient record.');
+      }
+    }).catch((error) => {
+      if (!cancelled) setPatientLoadError(error.message || 'Unable to load the latest patient record.');
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [patientData?.id, activeCall?.patientId]);
+
+  useEffect(() => {
+    const query = patientSearch.trim();
+    if (query.length < 2) {
+      setPatientResults([]);
+      setPatientSearchError('');
+      setPatientSearchLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timeoutId = setTimeout(async () => {
+      setPatientSearchLoading(true);
+      setPatientSearchError('');
+      const res = await apiRequest(`/patients?q=${encodeURIComponent(query)}`);
+      if (cancelled) return;
+      setPatientSearchLoading(false);
+      if (res.ok && Array.isArray(res.data?.patients)) {
+        setPatientResults(res.data.patients);
+      } else {
+        setPatientSearchError(res.data?.message || 'Patient search failed. Please try again.');
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [patientSearch]);
+
+  useEffect(() => {
+    const photo = selectedPatient?.oralPhotos?.[0];
+    setCapturedOralPhoto(resolveMediaUrl(photo?.url || photo) || '');
+    setConsultationNotes('');
+  }, [selectedPatient?.id]);
 
   const localDisplayName = currentUser?.name
     ? `${currentUser.name} (${clinicianCtx.role})`
@@ -1187,7 +1281,7 @@ export default function TeleconsultationSuite({
   };
 
   // Oral Freeze-Frame Capture Tool (Broadcasts over WebRTC + Persists to Patient EHR/SQLite)
-  const handleCaptureOralFreezeFrame = () => {
+  const handleCaptureOralFreezeFrame = async () => {
     setIsCapturingSnapshot(true);
     try {
       const videoEl = localVideoRef.current;
@@ -1200,29 +1294,22 @@ export default function TeleconsultationSuite({
         ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
         capturedUrl = canvas.toDataURL('image/jpeg', 0.9);
       } else {
-        capturedUrl =
-          resolveMediaUrl(patientData?.oralPhotos?.[0]?.url) ||
-          'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80';
+        const photo = selectedPatient?.oralPhotos?.[0];
+        capturedUrl = resolveMediaUrl(photo?.url || photo) || '';
+      }
+      if (!capturedUrl) throw new Error('No live video frame or saved screening image is available.');
+      if (patient.id) {
+        await persistPatientAction('screening', {
+          site: 'Teleconsultation Snapshot',
+          image: capturedUrl,
+          action: 'teleconsult_snapshot',
+        });
       }
       setCapturedOralPhoto(capturedUrl);
       setActiveSideTab('clinical');
       broadcastWebRTCData({ type: 'snapshot', photoUrl: capturedUrl });
-      if (patient.id) {
-        saveScreeningAssessment(patient.id, {
-          site: 'Teleconsultation Snapshot',
-          image: capturedUrl,
-          aiResult: patient.aiAssessment
-            ? {
-                ...patient.aiAssessment,
-                confidenceScore: patient.aiAssessment.confidenceScore ?? patient.aiAssessment.concordanceScore ?? 0,
-              }
-            : null,
-          action: 'teleconsult_snapshot',
-          clinicianSignature: `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`,
-        });
-      }
     } catch (e) {
-      console.warn('Snapshot capture fallback:', e);
+      setActionError(e.message || 'Unable to save the screening image.');
     }
     setTimeout(() => {
       setIsCapturingSnapshot(false);
@@ -1252,52 +1339,16 @@ export default function TeleconsultationSuite({
     broadcastWebRTCData({ type: 'chat', message: userMsg });
   };
 
-  // Issue Biopsy Order (Syncs via WebRTC + Persists to Patient Record & SQLite)
-  const handleOrderBiopsy = () => {
-    setBiopsyOrdered(true);
-    setActiveSideTab('biopsy');
-
-    updateSpecialistReview(patient.id, {
-      tnmStage: 'cT2 N0 M0 (Teleconsult)',
-      biopsyType,
-      impression: biopsyNotes,
-      specialistName: specialistDoctorLabel,
-      specialistRegId: clinicianCtx.regId,
-    });
-
-    broadcastWebRTCData({
-      type: 'biopsy',
-      biopsyType,
-      biopsyUrgency,
-      biopsyNotes,
-      timestamp: new Date().toISOString(),
-    });
-
-    const sysMsg = {
-      id: Date.now(),
-      sender: 'SYSTEM CLINICAL AUDIT',
-      text: `✅ OFFICIAL BIOPSY REQUISITION SAVED: ${biopsyType} (${biopsyUrgency}). Referral order synced to Area Hospital Paderu Histopathology Lab.`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setChatMessages((prev) => [...prev, sysMsg]);
-    broadcastWebRTCData({ type: 'chat', message: sysMsg });
-  };
-
   // Consultation Notes & UI Modals
-  const [consultationNotes, setConsultationNotes] = useState(
-    'Patient shows white patch on inner cheek. Advise further examination.'
-  );
   const [notesSavedToast, setNotesSavedToast] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [showFollowupModal, setShowFollowupModal] = useState(false);
   const [showParticipantsModal, setShowParticipantsModal] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [referralRationale, setReferralRationale] = useState(
-    'Suspicious oral mucosal plaque observed on live teleconsultation. Advised tertiary oncology biopsy.'
-  );
-  const [followupDate, setFollowupDate] = useState('Next Tuesday');
-  const [followupTime, setFollowupTime] = useState('10:30 AM');
+  const [referralRationale, setReferralRationale] = useState('');
+  const [followupDate, setFollowupDate] = useState('');
+  const [followupTime, setFollowupTime] = useState('');
   const [actionToast, setActionToast] = useState('');
 
   const handleSafeEndCall = async () => {
@@ -1322,78 +1373,124 @@ export default function TeleconsultationSuite({
     }
   };
 
-  const handleConfirmTeleReferral = () => {
-    initiateSpecialistReferral(patient.id, {
-      priority: 'urgent',
-      referringDoctor: clinicianCtx.name,
-      referringRegId: clinicianCtx.regId,
-      clinicalRationale: referralRationale,
-      appointmentDate: `${followupDate}, ${followupTime}`,
-    });
-    const sysMsg = {
-      id: Date.now(),
-      sender: 'SYSTEM CLINICAL AUDIT',
-      text: `🚨 Urgent Specialist Referral created for ${patient.name} → Area Hospital Paderu (${clinicianCtx.name}).`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setChatMessages((prev) => [...prev, sysMsg]);
-    broadcastWebRTCData({ type: 'chat', message: sysMsg });
-    setShowReferralModal(false);
-    setActionToast('Urgent specialist referral saved to patient EHR & queued for Oncology Review.');
-    setTimeout(() => setActionToast(''), 3500);
+  const handleConfirmTeleReferral = async () => {
+    setActionError('');
+    setIsSavingAction(true);
+    try {
+      await persistPatientAction('referrals', {
+        priority: 'urgent',
+        clinicalRationale: referralRationale.trim(),
+        appointmentDate: `${followupDate} ${followupTime}`,
+      });
+      const sysMsg = {
+        id: Date.now(),
+        sender: 'SYSTEM CLINICAL AUDIT',
+        text: `🚨 Urgent Specialist Referral created for ${patient.name} → Area Hospital Paderu (${clinicianCtx.name}).`,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setChatMessages((prev) => [...prev, sysMsg]);
+      broadcastWebRTCData({ type: 'chat', message: sysMsg });
+      setShowReferralModal(false);
+      setActionToast('Specialist referral saved to the patient record.');
+      setTimeout(() => setActionToast(''), 3500);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setIsSavingAction(false);
+    }
   };
 
-  const handleConfirmTeleFollowup = () => {
-    schedulePatientAppointment(
-      patient.id,
-      {
-        tokenNumber: `TC-${Math.floor(100 + Math.random() * 900)}`,
+  const handleConfirmTeleFollowup = async () => {
+    setActionError('');
+    setIsSavingAction(true);
+    try {
+      await persistPatientAction('appointments', {
         doctor: phcDoctorLabel,
         slotDate: followupDate,
         slotTime: followupTime,
-        facility: patient.assignedPhc?.name || 'Village Sub-Centre',
+        facility: patient.assignedPhc?.name || clinicianCtx.facility || '',
         consultType: 'teleconsult',
         priority: 'Priority',
-      },
-      `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`
-    );
-    const sysMsg = {
-      id: Date.now(),
-      sender: 'SYSTEM CLINICAL AUDIT',
-      text: `📅 Follow-up Teleconsultation booked for ${followupDate} at ${followupTime} (${patient.assignedAnm?.name || 'ANM Sub-Centre'}).`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setChatMessages((prev) => [...prev, sysMsg]);
-    broadcastWebRTCData({ type: 'chat', message: sysMsg });
-    setShowFollowupModal(false);
-    setActionToast(`Follow-up slot (${followupDate}, ${followupTime}) saved to patient timeline.`);
-    setTimeout(() => setActionToast(''), 3500);
+      });
+      const sysMsg = {
+        id: Date.now(),
+        sender: 'SYSTEM CLINICAL AUDIT',
+        text: `📅 Follow-up Teleconsultation booked for ${followupDate} at ${followupTime} (${patient.assignedAnm?.name || 'ANM Sub-Centre'}).`,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setChatMessages((prev) => [...prev, sysMsg]);
+      broadcastWebRTCData({ type: 'chat', message: sysMsg });
+      setShowFollowupModal(false);
+      setActionToast(`Follow-up appointment saved for ${followupDate} at ${followupTime}.`);
+      setTimeout(() => setActionToast(''), 3500);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setIsSavingAction(false);
+    }
   };
 
-  const phcDoctorLabel =
-    myRole === 'phc' ? `${clinicianCtx.name}` : (patientData?.assignedPhc?.medicalOfficer || 'Dr. Sandeep Kumar');
-  const specialistDoctorLabel =
-    myRole === 'specialist' ? `${clinicianCtx.name}` : 'Dr. Ananya Varma, MD';
+  const phcDoctorLabel = patient.assignedPhc?.medicalOfficer || clinicianCtx.name;
 
-  const handleSaveNotes = () => {
-    setNotesSavedToast(true);
+  const handleSaveNotes = async () => {
+    if (!consultationNotes.trim() || isSavingNote) return;
+    setActionError('');
+    setIsSavingNote(true);
     const signer = `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`;
-    appendConsultationNote(patient.id, {
-      note: consultationNotes,
-      clinicianName: clinicianCtx.name,
-      clinicianRegId: clinicianCtx.regId,
-      clinicianFacility: clinicianCtx.facility,
-      mode: callMode === '3-way' ? '3-Way Video Teleconsultation' : '2-Way Video Consultation',
-    });
-    const noteMsg = {
-      id: Date.now(),
-      sender: signer,
-      text: `📋 E-Signed Clinical Note Saved: ${consultationNotes}`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-    setChatMessages((prev) => [...prev, noteMsg]);
-    broadcastWebRTCData({ type: 'chat', message: noteMsg });
-    setTimeout(() => setNotesSavedToast(false), 2500);
+    try {
+      await persistPatientAction('notes', {
+        note: consultationNotes.trim(),
+        mode: callMode === '3-way' ? '3-Way Video Teleconsultation' : '2-Way Video Consultation',
+      });
+      setNotesSavedToast(true);
+      setConsultationNotes('');
+      const noteMsg = {
+        id: Date.now(),
+        sender: signer,
+        text: `📋 E-Signed Clinical Note Saved: ${consultationNotes}`,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setChatMessages((prev) => [...prev, noteMsg]);
+      broadcastWebRTCData({ type: 'chat', message: noteMsg });
+      setTimeout(() => setNotesSavedToast(false), 2500);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
+  const handleShareReport = async () => {
+    if (!patient.id) {
+      setActionError('Search for and select a patient before sharing a report.');
+      return;
+    }
+    setActionError('');
+    const assessment = patient.aiAssessment;
+    const reportText = [
+      'Aarogya Drishti - Patient Screening Report',
+      `Patient: ${patient.name}`,
+      `Patient ID: ${patient.id}`,
+      `Screening result: ${assessment?.classification || assessment?.triageClassification || 'No screening result recorded'}`,
+      `Finding: ${assessment?.clinicalImpression || assessment?.doctorAgreement?.notes || 'No clinical impression recorded'}`,
+      `Screening date: ${assessment?.timestamp || 'Not recorded'}`,
+    ].join('\n');
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Screening report - ${patient.name}`, text: reportText });
+        setActionToast('Screening report shared.');
+        setTimeout(() => setActionToast(''), 3500);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(reportText);
+        setActionToast('Patient screening report copied to clipboard.');
+        setTimeout(() => setActionToast(''), 3500);
+      } else {
+        throw new Error('Report sharing is not supported by this browser.');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') setActionError(error.message || 'Unable to share the report.');
+    }
   };
 
   const formatTimer = (totalSeconds) => {
@@ -2538,7 +2635,8 @@ export default function TeleconsultationSuite({
                 className="telemed-notes-input"
                 value={consultationNotes}
                 onChange={(e) => setConsultationNotes(e.target.value)}
-                placeholder="Type clinical observations, trismus assessment, or referral notes..."
+                placeholder="Enter clinical observations for this consultation..."
+                disabled={!patient.id || isSavingNote}
               />
 
               <div className="telemed-notes-foot" style={{ justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -2549,8 +2647,11 @@ export default function TeleconsultationSuite({
                   type="button"
                   className="telemed-save-notes-btn"
                   onClick={handleSaveNotes}
+                  disabled={!patient.id || !consultationNotes.trim() || isSavingNote}
                 >
-                  {notesSavedToast ? (
+                  {isSavingNote ? (
+                    <span>Saving...</span>
+                  ) : notesSavedToast ? (
                     <>
                       <Check size={14} color="#34d399" />
                       <span>Notes Saved!</span>
@@ -2563,6 +2664,18 @@ export default function TeleconsultationSuite({
                   )}
                 </button>
               </div>
+              {actionError && (
+                <p className="telemed-action-error" role="alert">{actionError}</p>
+              )}
+              {patient.clinicalNotes?.[0] && (
+                <div className="telemed-saved-note">
+                  <strong>Latest saved note</strong>
+                  <span>{patient.clinicalNotes[0].text}</span>
+                  {patient.clinicalNotes[0].timestamp && (
+                    <time>{new Date(patient.clinicalNotes[0].timestamp).toLocaleString()}</time>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Card 2: Quick Actions */}
@@ -2577,6 +2690,7 @@ export default function TeleconsultationSuite({
                   type="button"
                   className="telemed-action-tile"
                   onClick={() => setShowReportModal(true)}
+                  disabled={!patient.id || isSavingAction}
                 >
                   <FileText size={20} color="#4f46e5" />
                   <span>Share Report</span>
@@ -2586,6 +2700,7 @@ export default function TeleconsultationSuite({
                   type="button"
                   className="telemed-action-tile"
                   onClick={() => setShowReferralModal(true)}
+                  disabled={!patient.id || isSavingAction}
                 >
                   <Users size={20} color="#4f46e5" />
                   <span>Refer to Specialist</span>
@@ -2595,6 +2710,7 @@ export default function TeleconsultationSuite({
                   type="button"
                   className="telemed-action-tile"
                   onClick={() => setShowFollowupModal(true)}
+                  disabled={!patient.id || isSavingAction}
                 >
                   <Calendar size={20} color="#4f46e5" />
                   <span>Schedule Follow-up</span>
@@ -2617,26 +2733,73 @@ export default function TeleconsultationSuite({
               </h3>
             </div>
 
+            <label className="telemed-patient-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={patientSearch}
+                onChange={(event) => setPatientSearch(event.target.value)}
+                placeholder="Search patient by name or ID"
+                aria-label="Search patients by name or ID"
+              />
+            </label>
+            {patientSearchLoading && <p className="telemed-patient-search-status">Searching patient records...</p>}
+            {patientSearchError && <p className="telemed-action-error" role="alert">{patientSearchError}</p>}
+            {patientSearch.trim().length >= 2 && !patientSearchLoading && !patientSearchError && (
+              <div className="telemed-patient-search-results">
+                {patientResults.length ? patientResults.map((result) => (
+                  <button
+                    type="button"
+                    key={result.id}
+                    className="telemed-patient-search-result"
+                    onClick={() => {
+                      cachePatientRecordFromServer(result);
+                      setSelectedPatient(result);
+                      setPatientSearch('');
+                      setPatientResults([]);
+                      setPatientLoadError('');
+                      setActionError('');
+                      setReferralRationale('');
+                      setFollowupDate('');
+                      setFollowupTime('');
+                      setNotesSavedToast(false);
+                      setActionToast('');
+                    }}
+                  >
+                    <strong>{result.name || 'Patient'}</strong>
+                    <span>{result.id}</span>
+                  </button>
+                )) : <p className="telemed-patient-search-status">No matching patient records.</p>}
+              </div>
+            )}
+
             <div className="telemed-patient-body">
               <div>
-                <h4 className="telemed-patient-name">{patient.name || 'Lakshmi Devi'}</h4>
-                <div className="telemed-patient-meta">
-                  Age: {patient.age || '--'} | {patient.gender || (typeof patient.ageSex === 'string' && patient.ageSex.includes('F') ? 'Female' : 'Male')}
-                </div>
+                <h4 className="telemed-patient-name">{pData.name || activeCall?.patientName || 'No patient selected'}</h4>
+                {pData.id && (
+                  <div className="telemed-patient-meta">
+                    Age: {patient.age || '--'} | {patient.gender || '--'}
+                  </div>
+                )}
                 <div className="telemed-patient-field">
-                  <strong>Patient ID:</strong> {patient.id || 'General Session'}
+                  <strong>Patient ID:</strong> {pData.id || activeCall?.patientId || 'Search to select a patient'}
                 </div>
-                <div className="telemed-patient-field">
-                  <strong>Mobile:</strong> {patient.phone || 'Not provided'}
-                </div>
+                {patient.phone && (
+                  <div className="telemed-patient-field">
+                    <strong>Mobile:</strong> {patient.phone}
+                  </div>
+                )}
               </div>
 
-              <img
-                src={patient.avatar || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80'}
-                alt={patient.name || 'Lakshmi Devi'}
-                className="telemed-patient-avatar"
-              />
+              {patient.avatar && (
+                <img
+                  src={resolveMediaUrl(patient.avatar)}
+                  alt={patient.name}
+                  className="telemed-patient-avatar"
+                />
+              )}
             </div>
+            {patientLoadError && <p className="telemed-action-error" role="alert">{patientLoadError}</p>}
           </div>
 
           {/* Card 2: Medical History */}
@@ -2649,33 +2812,35 @@ export default function TeleconsultationSuite({
             </div>
 
             <div className="telemed-history-list">
-              <div className="telemed-history-item">
-                <span className="telemed-history-label">
-                  <Calendar size={13} color="#6366f1" />
-                  <span>Oral Lesion Screening</span>
-                </span>
-                <span className="telemed-history-val">: {pData.registeredDate || 'Recent Camp'}</span>
-              </div>
-
-              <div className="telemed-history-item">
-                <span className="telemed-history-label">
-                  <AlertTriangle size={13} color="#ea580c" />
-                  <span>Tobacco Habit</span>
-                </span>
-                <span className="telemed-history-val">
-                  : {patient.exposureHistory?.[0]?.label || 'Tobacco / Betel Habit'}
-                </span>
-              </div>
-
-              <div className="telemed-history-item">
-                <span className="telemed-history-label">
-                  <Activity size={13} color="#ef4444" />
-                  <span>Primary Finding</span>
-                </span>
-                <span className="telemed-history-val">
-                  : {patient.symptoms?.[0]?.label || 'Buccal Mucosal Plaque'}
-                </span>
-              </div>
+              {patient.id ? (
+                <>
+                  {pData.registeredDate && (
+                    <div className="telemed-history-item">
+                      <span className="telemed-history-label"><Calendar size={13} color="#6366f1" /> Registered</span>
+                      <span className="telemed-history-val">{pData.registeredDate}</span>
+                    </div>
+                  )}
+                  <div className="telemed-history-item">
+                    <span className="telemed-history-label"><AlertTriangle size={13} color="#ea580c" /> Habits / Exposures</span>
+                    <span className="telemed-history-val">{patient.exposureHistory.map((item) => item?.label || item).filter(Boolean).join(', ') || 'Not recorded'}</span>
+                  </div>
+                  <div className="telemed-history-item">
+                    <span className="telemed-history-label"><Activity size={13} color="#ef4444" /> Symptoms / Findings</span>
+                    <span className="telemed-history-val">{patient.symptoms.map((item) => item?.label || item).filter(Boolean).join(', ') || 'Not recorded'}</span>
+                  </div>
+                  {(pData.timeline || []).slice(0, 3).map((entry, index) => (
+                    <div className="telemed-history-event" key={`${entry.action || 'event'}-${index}`}>
+                      <strong>{entry.action || 'Patient record update'}</strong>
+                      <span>{[entry.date, entry.details].filter(Boolean).join(' · ')}</span>
+                    </div>
+                  ))}
+                  {!patient.exposureHistory.length && !patient.symptoms.length && !pData.timeline?.length && !pData.registeredDate && (
+                    <div className="telemed-history-empty">No medical history recorded.</div>
+                  )}
+                </>
+              ) : (
+                <div className="telemed-history-empty">Search for a patient to view their medical history.</div>
+              )}
             </div>
           </div>
 
@@ -2687,25 +2852,31 @@ export default function TeleconsultationSuite({
                 <span>AI Screening Result</span>
               </h3>
               <span className={`telemed-ai-result-badge ${patient.aiAssessment?.finding === 'suspicious_finding' ? 'high-risk' : ''}`}>
-                {patient.aiAssessment?.classification
-                  ? `AI screening: ${patient.aiAssessment.classification}`
-                  : 'No saved AI screening'}
+                {patient.aiAssessment?.classification || patient.aiAssessment?.triageClassification || 'No screening record'}
               </span>
             </div>
 
             <div className="telemed-ai-desc">
-              {patient.aiAssessment?.doctorAgreement?.notes ||
-                patient.aiAssessment?.classification ||
-                'No image-based assessment is available in this record. Arrange a clinician examination.'}
+              {patient.aiAssessment
+                ? patient.aiAssessment.doctorAgreement?.notes ||
+                  patient.aiAssessment.clinicalImpression ||
+                  patient.aiAssessment.summaryNarrative ||
+                  patient.aiAssessment.classification ||
+                  'Screening record saved without a narrative.'
+                : patient.id
+                  ? 'No screening record is saved for this patient.'
+                  : 'Select a patient to view screening results.'}
             </div>
 
-            <span
+            <button
+              type="button"
               className="telemed-ai-report-link"
               onClick={() => setShowReportModal(true)}
+              disabled={!patient.id}
             >
               <span>View Report</span>
               <span>→</span>
-            </span>
+            </button>
           </div>
 
           {/* Card 4: In-Call Live Chat */}
@@ -2748,7 +2919,7 @@ export default function TeleconsultationSuite({
         </aside>
       </main>
 
-      {/* MODAL 1: VIEW REPORT & ORAL FREEZE-FRAME */}
+      {/* MODAL 1: PATIENT SCREENING REPORT */}
       {showReportModal && (
         <div
           style={{
@@ -2777,7 +2948,7 @@ export default function TeleconsultationSuite({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Sparkles size={20} color="#4f46e5" />
                 <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
-                  Oral Lesion Freeze-Frame & Gemini AI Analysis
+                  Patient Screening Report
                 </h3>
               </div>
               <button
@@ -2789,27 +2960,42 @@ export default function TeleconsultationSuite({
               </button>
             </div>
 
-            <div style={{ borderRadius: '12px', overflow: 'hidden', height: '220px', background: '#000', marginBottom: '14px' }}>
-              <img
-                src={capturedOralPhoto}
-                alt="Captured Oral Freeze-Frame"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            </div>
+            {capturedOralPhoto ? (
+              <div style={{ borderRadius: '12px', overflow: 'hidden', height: '220px', background: '#000', marginBottom: '14px' }}>
+                <img
+                  src={capturedOralPhoto}
+                  alt={`Screening image for ${patient.name}`}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
+              </div>
+            ) : (
+              <p style={{ color: '#64748b', fontSize: '13px' }}>No screening image is saved on this patient record.</p>
+            )}
 
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-                <strong style={{ fontSize: '13px', color: '#0f172a' }}>Triage Classification:</strong>
+                <strong style={{ fontSize: '13px', color: '#0f172a' }}>Patient:</strong>
                 <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '13px' }}>
-                  {patient.aiAssessment?.triageClassification || patient.aiAssessment?.classification || 'No screening result available'}
+                  {patient.name} ({patient.id || 'No patient ID'})
                 </span>
+              </div>
+              <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '6px' }}>
+                Screening result: {patient.aiAssessment?.classification || patient.aiAssessment?.triageClassification || 'No screening record'}
               </div>
               <div style={{ fontSize: '12px', color: '#475569', lineHeight: 1.5 }}>
                 {patient.aiAssessment?.doctorAgreement?.notes ||
-                  'AI visual inspection identified localized mucosal thickening with irregular margins. Correlate with teleconsult oral evaluation.'}
+                  patient.aiAssessment?.clinicalImpression ||
+                  patient.aiAssessment?.summaryNarrative ||
+                  'No screening narrative is saved on this patient record.'}
               </div>
+              {patient.aiAssessment?.timestamp && (
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '8px' }}>
+                  Recorded: {new Date(patient.aiAssessment.timestamp).toLocaleString()}
+                </div>
+              )}
             </div>
 
+            {actionError && <p className="telemed-action-error" role="alert">{actionError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
@@ -2829,10 +3015,8 @@ export default function TeleconsultationSuite({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  handleOrderBiopsy();
-                  setShowReportModal(false);
-                }}
+                onClick={handleShareReport}
+                disabled={!patient.id}
                 style={{
                   background: '#4f46e5',
                   color: '#ffffff',
@@ -2844,7 +3028,8 @@ export default function TeleconsultationSuite({
                   cursor: 'pointer',
                 }}
               >
-                Endorse Biopsy Order
+                <Share2 size={14} style={{ verticalAlign: 'middle', marginRight: '6px' }} />
+                Share / Copy Report
               </button>
             </div>
           </div>
@@ -2879,8 +3064,34 @@ export default function TeleconsultationSuite({
               rows={3}
               value={referralRationale}
               onChange={(e) => setReferralRationale(e.target.value)}
+              placeholder="Document the clinical reason for referral."
+              required
               style={{ width: '100%', padding: '8px 10px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '12.5px', marginBottom: '14px' }}
             />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+              <label style={{ fontSize: '11.5px', fontWeight: 700 }}>
+                Referral appointment date
+                <input
+                  type="date"
+                  value={followupDate}
+                  min={minAppointmentDate}
+                  onChange={(event) => setFollowupDate(event.target.value)}
+                  required
+                  style={{ display: 'block', width: '100%', padding: '7px 10px', marginTop: '4px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                />
+              </label>
+              <label style={{ fontSize: '11.5px', fontWeight: 700 }}>
+                Appointment time
+                <input
+                  type="time"
+                  value={followupTime}
+                  onChange={(event) => setFollowupTime(event.target.value)}
+                  required
+                  style={{ display: 'block', width: '100%', padding: '7px 10px', marginTop: '4px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                />
+              </label>
+            </div>
+            {actionError && <p className="telemed-action-error" role="alert">{actionError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
@@ -2892,9 +3103,10 @@ export default function TeleconsultationSuite({
               <button
                 type="button"
                 onClick={handleConfirmTeleReferral}
+                disabled={!patient.id || !referralRationale.trim() || !followupDate || !followupTime || isSavingAction}
                 style={{ background: '#4f46e5', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
               >
-                Confirm Specialist Referral
+                {isSavingAction ? 'Saving...' : 'Confirm Specialist Referral'}
               </button>
             </div>
           </div>
@@ -2920,28 +3132,33 @@ export default function TeleconsultationSuite({
               Schedule Clinical Follow-Up Visit
             </h3>
             <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 12px 0' }}>
-              With <strong>{patient.assignedAnm?.name || 'ANM Lakshmi Devi'}</strong> at {patient.assignedPhc?.name || 'PHC Sub-Centre'}.
+              {patient.assignedAnm?.name && <>With <strong>{patient.assignedAnm.name}</strong></>}
+              {patient.assignedPhc?.name && <> at {patient.assignedPhc.name}</>}.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px' }}>Date / Day</label>
                 <input
-                  type="text"
+                  type="date"
                   value={followupDate}
+                  min={minAppointmentDate}
                   onChange={(e) => setFollowupDate(e.target.value)}
+                  required
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                 />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, marginBottom: '4px' }}>Slot Time</label>
                 <input
-                  type="text"
+                  type="time"
                   value={followupTime}
                   onChange={(e) => setFollowupTime(e.target.value)}
+                  required
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                 />
               </div>
             </div>
+            {actionError && <p className="telemed-action-error" role="alert">{actionError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
                 type="button"
@@ -2953,9 +3170,10 @@ export default function TeleconsultationSuite({
               <button
                 type="button"
                 onClick={handleConfirmTeleFollowup}
+                disabled={!patient.id || !followupDate || !followupTime || isSavingAction}
                 style={{ background: '#0d9488', color: '#fff', border: 'none', padding: '8px 18px', borderRadius: '8px', cursor: 'pointer', fontWeight: 800 }}
               >
-                Confirm Follow-Up
+                {isSavingAction ? 'Saving...' : 'Confirm Follow-Up'}
               </button>
             </div>
           </div>

@@ -1353,6 +1353,18 @@ function savePatients(list, fromVerifiedServer = false) {
   }
 }
 
+export function cachePatientRecordFromServer(patient) {
+  if (!patient?.id || typeof window === 'undefined') return;
+  const patients = getAllPatients();
+  const index = patients.findIndex((entry) => entry.id === patient.id);
+  if (index === -1) {
+    savePatients([patient, ...patients]);
+  } else {
+    patients[index] = patient;
+    savePatients(patients);
+  }
+}
+
 // Resolve designated ANM and PHC based on Mandal and Village (Module A)
 export function resolveGeoRouting(mandalName, villageName) {
   const mandalObj = ITDA_PADERU_MANDALS.find(
