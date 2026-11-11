@@ -178,6 +178,36 @@ export const DEPARTMENT_CONFIGS = {
       return `sysadmin.asr.${nameSlug}`;
     },
   },
+  diagnostic_center: {
+    id: 'diagnostic_center',
+    label: 'Diagnostic Centre Laboratory Staff',
+    shortLabel: 'Diagnostic Centre',
+    badgeColor: '#0d9488',
+    bgColor: '#ccfbf1',
+    prefix: 'lab.center.',
+    example: 'lab.center.paderu.lakshmi',
+    uniqueFeatureDescription: 'Laboratory operations access for the assigned diagnostic centre.',
+    regPrefix: 'LAB-',
+    defaultFacilitySuffix: 'Diagnostic Centre',
+    validate: (username) => /^lab\.center\.[a-z0-9._-]+$/i.test(username || ''),
+    generateUsername: (name = '', mandal = '') =>
+      `lab.center.${mandal.toLowerCase().replace(/[^a-z0-9]/g, '') || 'paderu'}.${extractNameSlug(name, 'technician')}`,
+  },
+  diagnostic_pathologist: {
+    id: 'diagnostic_pathologist',
+    label: 'Authorized Diagnostic Pathologist',
+    shortLabel: 'Pathologist',
+    badgeColor: '#0284c7',
+    bgColor: '#e0f2fe',
+    prefix: 'lab.pathologist.',
+    example: 'lab.pathologist.paderu.ananya',
+    uniqueFeatureDescription: 'Authorized pathology report verification and critical-result confirmation.',
+    regPrefix: 'APMC-PATH-',
+    defaultFacilitySuffix: 'Diagnostic Centre',
+    validate: (username) => /^lab\.pathologist\.[a-z0-9._-]+$/i.test(username || ''),
+    generateUsername: (name = '', mandal = '') =>
+      `lab.pathologist.${mandal.toLowerCase().replace(/[^a-z0-9]/g, '') || 'paderu'}.${extractNameSlug(name, 'pathologist')}`,
+  },
 };
 
 function buildSeedAccounts() {
@@ -273,7 +303,50 @@ function buildSeedAccounts() {
       lastLogin: 'Active now',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
     },
+    {
+      id: 'EMP-LAB-001',
+      designation: 'diagnostic_center',
+      role: 'Diagnostic Centre Laboratory Technician',
+      name: 'Lakshmi N. Rao',
+      username: 'lab.center.paderu.lakshmi',
+      passwordHash: hashPassword('Lab@2026!', 'seed_lab_001_salt'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'Aarogya Diagnostic Centre, Paderu',
+      regId: 'LAB-ASR-001',
+      phone: '+91 89123 44001',
+      email: 'lab.paderu@aarogyadrishti.in',
+      status: 'Active',
+      createdAt: '2026-03-01T08:30:00.000Z',
+      lastLogin: 'Never',
+      avatar: '',
+    },
+    {
+      id: 'EMP-PATH-001',
+      designation: 'diagnostic_pathologist',
+      role: 'Authorized Pathologist',
+      name: 'Dr. Ananya Varma',
+      username: 'lab.pathologist.paderu.ananya',
+      passwordHash: hashPassword('Path@2026!', 'seed_path_001_salt'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'Aarogya Diagnostic Centre, Paderu',
+      regId: 'APMC-PATH-2026-001',
+      phone: '+91 89123 44002',
+      email: 'pathologist.paderu@aarogyadrishti.in',
+      status: 'Active',
+      createdAt: '2026-03-01T08:30:00.000Z',
+      lastLogin: 'Never',
+      avatar: '',
+    },
   ];
+}
+
+function getOfflineSeedAccounts() {
+  const accounts = buildSeedAccounts();
+  return import.meta.env?.PROD
+    ? accounts.filter((employee) => employee.id !== 'EMP-LAB-001' && employee.id !== 'EMP-PATH-001')
+    : accounts;
 }
 
 /**
@@ -317,7 +390,7 @@ export function getEmployees() {
   try {
     const raw = getStorageItem(STORAGE_KEY);
     if (!raw) {
-      const seeds = buildSeedAccounts();
+      const seeds = getOfflineSeedAccounts();
       setStorageItem(STORAGE_KEY, JSON.stringify(seeds));
       return seeds;
     }
@@ -328,18 +401,23 @@ export function getEmployees() {
         const { emp, changed } = sanitizeAndMigrateEmployee(item);
         if (changed) anyMigrated = true;
         return emp;
-      });
-      if (anyMigrated) {
-        setStorageItem(STORAGE_KEY, JSON.stringify(migrated));
+      }).filter((employee) => !import.meta.env?.PROD || (employee.id !== 'EMP-LAB-001' && employee.id !== 'EMP-PATH-001'));
+      const existingIds = new Set(migrated.map((employee) => employee.id));
+      const newDemoAccounts = getOfflineSeedAccounts().filter(
+        (employee) => employee.id === 'EMP-LAB-001' || employee.id === 'EMP-PATH-001'
+      );
+      const combined = [...migrated, ...newDemoAccounts.filter((employee) => !existingIds.has(employee.id))];
+      if (anyMigrated || combined.length !== migrated.length) {
+        setStorageItem(STORAGE_KEY, JSON.stringify(combined));
       }
-      return migrated;
+      return combined;
     }
-    const seeds = buildSeedAccounts();
+    const seeds = getOfflineSeedAccounts();
     setStorageItem(STORAGE_KEY, JSON.stringify(seeds));
     return seeds;
   } catch (err) {
     console.error('Error reading employee accounts:', err);
-    return buildSeedAccounts();
+    return getOfflineSeedAccounts();
   }
 }
 

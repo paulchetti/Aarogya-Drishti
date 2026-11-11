@@ -10,6 +10,7 @@ import SpecialistDashboard from './components/Dashboard/SpecialistDashboard';
 import DistrictAdminDashboard from './components/Dashboard/DistrictAdminDashboard';
 import DiagnosticCentreDashboard from './components/diagnostic/DiagnosticCentreDashboard';
 import SystemAdminDashboard from './components/Dashboard/SystemAdminDashboard';
+import DiagnosticCentreDashboard from './components/Dashboard/DiagnosticCentreDashboard';
 import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
 import ANMPortalLayout from './components/anm/ANMPortalLayout';
 import IncomingCallNotifier from './components/clinical/IncomingCallNotifier';
@@ -139,6 +140,8 @@ export default function App() {
         title = 'Aarogya Drishti | District Health Office';
       } else if (viewMode === 'system_admin_dashboard') {
         title = 'Aarogya Drishti | System Settings & Security';
+      } else if (viewMode === 'diagnostic_centre_dashboard') {
+        title = 'Aarogya Drishti | Diagnostic Centre';
       } else if (viewMode === 'anm_portal') {
         title = 'Aarogya Drishti | Village Health Worker (ANM)';
       } else if (viewMode === 'diagnostic_centre_dashboard') {
@@ -278,6 +281,21 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80',
       };
       showToast('Demo Mode: Opened System Settings & Security Portal');
+    } else if (targetMode === 'diagnostic_centre_dashboard') {
+      demoUser = {
+        id: 'EMP-LAB-001',
+        name: 'Lakshmi N. Rao',
+        fullName: 'Lakshmi N. Rao',
+        email: 'lab.paderu@aarogyadrishti.in',
+        role: 'diagnostic_center',
+        roleLabel: 'Diagnostic Centre Laboratory Technician',
+        designation: 'diagnostic_center',
+        regId: 'LAB-ASR-001',
+        facility: 'Aarogya Diagnostic Centre, Paderu',
+        mandal: 'Paderu',
+        labPermissions: [],
+      };
+      showToast('Demo Mode: Opened Diagnostic Centre Dashboard (demo data)');
     } else if (targetMode === 'anm_portal') {
       demoUser = {
         id: 'EMP-ANM-001',
@@ -513,6 +531,7 @@ export default function App() {
           { key: 'specialist_dashboard', label: language === 'te' ? '🔬 హాస్పిటల్ స్పెషలిస్ట్' : '🔬 Specialist' },
           { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా ఆఫీస్' : '🏛️ DMHO' },
           { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ SysAdmin' },
+          { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్' : '🧪 Diagnostic Centre' },
           { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ ANM' },
           { key: 'diagnostic_centre_dashboard', label: '🧪 Diagnostic Centre' },
           { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Citizen' },
@@ -758,6 +777,24 @@ export default function App() {
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <SystemAdminDashboard
+            user={user}
+            demoMode={demoMode}
+            onToast={showToast}
+            onSwitchDashboard={handleSwitchDashboard}
+            onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
+          />
+          {renderChangePasswordModal()}
+          <Toast message={toast.message} visible={toast.visible} />
+        </div>
+      );
+    }
+
+    if (viewMode === 'diagnostic_centre_dashboard') {
+      return (
+        <div style={{ position: 'relative' }}>
+          {renderFloatingSwitcher()}
+          <DiagnosticCentreDashboard
             user={user}
             demoMode={demoMode}
             onToast={showToast}
