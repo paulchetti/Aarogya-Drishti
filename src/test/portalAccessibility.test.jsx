@@ -41,7 +41,7 @@ vi.mock('../components/Dashboard/AIChatBot.jsx', () => ({
   default: () => null,
 }));
 vi.mock('../components/Dashboard/ScreeningModal.jsx', () => ({
-  default: () => null,
+  default: ({ isOpen }) => (isOpen ? <div>Oral screening modal opened</div> : null),
 }));
 
 import ANMPortalLayout from '../components/anm/ANMPortalLayout.jsx';
@@ -96,6 +96,14 @@ describe('ANM and Citizen portal tiles', () => {
     await tabTo(user, tile);
     await user.keyboard('{Enter}');
     expect(await screen.findByText('ANM enrollment view opened')).toBeInTheDocument();
+  });
+
+  it('opens the guarded oral image screening flow from the ANM portal', async () => {
+    const user = userEvent.setup();
+    renderPortal(<ANMPortalLayout user={{ name: 'ANM Test' }} />);
+
+    await user.click(screen.getByRole('button', { name: /AI Oral Image Screening/i }));
+    expect(await screen.findByText('Oral screening modal opened')).toBeInTheDocument();
   });
 
   it('opens the Citizen intake view when its tile is clicked', async () => {
