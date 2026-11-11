@@ -414,6 +414,7 @@
 
 /* Individual Feature Cards */
 .patient-feature-card {
+  appearance: none;
   background: #ffffff;
   border-radius: 20px;
   border: 1px solid var(--portal-card-border);
@@ -428,6 +429,16 @@
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.patient-feature-card:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+  z-index: 1;
 }
 
 .patient-feature-card:hover {

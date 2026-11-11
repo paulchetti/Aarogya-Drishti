@@ -386,11 +386,9 @@ export default function CitizenPortalLayout({
           {/* 3. THE 5 SERVICE ACTION CARDS GRID (3 columns x 2 rows) */}
           <div className="patient-cards-grid">
             {/* ROW 1: CARD 1 - Patient Intake & Registration */}
-            <div
+            <button type="button"
               className="patient-feature-card card-intake"
               onClick={() => setActiveModule('intake')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-orange">
                 <UserPlus size={24} strokeWidth={2.2} />
@@ -414,14 +412,12 @@ export default function CitizenPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* ROW 1: CARD 2 - EHR History & Active Prescriptions */}
-            <div
+            <button type="button"
               className="patient-feature-card card-ehr"
               onClick={() => setActiveModule('ehr')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-blue">
                 <FileText size={24} strokeWidth={2.2} />
@@ -445,14 +441,12 @@ export default function CitizenPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* ROW 1: CARD 3 - Scheduled Consultations */}
-            <div
+            <button type="button"
               className="patient-feature-card card-consult"
               onClick={() => setActiveModule('consultations')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-green">
                 <CalendarCheck size={24} strokeWidth={2.2} />
@@ -476,14 +470,12 @@ export default function CitizenPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* ROW 2: CARD 4 - Clinical Intake Questionnaire & Triage */}
-            <div
+            <button type="button"
               className="patient-feature-card card-questionnaire"
               onClick={() => setActiveModule('questionnaire')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-purple">
                 <ClipboardList size={24} strokeWidth={2.2} />
@@ -507,14 +499,12 @@ export default function CitizenPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* ROW 2: CARD 5 - Tele consult suite */}
-            <div
+            <button type="button"
               className="patient-feature-card card-teleconsult"
               onClick={() => setActiveModule('teleconsult')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-coral">
                 <Video size={24} strokeWidth={2.2} />
@@ -538,7 +528,7 @@ export default function CitizenPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* ROW 2: COLUMN 3 - Source Image 2: Doctor & Patient Consultation (Replaced Stethoscope) */}
             <div
