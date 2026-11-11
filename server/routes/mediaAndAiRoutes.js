@@ -83,7 +83,14 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  // Gemini 2.0 Flash was shut down and 2.5 access is restricted for new
+  // projects. Prefer current multimodal Flash models, while retaining 2.5 as
+  // a compatibility fallback for established projects.
+  const modelsToTry = [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+  ];
   let lastError = null;
   for (const model of modelsToTry) {
     try {
