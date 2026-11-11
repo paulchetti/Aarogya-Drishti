@@ -31,6 +31,8 @@ function viewModeForDesignation(designation) {
       return 'diagnostic_centre_dashboard';
     case 'anm':
       return 'anm_portal';
+    case 'diagnostic_centre':
+      return 'diagnostic_centre_dashboard';
     case 'citizen':
     case 'patient':
       return 'patient';

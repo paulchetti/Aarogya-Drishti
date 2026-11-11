@@ -52,6 +52,12 @@ function extractNameSlug(name = '', fallback = 'user') {
 }
 
 export const DEPARTMENT_CONFIGS = {
+  diagnostic_centre: {
+    id: 'diagnostic_centre', label: 'Diagnostic Centre', shortLabel: 'Diagnostic Centre', badgeColor: '#0d9488', bgColor: '#ccfbf1',
+    prefix: 'diag.centre.', example: 'diag.centre.paderu.meera', uniqueFeatureDescription: 'Diagnostic-centre staff account for authorized laboratory workflows.', regPrefix: 'APMC-PATH-', defaultFacilitySuffix: 'District Diagnostic Centre',
+    validate: (username) => /^diag\.centre\.[a-z0-9._-]+\.[a-z0-9._-]+$/.test(String(username).trim().toLowerCase()),
+    generateUsername: (name = '', mandal = '') => `diag.centre.${mandal.toLowerCase().replace(/[^a-z0-9]/g, '') || 'paderu'}.${extractNameSlug(name, 'staff')}`,
+  },
   anm: {
     id: 'anm',
     label: 'Village Health Worker (ANM / ASHA)',

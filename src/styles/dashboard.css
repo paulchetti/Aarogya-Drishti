@@ -1578,3 +1578,25 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Diagnostic Centre extension — uses the shared dashboard tokens above. */
+.diagnostic-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.diagnostic-module, .diagnostic-form { position: relative; z-index: 1; }
+.diagnostic-tools { display: flex; gap: 8px; align-items: center; }
+.search-wrap { display: flex; align-items: center; gap: 6px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 8px; color: #64748b; background: #fff; }
+.search-wrap input, .diagnostic-tools select, .diagnostic-field input, .diagnostic-field select, .diagnostic-field textarea { border: 1px solid #dbe4ec; border-radius: 7px; padding: 8px 9px; font: inherit; color: #334155; background: #fff; }
+.search-wrap input { border: 0; outline: 0; padding: 0; width: 170px; font-size: 11px; }
+.diagnostic-table-wrap { overflow-x: auto; }
+.diagnostic-table-wrap .patient-table { min-width: 900px; }
+.patient-table small { color: #64748b; font-size: 10px; }
+.row-actions { white-space: nowrap; }
+.row-actions button, .form-actions button, .critical-alert button, .table-header > button { border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; padding: 5px 8px; margin-right: 4px; color: #334155; cursor: pointer; font-size: 10.5px; font-weight: 700; }
+.row-actions button.primary, .form-actions .primary, .table-header > button.primary { background: #0d9488; border-color: #0d9488; color: #fff; }
+.pagination { display: flex; justify-content: flex-end; align-items: center; gap: 5px; padding-top: 12px; color: #64748b; font-size: 10px; }
+.pagination button { border: 1px solid #e2e8f0; background: #fff; border-radius: 5px; padding: 3px 7px; cursor: pointer; }.pagination button.active { background:#f97316;color:white;border-color:#f97316; }
+.bar-chart { height: 175px; display: flex; align-items: flex-end; justify-content: space-around; gap: 10px; padding: 10px 4px 0; border-bottom: 1px solid #edf2f7; }
+.bar-col { height: 100%; flex: 1; display: flex; min-width: 22px; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; color: #64748b; font-size: 9px; }.bar-col i { display: block; width: min(30px, 80%); min-height: 6px; background: linear-gradient(#2dd4bf,#0d9488); border-radius: 5px 5px 0 0; }.bar-col i.orange { background: linear-gradient(#fb923c,#ea580c); }.bar-col span { color: #0f766e; font-weight: 700; }.bar-col small { font-size: 8px; white-space: nowrap; }
+.access-note { padding: 5px 9px; background:#ecfdf5; color:#047857; border-radius: 14px; font-size:10px; font-weight:700; }
+.form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }.diagnostic-field { display:flex; flex-direction:column; gap:5px; font-size:11px; color:#475569; font-weight:700; }.diagnostic-field textarea { min-height:80px; resize:vertical; }.form-actions { display:flex; justify-content:flex-end; gap:7px; margin-top:18px; }.diagnostic-form .table-header p { color:#64748b; font-size:11px; margin:4px 0 0; }.module-copy { color:#64748b; font-size:12px; line-height:1.55; max-width:850px; }.critical-alert { display:flex; align-items:center; gap:12px; margin:16px 0; padding:13px; border-radius:10px; border:1px solid #fecaca; background:#fff1f2; color:#991b1b; font-size:11px; }.critical-alert svg { flex: 0 0 auto; }.critical-alert button { margin-left:auto; color:#fff; background:#dc2626; border-color:#dc2626; }.detail-list p { font-size:12px; color:#475569; margin:8px 0; }.detail-list b { color:#0f172a; text-transform:capitalize; }
+@media (max-width: 1250px) { .diagnostic-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .diagnostic-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }.diagnostic-tools { width:100%; flex-wrap:wrap; }.search-wrap { flex:1; }.form-grid { grid-template-columns: 1fr; }.critical-alert { align-items:flex-start; flex-wrap:wrap; }.critical-alert button { margin-left:0; }.bar-col small { transform:rotate(-30deg); margin-top:7px; } }
