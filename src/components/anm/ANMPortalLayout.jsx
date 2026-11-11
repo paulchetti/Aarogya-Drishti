@@ -483,6 +483,27 @@ export default function ANMPortalLayout({
               </div>
             </button>
 
+            {/* CARD: Oral Screening Test */}
+            <button type="button"
+              className="patient-feature-card"
+              onClick={() => setActiveModule('ncd_screening')}
+            >
+              <div className="patient-card-icon-badge badge-rose">
+                <HeartPulse size={24} strokeWidth={2.2} />
+              </div>
+              <div className="patient-card-text-group">
+                <div className="patient-card-title">
+                  {language === 'te' ? <>నోటి క్యాన్సర్ స్క్రీనింగ్</> : <>Oral Screening Test</>}
+                </div>
+                <div className="patient-card-subtitle">
+                  {language === 'te' ? 'నోటి పరీక్షను నమోదు చేసి అనుమానాస్పద గాయాలను గుర్తించండి' : 'Record an oral exam and flag suspicious lesions'}
+                </div>
+              </div>
+              <div className="patient-card-arrow-circle">
+                <ChevronRight size={16} strokeWidth={2.4} />
+              </div>
+            </button>
+
             {/* CARD 5: Pending Follow-ups */}
             <button type="button"
               className="patient-feature-card"

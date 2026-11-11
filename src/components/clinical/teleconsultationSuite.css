@@ -526,6 +526,30 @@
   background: #4338ca;
 }
 
+.telemed-save-notes-btn:disabled,
+.telemed-action-tile:disabled,
+.telemed-ai-report-link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.telemed-action-error {
+  margin: 8px 0;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.telemed-saved-note {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 /* Quick Actions Card */
 .telemed-actions-card {
   background: #fbfbfe;
@@ -618,6 +642,65 @@
   gap: 12px;
 }
 
+.telemed-patient-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #e0e7ff;
+  border-radius: 10px;
+  color: #6366f1;
+}
+
+.telemed-patient-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  color: #1e293b;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+.telemed-patient-search-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 150px;
+  margin-bottom: 10px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.telemed-patient-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: #fff;
+  color: #1e293b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.telemed-patient-search-result:hover {
+  background: #eef2ff;
+}
+
+.telemed-patient-search-result span,
+.telemed-patient-search-status {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.telemed-patient-search-status {
+  margin: 4px 0 10px;
+}
+
 .telemed-patient-name {
   font-size: 16px;
   font-weight: 800;
@@ -679,6 +762,22 @@
 .telemed-history-val {
   font-weight: 700;
   color: #0f172a;
+  text-align: right;
+}
+
+.telemed-history-event {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-top: 1px dashed #e2e8f0;
+  font-size: 11px;
+}
+
+.telemed-history-event span,
+.telemed-history-empty {
+  color: #64748b;
+  line-height: 1.4;
 }
 
 /* AI Screening Result Card */
@@ -719,6 +818,13 @@
 
 .telemed-ai-report-link:hover {
   text-decoration: underline;
+}
+
+.telemed-ai-report-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
 }
 
 /* In-Call Live Chat Card */
@@ -971,4 +1077,3 @@
     align-items: flex-start;
   }
 }
-
