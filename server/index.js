@@ -63,7 +63,12 @@ function isOriginAllowed(origin) {
   try {
     const parsed = new URL(origin);
     if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
-    if (parsed.protocol === 'https:' && (parsed.hostname.endsWith('.netlify.app') || parsed.hostname.endsWith('.onrender.com'))) {
+    if (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname.endsWith('.netlify.app') ||
+        parsed.hostname.endsWith('.onrender.com') ||
+        parsed.hostname.endsWith('.vercel.app'))
+    ) {
       return true;
     }
   } catch {
