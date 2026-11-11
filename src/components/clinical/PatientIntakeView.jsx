@@ -24,10 +24,12 @@ import {
   syncPatientsFromServer,
   TERTIARY_SPECIALIST_CENTER,
 } from '../../services/referralRoutingService';
+import InlineOralScreeningSection, {
+  buildInlinePatientScreeningFields,
+} from '../common/InlineOralScreeningSection';
 
 export default function PatientIntakeView({
   onStartTeleconsult,
-  onOpenScreening,
   currentUser = null,
   matchedPatient = null,
   isCitizen = false,
@@ -40,6 +42,13 @@ export default function PatientIntakeView({
   const [toastMessage, setToastMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inlineScreening, setInlineScreening] = useState({
+    site: '',
+    image: null,
+    isSampleImage: false,
+    aiResult: null,
+  });
+  const [screeningResetKey, setScreeningResetKey] = useState(0);
 
   // Form State strictly adhering to Hackathon PDF Module A
   const [formData, setFormData] = useState({
@@ -236,6 +245,11 @@ export default function PatientIntakeView({
       });
     }
 
+    const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
+      ...inlineScreening,
+      currentUser,
+    });
+
     // Call service to register and auto-route to SQLite
     try {
       const regResult = await registerPatient({
@@ -250,6 +264,8 @@ export default function PatientIntakeView({
         village: formData.village,
         exposureHistory,
         symptoms,
+        oralPhotos,
+        aiAssessment,
         consents: {
           examinationConsent: formData.examinationConsent,
           imagingConsent: formData.photoConsent,
@@ -264,6 +280,8 @@ export default function PatientIntakeView({
       setPatients(getAllPatients());
       setSelectedPatientForCard(createdPatient);
       setShowForm(false);
+      setInlineScreening({ site: '', image: null, isSampleImage: false, aiResult: null });
+      setScreeningResetKey((prev) => prev + 1);
       setToastMessage(
         language === 'te'
           ? `రోగి ${formData.name} విజయవంతంగా నమోదయ్యారు! దరఖాస్తు సంబంధిత ANM (${routing.anm.name}) మరియు PHC (${routing.phc.name})కి పంపబడింది.`
@@ -731,11 +749,27 @@ export default function PatientIntakeView({
             </div>
           </div>
 
-          {/* Section 4: Mandatory Consents */}
+          {/* Section 4: Inline AI Oral Cavity Screening */}
+          <InlineOralScreeningSection
+            sectionNumber="4"
+            habitsSummary={[
+              formData.chewingTobacco && 'Tobacco Chewing',
+              formData.reverseSmoking && 'Reverse Smoking (Adda Poga)',
+              formData.arecaNut && 'Areca Nut / Betel Quid',
+              formData.alcoholConsumption && 'Alcohol Consumption',
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            photoConsentGranted={formData.photoConsent}
+            resetKey={screeningResetKey}
+            onScreeningChange={setInlineScreening}
+          />
+
+          {/* Section 5: Mandatory Consents */}
           <div style={{ marginBottom: '24px', background: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
             <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#334155', margin: '0 0 10px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ShieldCheck size={18} color="#059669" />
-              <span>4. {language === 'te' ? 'రోగి సమ్మతి పత్రాలు (DPDP & టెలిమెడిసిన్ చట్టాలు)' : 'Mandatory Consents (DPDP & Telemedicine Compliance)'}</span>
+              <span>5. {language === 'te' ? 'రోగి సమ్మతి పత్రాలు (DPDP & టెలిమెడిసిన్ చట్టాలు)' : 'Mandatory Consents (DPDP & Telemedicine Compliance)'}</span>
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '8px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#475569' }}>
@@ -820,28 +854,6 @@ export default function PatientIntakeView({
             </div>
 
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              {onOpenScreening && (
-                <button
-                  type="button"
-                  onClick={onOpenScreening}
-                  style={{
-                    background: '#f97316',
-                    color: '#ffffff',
-                    border: 'none',
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <Sparkles size={16} />
-                  <span>{language === 'te' ? 'నోటి ఫోటో తీసి ఏఐ విశ్లేషించండి' : 'Capture Oral Photo & Run AI'}</span>
-                </button>
-              )}
               {onStartTeleconsult && (
                 <button
                   type="button"

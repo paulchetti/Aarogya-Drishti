@@ -8,7 +8,6 @@ import DashboardLayout from './components/clinical/DashboardLayout';
 import PHCDashboard from './components/Dashboard/PHCDashboard';
 import SpecialistDashboard from './components/Dashboard/SpecialistDashboard';
 import DistrictAdminDashboard from './components/Dashboard/DistrictAdminDashboard';
-import DiagnosticCentreDashboard from './components/diagnostic/DiagnosticCentreDashboard';
 import SystemAdminDashboard from './components/Dashboard/SystemAdminDashboard';
 import DiagnosticCentreDashboard from './components/Dashboard/DiagnosticCentreDashboard';
 import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
@@ -144,8 +143,6 @@ export default function App() {
         title = 'Aarogya Drishti | Diagnostic Centre';
       } else if (viewMode === 'anm_portal') {
         title = 'Aarogya Drishti | Village Health Worker (ANM)';
-      } else if (viewMode === 'diagnostic_centre_dashboard') {
-        title = 'Aarogya Drishti | Diagnostic Centre';
       } else if (viewMode === 'patient') {
         title = 'Aarogya Drishti | Patient & Citizen Care';
       } else {
@@ -311,9 +308,6 @@ export default function App() {
         avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
       };
       showToast('Demo Mode: Opened Health Worker (ANM) Portal');
-    } else if (targetMode === 'diagnostic_centre_dashboard') {
-      demoUser = { id: 'EMP-DIAG-001', name: 'Dr. Meera Iyer', fullName: 'Dr. Meera Iyer, MD Pathology', email: 'diagnostics.paderu@aarogyadrishti.in', role: 'diagnostic_centre', roleLabel: 'Diagnostic Centre Administrator', designation: 'diagnostic_centre', regId: 'APMC-PATH-2017-44218', facility: 'Paderu District Diagnostic Centre', mandal: 'Paderu', avatar: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=150&q=80' };
-      showToast('Demo Mode: Opened Diagnostic Centre Dashboard');
     } else if (targetMode === 'patient') {
       demoUser = {
         id: 'CIT-2026-0046',
@@ -533,7 +527,6 @@ export default function App() {
           { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ SysAdmin' },
           { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్' : '🧪 Diagnostic Centre' },
           { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ ANM' },
-          { key: 'diagnostic_centre_dashboard', label: '🧪 Diagnostic Centre' },
           { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Citizen' },
         ].map((tab) => (
           <button
@@ -762,14 +755,6 @@ export default function App() {
           <Toast message={toast.message} visible={toast.visible} />
         </div>
       );
-    }
-
-    if (viewMode === 'diagnostic_centre_dashboard') {
-      return <div style={{ position: 'relative' }}>
-        {renderFloatingSwitcher()}
-        <DiagnosticCentreDashboard user={user} demoMode={demoMode} onToast={showToast} onSwitchDashboard={handleSwitchDashboard} onLogout={handleLogout} onChangePassword={() => setIsChangePwdOpen(true)} />
-        {renderChangePasswordModal()}<Toast message={toast.message} visible={toast.visible} />
-      </div>;
     }
 
     if (viewMode === 'system_admin_dashboard') {

@@ -4,7 +4,6 @@ import {
   DashboardIcon,
   UserPlusIcon,
   HistoryIcon,
-  CameraIcon,
   ReferralIcon,
   CalendarIcon,
   ReportsIcon,
@@ -44,7 +43,6 @@ export default function Sidebar({
   const defaultItems = [
     { name: 'Register New Patient', icon: <UserPlusIcon /> },
     { name: 'Patient Medical Records', icon: <HistoryIcon /> },
-    { name: 'Oral Checkup & AI Scan', icon: <CameraIcon /> },
     { name: 'Patient Follow-Up & Care', icon: <ReferralIcon /> },
     { name: 'Book Doctor Appointment', icon: <CalendarIcon /> },
     { name: 'Clinic Reports & Summary', icon: <ReportsIcon /> },

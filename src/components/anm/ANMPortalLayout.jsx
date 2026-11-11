@@ -40,7 +40,6 @@ import { getAllPatients } from '../../services/referralRoutingService';
 import ANMVisitScheduleView from './ANMVisitScheduleView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import AIChatBot from '../Dashboard/AIChatBot';
-import ScreeningModal from '../Dashboard/ScreeningModal';
 import {
   fetchIncomingCallInvites,
   respondToCallInvite,
@@ -63,7 +62,6 @@ export default function ANMPortalLayout({
   // 'enrollment' | 'directory' | 'catchment' | 'schedule' | 'followups' | 'resolved' | 'morbidity' | 'analytics' | 'live_teleconsult'
 
   const [teleconsultPatient, setTeleconsultPatient] = useState(null);
-  const [isScreeningModalOpen, setIsScreeningModalOpen] = useState(false);
   const [callInvites, setCallInvites] = useState([]);
 
   useEffect(() => {
@@ -415,30 +413,6 @@ export default function ANMPortalLayout({
                 </div>
                 <div className="patient-card-subtitle">
                   {language === 'te' ? 'నోటి తనిఖీ కోసం కొత్త రోగిని చేర్చండి' : 'Add village resident for oral checkup'}
-                </div>
-              </div>
-              <div className="patient-card-arrow-circle">
-                <ChevronRight size={16} strokeWidth={2.4} />
-              </div>
-            </button>
-
-            {/* CARD 2: Safe oral image screening; patient identifier is collected in the modal. */}
-            <button
-              type="button"
-              className="patient-feature-card"
-              onClick={() => setIsScreeningModalOpen(true)}
-            >
-              <div className="patient-card-icon-badge badge-teal">
-                <Activity size={24} strokeWidth={2.2} />
-              </div>
-              <div className="patient-card-text-group">
-                <div className="patient-card-title">
-                  {language === 'te' ? <>ఏఐ నోటి చిత్రం స్క్రీనింగ్</> : <>AI Oral Image Screening</>}
-                </div>
-                <div className="patient-card-subtitle">
-                  {language === 'te'
-                    ? 'నోటి లోపలి భాగం ఫోటోతో స్క్రీనింగ్ చేయండి — నిర్ధారణ కాదు'
-                    : 'Screen a close-up oral image — not a diagnosis'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -818,14 +792,6 @@ export default function ANMPortalLayout({
       <AIChatBot
         dashboardType="anm_portal"
         activePatient={teleconsultPatient || livePatients[0] || null}
-      />
-
-      <ScreeningModal
-        isOpen={isScreeningModalOpen}
-        onClose={() => setIsScreeningModalOpen(false)}
-        onComplete={() => loadAnmMetrics()}
-        patient={null}
-        currentUser={user}
       />
     </div>
   );

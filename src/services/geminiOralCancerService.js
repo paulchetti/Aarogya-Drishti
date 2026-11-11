@@ -135,7 +135,7 @@ export function getOfflineClinicalChatResponse(query = '', dashboardType = 'phc_
 
 **1. 📱 యాప్‌లోనే తక్షణ ఏఐ స్క్రీనింగ్ (ఇక్కడే చేయవచ్చు!):**
 • మీరు ఎక్కడికీ వెళ్లకుండానే ఇప్పుడే మీ నోటిని పరీక్షించుకోవచ్చు!
-• దిగువన ఉన్న **📷 కెమెరా బటన్** లేదా మీ డ్యాష్‌బోర్డ్‌లోని **"Start AI Screening"** బటన్ క్లిక్ చేయండి.
+• రోగి నమోదు ఫారమ్ (Patient Registration Form) తెరిచి అందులోని **AI Oral Cavity Screening** విభాగంలో లేదా దిగువ ఉన్న **📷 కెమెరా బటన్** ద్వారా ఫోటో తీయండి.
 • మీ నోటి లోపలి భాగం (బుగ్గ, నాలుక, అంగిలి లేదా చిగుళ్ళు) ఫోటో తీసి అప్‌లోడ్ చేయండి. మా జెమిని ఏఐ (Gemini AI) ఇంజిన్ తక్షణమే మచ్చలు, రంగు మార్పులు మరియు క్యాన్సర్ రిస్క్‌ను విశ్లేషించి రిపోర్ట్ ఇస్తుంది.
 
 **2. 👩‍⚕️ గ్రామ స్థాయి (ఏఎన్‌ఎం & ఆశా వర్కర్):**
@@ -165,7 +165,7 @@ You have several convenient options depending on your location and immediate nee
 
 **1. 📱 Instant In-App AI Screening (Right Here in This App!):**
 • You don't have to travel anywhere to get a preliminary screening!
-• Simply click the **📷 camera icon** right below at the bottom of this chat window, or click the **"Start AI Screening"** button on your dashboard.
+• Open the **Patient Registration Form** (**Register New Patient** / **My Details & Registration**) and use its built-in **AI Oral Cavity Screening** section, or click the **📷 camera icon** at the bottom of this chat window.
 • Take or upload a clear, well-lit photo of the inside of your mouth (cheek, tongue, palate, or gums). Our Gemini AI oncology engine will analyze the mucosal texture, margins, and lesion risk within seconds.
 
 **2. 👩‍⚕️ Village Level (Frontline Doorstep Care):**
@@ -395,7 +395,7 @@ Follow the steps based on your active portal and role:
 ఈ ప్లాట్‌ఫారమ్‌లో మీరు సులభంగా చేయగలిగే 5 ప్రధాన పనులు ఇక్కడ వివరించబడ్డాయి:
 
 **1. నోటి పరీక్ష (AI Oral Screening) చేయడం ఎలా:**
-• **స్టెప్ 1:** డ్యాష్‌బోర్డ్‌లో **"Start AI Screening"** క్లిక్ చేయండి లేదా ఈ చాట్ బాట్ కింద ఉన్న **📷 కెమెరా ఐకాన్** నొక్కండి.
+• **స్టెప్ 1:** **రోగి నమోదు (Patient Registration)** ఫారమ్ తెరిచి అందులో ఉన్న **"AI Oral Cavity Screening"** విభాగానికి వెళ్ళండి (లేదా ఈ చాట్ బాట్ కింద ఉన్న **📷 కెమెరా ఐకాన్** నొక్కండి).
 • **స్టెప్ 2:** నోటి భాగం (కుడి/ఎడమ బుగ్గ, నాలుక, అంగిలి, లేదా చిగుళ్ళు) ఎంచుకోండి.
 • **స్టెప్ 3:** ఫోన్ కెమెరా లేదా ఇంట్రారల్ కెమెరాతో మంచి వెలుతురులో స్పష్టమైన ఫోటో తీయండి.
 • **స్టెప్ 4:** మా డ్యూయల్ ఏఐ ఇంజిన్ వెంటనే మచ్చలు, రంగు మరియు గాయాలను పరిశీలించి రిస్క్ స్కోర్ (సాధారణం, OPMD, లేదా అనుమానిత క్యాన్సర్) రిపోర్ట్ అందిస్తుంది.
@@ -423,15 +423,15 @@ Follow the steps based on your active portal and role:
 Here is a step-by-step breakdown of how to accomplish all key clinical tasks:
 
 **1. Conducting an AI Oral Screening Test:**
-• **Step 1:** On your dashboard, click **"Start AI Screening"** or click the **📷 camera icon** right here at the bottom of this chat.
+• **Step 1:** Open the **Patient Registration** form (**Register New Patient** / **My Details & Registration**) and scroll to its built-in **AI Oral Cavity Screening** section (or use the **📷 camera icon** at the bottom of this chat).
 • **Step 2:** Select the anatomical mouth site (Right/Left Buccal Mucosa, Lateral Tongue, Hard Palate, Floor of Mouth, or Gingiva).
 • **Step 3:** Use a bright torch or intraoral probe to capture a sharp, well-lit photo of the mucosal surface.
-• **Step 4:** The AI Dual-Triage Engine analyzes lesion margins, ulceration, and texture, delivering an instant clinical risk classification (Normal, Benign, OPMD, or Suspicious Malignancy) with actionable guidance.
+• **Step 4:** Run AI Oral Screening to review image observations alongside clinician follow-up guidance, then submit the registration form to attach the photo to the patient record.
 
 **2. Registering a Patient or Citizen:**
-• Click the **"+ Register Patient"** button at the top-right of your PHC Dashboard.
-• Enter demographics, mobile number, ABHA ID, Mandal, and habit exposures (betel quid, gutkha, reverse smoking).
-• Click **"Save Patient & Proceed to Screening"** to automatically initialize their digital health folder.
+• Click **"Register New Patient"** (PHC), **"Register New Person"** (ANM), or **"My Details & Registration"** (Citizen).
+• Enter demographics, mobile number, ABHA ID, Mandal, and habit exposures (betel quid, gutkha, reverse smoking), and optionally complete AI Oral Cavity Screening in the same form.
+• Submit the form to save the patient record and oral screening photo to their digital health folder.
 
 **3. Referring a High-Risk Case to an Oncologist:**
 • On any flagged screening record, click **"Refer to Specialist"**.

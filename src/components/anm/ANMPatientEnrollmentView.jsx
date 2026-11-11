@@ -20,12 +20,22 @@ import {
 } from 'lucide-react';
 
 import { formatClinicianSignature } from '../../services/sessionService';
+import InlineOralScreeningSection, {
+  buildInlinePatientScreeningFields,
+} from '../common/InlineOralScreeningSection';
 
 export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUser = null }) {
   const [toastMessage, setToastMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdEnrollment, setCreatedEnrollment] = useState(null);
+  const [inlineScreening, setInlineScreening] = useState({
+    site: '',
+    image: null,
+    isSampleImage: false,
+    aiResult: null,
+  });
+  const [screeningResetKey, setScreeningResetKey] = useState(0);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -99,6 +109,11 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
     setFormError('');
     const generatedAbha = `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
+      ...inlineScreening,
+      currentUser,
+    });
+
     try {
       // Persist into central ITDA Paderu SQLite clinical registry
       const saved = await registerPatient({
@@ -134,6 +149,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             durationWeeks: 2,
           },
         ],
+        oralPhotos,
+        aiAssessment,
         consents: {
           examinationConsent: true,
           imagingConsent: true,
@@ -144,7 +161,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         actor: formatClinicianSignature(currentUser),
       });
 
-      const createdPatient = saved?.patient || {};
+      const createdPatient = saved?.patient || saved || {};
       const newRecord = {
         id: createdPatient.id || `ENR-${Date.now().toString().slice(-4)}`,
         name: formData.name,
@@ -159,6 +176,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       };
 
       setCreatedEnrollment(newRecord);
+      setInlineScreening({ site: '', image: null, isSampleImage: false, aiResult: null });
+      setScreeningResetKey((prev) => prev + 1);
       refreshRecentEnrollments();
       showNotification(`Enrolled & synced ${newRecord.name} (${newRecord.id}) with ABHA ${newRecord.abhaId}`);
 
@@ -534,6 +553,16 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
               </select>
             </div>
           </div>
+        </div>
+
+        {/* STEP 3: INLINE AI ORAL CAVITY SCREENING */}
+        <div style={{ marginTop: '20px' }}>
+          <InlineOralScreeningSection
+            title="Step 3: AI Oral Cavity Screening (Camera / Photo Analysis)"
+            habitsSummary={formData.tobaccoUse !== 'No' ? formData.tobaccoUse : ''}
+            resetKey={screeningResetKey}
+            onScreeningChange={setInlineScreening}
+          />
         </div>
 
         <div style={{ marginTop: '22px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>

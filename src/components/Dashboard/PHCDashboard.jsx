@@ -9,7 +9,6 @@ import LesionDonutChart from './LesionDonutChart';
 import RecentPatientsTable from './RecentPatientsTable';
 import RightSidebar from './RightSidebar';
 import PatientModal from './PatientModal';
-import ScreeningModal from './ScreeningModal';
 import AIChatBot from './AIChatBot';
 import InitiateReferralModal from './InitiateReferralModal';
 import AppointmentSchedulingModal from './AppointmentSchedulingModal';
@@ -17,9 +16,16 @@ import FacilityUtilizationReportModal from './FacilityUtilizationReportModal';
 import ClinicianProfileModal from './ClinicianProfileModal';
 import CareContinuityModal from './CareContinuityModal';
 import PatientProfileView from '../clinical/PatientProfileView';
+import PatientRecordsDirectory from './PatientRecordsDirectory';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
-import { getAllPatients, syncPatientsFromServer } from '../../services/referralRoutingService';
+import {
+  getAllPatients,
+  INITIAL_DEMO_PATIENTS,
+  syncPatientsFromServer,
+} from '../../services/referralRoutingService';
 import { fetchFollowups } from '../../services/workflowService';
+
+const demoPatientIds = new Set(INITIAL_DEMO_PATIENTS.map((patient) => patient.id));
 
 export default function PHCDashboard({
   user = null,
@@ -41,13 +47,14 @@ export default function PHCDashboard({
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
-  const [isScreeningModalOpen, setIsScreeningModalOpen] = useState(false);
   const [isReferralModalOpen, setIsReferralModalOpen] = useState(false);
   const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
   const [isFacilityReportModalOpen, setIsFacilityReportModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isNavigationModalOpen, setIsNavigationModalOpen] = useState(false);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
+  const [isPatientDirectoryOpen, setIsPatientDirectoryOpen] = useState(false);
+  const [returnToPatientDirectory, setReturnToPatientDirectory] = useState(false);
   const [isTelehealthOpen, setIsTelehealthOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     const p = new URLSearchParams(window.location.search);
@@ -65,18 +72,18 @@ export default function PHCDashboard({
     return () => window.removeEventListener('aarogya_patients_updated', refresh);
   }, []);
 
-  const activePatient = selectedPatient || livePatients.find((p) => p.id === 'ADP-2026-0046') || livePatients[0];
+  const activePatient = selectedPatient || livePatients[0] || null;
 
   const handleNavSelect = (navName) => {
     setActiveNav(navName);
     setIsMenuOpen(false);
     if (navName === 'Register New Patient' || navName === 'Direct / Walk-in Registration') {
       setIsPatientModalOpen(true);
-    } else if (navName === 'Oral Checkup & AI Scan' || navName === 'Diagnostic & Triage Assessment') {
-      setIsScreeningModalOpen(true);
     } else if (navName === 'Patient Medical Records' || navName === 'EHR Clinical Documentation') {
-      setSelectedPatient(activePatient);
-      setIsProfileViewOpen(true);
+      setSelectedPatient(null);
+      setIsProfileViewOpen(false);
+      setReturnToPatientDirectory(false);
+      setIsPatientDirectoryOpen(true);
     } else if (navName === 'Patient Follow-Up & Care' || navName === 'Care Continuity Tracking') {
       setSelectedPatient(activePatient);
       setIsNavigationModalOpen(true);
@@ -103,9 +110,6 @@ export default function PHCDashboard({
     switch (action) {
       case 'direct-registration':
         setIsPatientModalOpen(true);
-        break;
-      case 'diagnostic-triage':
-        setIsScreeningModalOpen(true);
         break;
       case 'initiate-referral':
         setSelectedPatient(activePatient);
@@ -140,18 +144,6 @@ export default function PHCDashboard({
     if (onToast) onToast(`Registration complete for ${patient.name} (${patient.id})`);
   };
 
-  const handleScreeningComplete = (payload) => {
-    const action = typeof payload === 'string' ? payload : payload?.action;
-    setLivePatients(getAllPatients());
-    if (action === 'refer') {
-      setSelectedPatient(activePatient);
-      setIsReferralModalOpen(true);
-      if (onToast) onToast('Opening Specialist Referral Form...');
-    } else {
-      if (onToast) onToast('Care Continuity Tracking: Screening saved to EHR & follow-up scheduled.');
-    }
-  };
-
   return (
     <div className="dashboard-root">
       {/* Subtle Medical Caduceus Watermark in the background */}
@@ -180,6 +172,18 @@ export default function PHCDashboard({
       />
 
       {/* Main Body Grid - 100% Full Display Width */}
+      {isPatientDirectoryOpen ? (
+        <PatientRecordsDirectory
+          patients={livePatients.filter((patient) => !demoPatientIds.has(patient.id))}
+          onBack={() => setIsPatientDirectoryOpen(false)}
+          onSelectPatient={(patient) => {
+            setSelectedPatient(patient);
+            setReturnToPatientDirectory(true);
+            setIsPatientDirectoryOpen(false);
+            setIsProfileViewOpen(true);
+          }}
+        />
+      ) : (
       <div className="dash-main-layout full-display">
         {/* Top bar row below navbar: Menu toggle button directly BELOW the logo */}
         <div className="dash-top-menu-bar">
@@ -233,6 +237,7 @@ export default function PHCDashboard({
                 <RecentPatientsTable
                   onViewPatient={(p) => {
                     setSelectedPatient(p || activePatient);
+                    setReturnToPatientDirectory(false);
                     setIsProfileViewOpen(true);
                   }}
                 />
@@ -244,9 +249,10 @@ export default function PHCDashboard({
           <RightSidebar onActionClick={handleActionClick} />
         </main>
       </div>
+      )}
 
       {/* Footer with Bottom-Left Orange Wave and Copyright */}
-      <footer className="dash-bottom-footer">
+      {!isPatientDirectoryOpen && <footer className="dash-bottom-footer">
         <div className="footer-swoosh" />
         <div style={{ position: 'relative', zIndex: 2 }}>
           <strong>AAROGYA DRISHTI</strong> &nbsp;|&nbsp; PHC Dashboard
@@ -254,21 +260,13 @@ export default function PHCDashboard({
         <div style={{ position: 'relative', zIndex: 2 }}>
           © 2025 AAROGYA DRISHTI. All rights reserved.
         </div>
-      </footer>
+      </footer>}
 
       {/* Modals for actions */}
       <PatientModal
         isOpen={isPatientModalOpen}
         onClose={() => setIsPatientModalOpen(false)}
         onSave={handlePatientSaved}
-        currentUser={user}
-      />
-
-      <ScreeningModal
-        isOpen={isScreeningModalOpen}
-        onClose={() => setIsScreeningModalOpen(false)}
-        onComplete={handleScreeningComplete}
-        patient={activePatient}
         currentUser={user}
       />
 
@@ -340,10 +338,17 @@ export default function PHCDashboard({
             role: `${clinicianRole} (${clinicianRegId})`,
             avatar: clinicianAvatar,
           }}
-          onBack={() => setIsProfileViewOpen(false)}
+          onBack={() => {
+            setIsProfileViewOpen(false);
+            if (returnToPatientDirectory) {
+              setIsPatientDirectoryOpen(true);
+              setReturnToPatientDirectory(false);
+            }
+          }}
           onScheduleVisit={() => setIsAppointmentModalOpen(true)}
           onStartTeleconsult={() => {
             setIsProfileViewOpen(false);
+            setReturnToPatientDirectory(false);
             setIsTelehealthOpen(true);
           }}
         />

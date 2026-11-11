@@ -2,7 +2,6 @@ import React from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   UserPlusIcon,
-  CameraIcon,
   SearchIcon,
   CalendarIcon,
   AIIcon,
@@ -53,7 +52,7 @@ export default function RightSidebar({ onActionClick }) {
         </div>
       </div>
 
-      {/* 4 Action Buttons mapped to exact requested terms */}
+      {/* Primary Action Buttons */}
       <div className="action-buttons-group">
         <button
           type="button"
@@ -64,19 +63,6 @@ export default function RightSidebar({ onActionClick }) {
           <div className="btn-left">
             <UserPlusIcon className="w-4 h-4" />
             <span>{language === 'te' ? 'కొత్త రోగి నమోదు' : 'Register New Patient'}</span>
-          </div>
-          <span className="btn-chevron">›</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn-action-hero teal-grad"
-          onClick={() => onActionClick('diagnostic-triage')}
-          title={language === 'te' ? 'నోటి తనిఖీ & ఏఐ స్కాన్' : 'Oral Checkup & AI Scan'}
-        >
-          <div className="btn-left">
-            <CameraIcon className="w-4 h-4" />
-            <span>{language === 'te' ? 'నోటి తనిఖీ & ఏఐ స్కాన్' : 'Oral Checkup & AI Scan'}</span>
           </div>
           <span className="btn-chevron">›</span>
         </button>

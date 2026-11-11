@@ -7,6 +7,9 @@ import {
 } from '../../services/referralRoutingService';
 import { AlertCircle, ShieldCheck, CheckCircle2, UserCheck, X } from 'lucide-react';
 import { formatClinicianSignature } from '../../services/sessionService';
+import InlineOralScreeningSection, {
+  buildInlinePatientScreeningFields,
+} from '../common/InlineOralScreeningSection';
 
 export default function PatientModal({ isOpen, onClose, onSave, currentUser = null }) {
   const { language } = useLanguage();
@@ -34,6 +37,12 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
   });
 
   const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [inlineScreening, setInlineScreening] = useState({
+    site: '',
+    image: null,
+    isSampleImage: false,
+    aiResult: null,
+  });
 
   if (!isOpen) return null;
 
@@ -124,6 +133,11 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
       severity: s === 'trismus' ? 'Grade II' : 'Moderate',
     }));
 
+    const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
+      ...inlineScreening,
+      currentUser,
+    });
+
     // Register into shared referralRoutingService database (Module A)
     const createdPatient = registerPatient({
       name: formData.name || (language === 'te' ? 'కొత్త రోగి' : 'New Patient'),
@@ -135,6 +149,8 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
       habitation: formData.habitation,
       exposureHistory,
       symptoms: symptomsList,
+      oralPhotos,
+      aiAssessment,
       consents: {
         ...formData.consents,
         timestamp: new Date().toISOString(),
@@ -414,7 +430,16 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
             </div>
           </div>
 
-          {/* Section 4: Informed Consent Records (Module A Requirement) */}
+          {/* Section 4: Inline AI Oral Cavity Screening */}
+          <InlineOralScreeningSection
+            sectionNumber="4"
+            compact={true}
+            habitsSummary={formData.habits.join(', ')}
+            photoConsentGranted={formData.consents.imagingConsent}
+            onScreeningChange={setInlineScreening}
+          />
+
+          {/* Section 5: Informed Consent Records (Module A Requirement) */}
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px' }}>
             <h4 style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ShieldCheck size={14} color="#0d9488" />

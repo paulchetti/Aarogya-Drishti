@@ -40,9 +40,6 @@ vi.mock('../components/clinical/TeleconsultationSuite.jsx', () => ({
 vi.mock('../components/Dashboard/AIChatBot.jsx', () => ({
   default: () => null,
 }));
-vi.mock('../components/Dashboard/ScreeningModal.jsx', () => ({
-  default: ({ isOpen }) => (isOpen ? <div>Oral screening modal opened</div> : null),
-}));
 
 import ANMPortalLayout from '../components/anm/ANMPortalLayout.jsx';
 import CitizenPortalLayout from '../components/citizen/CitizenPortalLayout.jsx';
@@ -98,12 +95,13 @@ describe('ANM and Citizen portal tiles', () => {
     expect(await screen.findByText('ANM enrollment view opened')).toBeInTheDocument();
   });
 
-  it('opens the guarded oral image screening flow from the ANM portal', async () => {
-    const user = userEvent.setup();
-    renderPortal(<ANMPortalLayout user={{ name: 'ANM Test' }} />);
+  it('does not render a separate AI oral screening tile on ANM or Citizen dashboards', () => {
+    const { unmount } = renderPortal(<ANMPortalLayout user={{ name: 'ANM Test' }} />);
+    expect(screen.queryByRole('button', { name: /AI Oral/i })).not.toBeInTheDocument();
+    unmount();
 
-    await user.click(screen.getByRole('button', { name: /AI Oral Image Screening/i }));
-    expect(await screen.findByText('Oral screening modal opened')).toBeInTheDocument();
+    renderPortal(<CitizenPortalLayout user={{ name: 'Citizen Test' }} />);
+    expect(screen.queryByRole('button', { name: /AI Oral/i })).not.toBeInTheDocument();
   });
 
   it('opens the Citizen intake view when its tile is clicked', async () => {

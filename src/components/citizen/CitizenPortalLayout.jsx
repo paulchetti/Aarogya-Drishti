@@ -17,7 +17,6 @@ import ScheduledConsultationsView from '../clinical/ScheduledConsultationsView';
 import ClinicalQuestionnaireView from '../clinical/ClinicalQuestionnaireView';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import PatientProfileView from '../clinical/PatientProfileView';
-import ScreeningModal from '../Dashboard/ScreeningModal';
 import AIChatBot from '../Dashboard/AIChatBot';
 import { useLanguage } from '../../context/LanguageContext';
 import { findMatchingPatientRecords } from '../../services/citizenAuthService';
@@ -52,7 +51,6 @@ export default function CitizenPortalLayout({
   const matchedRecords = liveMatched.length ? liveMatched : (user?.matchedPatientRecords || []);
   const matchedPatient = matchedRecords[0] || user?.primaryPatientRecord || null;
   const [teleconsultPatient, setTeleconsultPatient] = useState(matchedPatient);
-  const [isScreeningOpen, setIsScreeningOpen] = useState(false);
   const [callInvites, setCallInvites] = useState([]);
 
   useEffect(() => {
@@ -294,26 +292,6 @@ export default function CitizenPortalLayout({
 
               <button
                 className="patient-logout-btn"
-                onClick={() => setIsScreeningOpen(true)}
-                title="AI Oral Health & Cancer Screening (Gemini Multimodal)"
-                style={{
-                  background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                  color: '#ffffff',
-                  border: 'none',
-                  fontWeight: 700,
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  boxShadow: '0 2px 6px rgba(234, 88, 12, 0.25)',
-                }}
-              >
-                <span>✨ {language === 'te' ? 'ఏఐ నోటి స్క్రీనింగ్' : 'AI Oral Screening'}</span>
-              </button>
-              <button
-                className="patient-logout-btn"
                 onClick={onLogout}
                 title={language === 'te' ? 'పౌర పోర్టల్ నుండి లాగౌట్ అవ్వండి' : 'Log out of citizen portal'}
               >
@@ -493,7 +471,7 @@ export default function CitizenPortalLayout({
                   )}
                 </div>
                 <div className="patient-card-subtitle">
-                  {language === 'te' ? 'లక్షణాలు తనిఖీ చేయండి & ఫోటో తీయండి' : 'Check symptoms & take photo scan'}
+                  {language === 'te' ? 'లక్షణాలను తనిఖీ చేసి ట్రయాజ్ పూర్తి చేయండి' : 'Check symptoms & complete triage assessment'}
                 </div>
               </div>
               <div className="patient-card-arrow-circle">
@@ -612,7 +590,6 @@ export default function CitizenPortalLayout({
             {activeModule === 'intake' && (
               <PatientIntakeView
                 onStartTeleconsult={handleStartTeleconsult}
-                onOpenScreening={() => setIsScreeningOpen(true)}
                 currentUser={user}
                 matchedPatient={matchedPatient}
                 isCitizen={true}
@@ -661,18 +638,6 @@ export default function CitizenPortalLayout({
           </div>
         </div>
       )}
-
-      {/* Oral Cancer AI Diagnostic Screening Modal */}
-      <ScreeningModal
-        isOpen={isScreeningOpen}
-        patient={matchedPatient}
-        currentUser={user}
-        onClose={() => setIsScreeningOpen(false)}
-        onComplete={(res) => {
-          console.info('Screening completed:', res);
-          setIsScreeningOpen(false);
-        }}
-      />
 
       {/* AI Copilot Floating Chatbot */}
       <AIChatBot dashboardType="citizen_portal" activePatient={matchedPatient} />
