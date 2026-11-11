@@ -410,6 +410,8 @@ function seedIfEmpty() {
     }
   }
 
+  // Add diagnostic accounts to existing installations as an idempotent
+  // migration. INSERT OR IGNORE means a real account is never overwritten.
   const insertDiagnosticEmployee = db.prepare(`
     INSERT OR IGNORE INTO employees (
       id, designation, role, specialty, name, username, password_hash,
@@ -417,14 +419,12 @@ function seedIfEmpty() {
       status, avatar, created_at, last_login
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  if (process.env.NODE_ENV !== 'production') {
-    for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001' || item.id === 'EMP-PATH-001')) {
-      insertDiagnosticEmployee.run(
-        employee.id, employee.designation, employee.role, employee.specialty || null, employee.name, employee.username, employee.passwordHash,
-        employee.mustChangePassword ? 1 : 0, employee.mandal, employee.facility, employee.regId, employee.phone, employee.email,
-        employee.status, employee.avatar, employee.createdAt, employee.lastLogin
-      );
-    }
+  for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001' || item.id === 'EMP-PATH-001')) {
+    insertDiagnosticEmployee.run(
+      employee.id, employee.designation, employee.role, employee.specialty || null, employee.name, employee.username, employee.passwordHash,
+      employee.mustChangePassword ? 1 : 0, employee.mandal, employee.facility, employee.regId, employee.phone, employee.email,
+      employee.status, employee.avatar, employee.createdAt, employee.lastLogin
+    );
   }
 
   const citCount = db.prepare('SELECT COUNT(*) AS cnt FROM citizens').get().cnt;
