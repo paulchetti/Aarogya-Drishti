@@ -12,6 +12,8 @@ const IMAGE_QUALITY_LEVELS = ['ADEQUATE', 'LIMITED', 'INADEQUATE'];
 const STRING_FIELDS = [
   'categoryName',
   'clinicalImpression',
+  'clinicalCaseDescription',
+  'anatomicalSignificance',
   'urgency',
   'urgencyLabel',
   'anatomicalSite',
@@ -19,18 +21,21 @@ const STRING_FIELDS = [
   'summaryNarrative',
   'imageRejectionReason',
 ];
-const STRING_ARRAY_FIELDS = ['visualBiomarkers', 'clinicalActionPlan'];
+const STRING_ARRAY_FIELDS = ['visualBiomarkers', 'differentialConsiderations', 'clinicalActionPlan'];
 const REPORT_FIELDS = [
   'classification',
   'isOralCavityImage',
   'imageRejectionReason',
   'categoryName',
   'clinicalImpression',
+  'clinicalCaseDescription',
+  'anatomicalSignificance',
   'imageQuality',
   'urgency',
   'urgencyLabel',
   'anatomicalSite',
   'visualBiomarkers',
+  'differentialConsiderations',
   'riskFactorCorrelation',
   'clinicalActionPlan',
   'summaryNarrative',
@@ -52,21 +57,26 @@ If the image is not clearly an oral-cavity image, is too poor to assess, or the 
 
 Use "INDETERMINATE" urgency "MODERATE"; use higher urgency only when visible features support timely clinician assessment. Do not prescribe treatment or assert that biopsy is mandatory; biopsy decisions belong to a qualified clinician after examination. For habits, describe only general relevance of the reported history; if none was provided, say it was not assessed.
 
+Write this as a concise clinical case explanation, not just a label. Include a case-style description of the visible appearance and site; explain the site's screening relevance only when supported; and list a few reasonable differential considerations only when the visible appearance supports them. Phrase differentials as possibilities to be distinguished by a clinician, never as diagnoses. If no abnormality is visible or the image is indeterminate, say so and do not invent differentials. Do not infer persistence, symptoms, lesion size, palpation findings, or risk from the image.
+
 Return only one JSON object with exactly these fields and types:
 {
   "isOralCavityImage": true,
   "imageRejectionReason": "Use 'None' only when the image clearly shows the inside of the mouth; otherwise explain why it is unsuitable (for example, selfie/face, no visible oral cavity, blur, glare, or obstruction)",
   "classification": "NORMAL | BENIGN | OPMD_LOW_RISK | OPMD_HIGH_RISK | SUSPICIOUS_MALIGNANCY | INDETERMINATE",
   "categoryName": "Short visual-screening category",
-  "clinicalImpression": "Cautious description of the visible appearance, not a confirmed diagnosis",
+  "clinicalImpression": "Two to four concise sentences describing the visible appearance, relevant location, and why clinician review may be appropriate; not a confirmed diagnosis",
+  "clinicalCaseDescription": "A concise case-presentation paragraph based only on visible features, including site, color, surface, margins, surrounding tissue, and the provisional nature of the observation when applicable",
+  "anatomicalSignificance": "Why the identified site is relevant to oral screening, or state that site-specific significance cannot be determined",
   "imageQuality": "ADEQUATE | LIMITED | INADEQUATE",
   "urgency": "ROUTINE | MODERATE | HIGH_PRIORITY | CRITICAL_URGENT",
   "urgencyLabel": "Plain-language follow-up priority",
   "anatomicalSite": "Site visible in the image, or state that it cannot be determined",
   "visualBiomarkers": ["Only directly observable feature(s), or reason assessment is indeterminate"],
+  "differentialConsiderations": ["Appearance-based possibilities for clinician consideration, each explicitly not a diagnosis; use a single item saying no specific differential is suggested by the image when none is appropriate"],
   "riskFactorCorrelation": "General relevance of reported habits only, or state not assessed",
-  "clinicalActionPlan": ["Practical next step(s) for the clinician/operator; no treatment prescription"],
-  "summaryNarrative": "Brief summary that states this is an image-based screening, its limits, and the next step"
+  "clinicalActionPlan": ["Three or more practical next step(s) for the clinician/operator. Include in-person visual examination and palpation when appropriate; say biopsy or referral is decided by the clinician, not the AI. Do not prescribe treatment."],
+  "summaryNarrative": "A concise clinician-facing explanation that links only the visible appearance to the follow-up recommendation, and states that image screening cannot confirm cancer or histology"
 }`;
 }
 

@@ -1393,6 +1393,68 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                 </div>
               )}
 
+              {/* Expanded explanation mirrors the clinician-facing screening guide,
+                  while deliberately separating visual screening from diagnosis. */}
+              <details
+                open
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '10px',
+                  marginBottom: '14px',
+                  overflow: 'hidden',
+                }}
+              >
+                <summary
+                  style={{
+                    cursor: 'pointer',
+                    padding: '10px 12px',
+                    fontWeight: 800,
+                    fontSize: '11.5px',
+                    color: '#1e3a8a',
+                    background: '#f8fafc',
+                  }}
+                >
+                  Detailed image assessment and clinical explanation
+                </summary>
+                <div style={{ padding: '10px 12px', display: 'grid', gap: '10px', fontSize: '11px', lineHeight: 1.5, color: '#334155' }}>
+                  <div>
+                    <strong style={{ color: '#0f172a' }}>Clinical case description</strong>
+                    <p style={{ margin: '4px 0 0' }}>
+                      {geminiResult?.clinicalCaseDescription}
+                    </p>
+                  </div>
+                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', padding: '8px 10px', color: '#7c2d12' }}>
+                    <strong>Possible differential considerations — not diagnoses</strong>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                      {(geminiResult?.differentialConsiderations || []).map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                    <p style={{ margin: '4px 0 0' }}>An image alone cannot distinguish these possibilities or establish a tissue diagnosis.</p>
+                  </div>
+                  <div>
+                    <strong style={{ color: '#0f172a' }}>Anatomical and screening significance</strong>
+                    <p style={{ margin: '4px 0 0' }}>{geminiResult?.anatomicalSignificance}</p>
+                  </div>
+                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '8px 10px', color: '#1e3a8a' }}>
+                    <strong>Warning signs to check during examination</strong>
+                    <p style={{ margin: '4px 0 0' }}>
+                      Ask about persistence, pain, bleeding, swallowing difficulty, restricted tongue movement, numbness, and neck lumps. Examine for ulceration, colour change, thickening, induration, and mobility; these cannot be assessed from the photograph. A persistent lesion, especially one lasting two weeks or longer, needs clinician assessment; do not delay review if it appears suspicious or is worsening.
+                    </p>
+                  </div>
+                  <div>
+                    <strong style={{ color: '#0f172a' }}>Clinical diagnostic pathway</strong>
+                    <ol style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                      <li>Systematically examine the face, neck, lips, cheeks, tongue (including both lateral borders and the underside), floor of mouth, and palate.</li>
+                      <li>Clinically assess and palpate any area of concern and relevant neck nodes; take a history including tobacco, gutkha, khaini, areca nut, pan masala, alcohol, and chronic irritation exposure.</li>
+                      <li>Specialist referral when the clinician considers the appearance or history concerning.</li>
+                      <li>Biopsy and histopathology only when selected by the treating clinician; these establish tissue diagnosis.</li>
+                    </ol>
+                  </div>
+                </div>
+              </details>
+
               {/* Model & Version Tag */}
               <div
                 style={{
@@ -1453,12 +1515,16 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                             <p><strong>Reported habits:</strong> ${selectedHabit || 'Not reported'}</p>
                             <hr/>
                             <h2>Visual impression: ${geminiResult?.clinicalImpression || ''}</h2>
+                            <p><strong>Clinical case description:</strong> ${geminiResult?.clinicalCaseDescription || ''}</p>
                             <p><strong>Screening category:</strong> ${geminiResult?.classification || ''} — ${geminiResult?.categoryName || ''}</p>
                             <p><strong>Image quality:</strong> ${geminiResult?.imageQuality || 'Not reported'}</p>
                             <p><strong>Visible site:</strong> ${geminiResult?.anatomicalSite || 'Not identified'}</p>
+                            <p><strong>Anatomical significance:</strong> ${geminiResult?.anatomicalSignificance || ''}</p>
                             <p><strong>Reported habit context:</strong> ${geminiResult?.riskFactorCorrelation || 'Not assessed'}</p>
                             <h3>Visible observations:</h3>
                             <ul>${(geminiResult?.visualBiomarkers || []).map((item) => `<li>${item}</li>`).join('')}</ul>
+                            <h3>Possible differential considerations (not diagnoses):</h3>
+                            <ul>${(geminiResult?.differentialConsiderations || []).map((item) => `<li>${item}</li>`).join('')}</ul>
                             <h3>Suggested clinician follow-up:</h3>
                             <ol>
                               ${(geminiResult?.clinicalActionPlan || []).map((a) => `<li>${a}</li>`).join('')}
