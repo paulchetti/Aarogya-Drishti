@@ -41,6 +41,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   // Capture & Quality states
   const [capturedImage, setCapturedImage] = useState(null);
   const [isSampleImage, setIsSampleImage] = useState(false);
+  const [oralImageConfirmed, setOralImageConfirmed] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [qualityStats, setQualityStats] = useState({
     lighting: 'Not assessed',
@@ -249,6 +250,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
     setCapturedImage(dataUrl);
     setIsSampleImage(false);
+    setOralImageConfirmed(false);
     setDarkCaptureWarning(isTooDark);
     stopCamera();
   };
@@ -266,6 +268,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
       reader.onload = (event) => {
         setCapturedImage(event.target.result);
         setIsSampleImage(false);
+        setOralImageConfirmed(false);
         setDarkCaptureWarning(false);
         setQualityStats({
           lighting: 'Not assessed',
@@ -286,6 +289,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     setSelectedHabit('');
     setCapturedImage(`/samples/${sampleFilename}`);
     setIsSampleImage(true);
+    setOralImageConfirmed(true);
     setDarkCaptureWarning(false);
     setQualityStats({
       lighting: 'Not assessed',
@@ -299,6 +303,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const handleRetake = () => {
     setCapturedImage(null);
     setIsSampleImage(false);
+    setOralImageConfirmed(false);
     setDarkCaptureWarning(false);
     setGeminiResult(null);
     setAnalysisError(null);
@@ -308,6 +313,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   // Only present an image-based screening when the live model returns a valid report.
   const handleStartAnalysis = async () => {
     if (!capturedImage) return;
+    if (!selectedSite) {
+      setAnalysisError('Select the oral area shown in the photograph before requesting screening.');
+      return;
+    }
+    if (!oralImageConfirmed && !isSampleImage) {
+      setAnalysisError('Confirm that this is a close-up photograph of the inside of the mouth. A face or selfie cannot be screened.');
+      return;
+    }
 
     setAnalyzing(true);
     setAnalysisError(null);
@@ -350,6 +363,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     setStep(1);
     setCapturedImage(null);
     setIsSampleImage(false);
+    setOralImageConfirmed(false);
     setGeminiResult(null);
     setDarkCaptureWarning(false);
     setAnalysisError(null);
@@ -361,6 +375,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     stopCamera();
     setCapturedImage(null);
     setIsSampleImage(false);
+    setOralImageConfirmed(false);
     setGeminiResult(null);
     setAnalysisError(null);
     setDarkCaptureWarning(false);
@@ -711,6 +726,15 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   </div>
                 </div>
               )}
+
+              <div
+                style={{
+                  marginBottom: '10px', padding: '9px 11px', borderRadius: '9px',
+                  background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: '11px', lineHeight: 1.45,
+                }}
+              >
+                <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the selected mouth area. A face, selfie, teeth-only photo, or unclear image will be rejected and cannot be used to estimate cancer risk.
+              </div>
 
               {/* VIEWFINDER CONTAINER */}
               <div
@@ -1089,10 +1113,21 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                       >
                         {language === 'te' ? 'మళ్ళీ ఫోటో తీయండి' : 'Retake Photo'}
                       </button>
+                      {!isSampleImage && (
+                        <label style={{ maxWidth: '250px', fontSize: '10.5px', color: '#334155', display: 'flex', gap: '6px', alignItems: 'flex-start', lineHeight: 1.3 }}>
+                          <input
+                            type="checkbox"
+                            checked={oralImageConfirmed}
+                            onChange={(e) => setOralImageConfirmed(e.target.checked)}
+                            style={{ marginTop: '1px' }}
+                          />
+                          I confirm this is a close-up image of the inside of the mouth, not a face or selfie.
+                        </label>
+                      )}
                       <button
                         type="button"
                         onClick={handleStartAnalysis}
-                        disabled={analyzing}
+                        disabled={analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed)}
                         style={{
                           padding: '8px 20px',
                           borderRadius: '8px',
@@ -1101,7 +1136,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                           color: 'white',
                           fontWeight: 800,
                           fontSize: '12.5px',
-                          cursor: 'pointer',
+                          cursor: analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed) ? 'not-allowed' : 'pointer',
+                          opacity: analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed) ? 0.55 : 1,
                           boxShadow: '0 2px 10px rgba(234, 88, 12, 0.35)',
                           display: 'flex',
                           alignItems: 'center',

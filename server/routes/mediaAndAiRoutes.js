@@ -136,6 +136,13 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       if (!result) {
         throw new Error('Gemini returned an incomplete or invalid screening report.');
       }
+      if (!result.isOralCavityImage || result.imageQuality === 'INADEQUATE') {
+        return res.status(422).json({
+          success: false,
+          code: 'UNSUITABLE_ORAL_IMAGE',
+          message: result.imageRejectionReason || 'No clear oral-cavity image was detected. Open your mouth and retake a well-lit, close-up image of the selected area.',
+        });
+      }
       result.modelUsed = `${model} (Server Proxy)`;
       result.timestamp = new Date().toISOString();
 

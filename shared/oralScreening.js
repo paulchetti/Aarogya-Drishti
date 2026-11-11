@@ -17,10 +17,13 @@ const STRING_FIELDS = [
   'anatomicalSite',
   'riskFactorCorrelation',
   'summaryNarrative',
+  'imageRejectionReason',
 ];
 const STRING_ARRAY_FIELDS = ['visualBiomarkers', 'clinicalActionPlan'];
 const REPORT_FIELDS = [
   'classification',
+  'isOralCavityImage',
+  'imageRejectionReason',
   'categoryName',
   'clinicalImpression',
   'imageQuality',
@@ -51,6 +54,8 @@ Use "INDETERMINATE" urgency "MODERATE"; use higher urgency only when visible fea
 
 Return only one JSON object with exactly these fields and types:
 {
+  "isOralCavityImage": true,
+  "imageRejectionReason": "Use 'None' only when the image clearly shows the inside of the mouth; otherwise explain why it is unsuitable (for example, selfie/face, no visible oral cavity, blur, glare, or obstruction)",
   "classification": "NORMAL | BENIGN | OPMD_LOW_RISK | OPMD_HIGH_RISK | SUSPICIOUS_MALIGNANCY | INDETERMINATE",
   "categoryName": "Short visual-screening category",
   "clinicalImpression": "Cautious description of the visible appearance, not a confirmed diagnosis",
@@ -67,11 +72,17 @@ Return only one JSON object with exactly these fields and types:
 
 export function isValidOralScreeningReport(report) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) return false;
+  if (typeof report.isOralCavityImage !== 'boolean') return false;
   if (!ORAL_SCREENING_CLASSIFICATIONS.includes(report.classification)) return false;
   if (!IMAGE_QUALITY_LEVELS.includes(report.imageQuality)) return false;
   if (!URGENCY_LEVELS.includes(report.urgency)) return false;
   if (report.classification === 'INDETERMINATE' && report.urgency !== 'MODERATE') return false;
   if (report.imageQuality === 'INADEQUATE' && report.classification !== 'INDETERMINATE') return false;
+  if (!report.isOralCavityImage && (
+    report.classification !== 'INDETERMINATE' ||
+    report.imageQuality !== 'INADEQUATE' ||
+    report.urgency !== 'MODERATE'
+  )) return false;
   if (!STRING_FIELDS.every((field) => typeof report[field] === 'string' && report[field].trim())) return false;
   return STRING_ARRAY_FIELDS.every(
     (field) => Array.isArray(report[field]) && report[field].length > 0 &&
