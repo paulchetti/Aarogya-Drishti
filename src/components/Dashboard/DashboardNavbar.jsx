@@ -492,7 +492,7 @@ export default function DashboardNavbar({
                     { key: 'specialist_dashboard', label: language === 'te' ? '🔬 స్పెషలిస్ట్ డాష్‌బోర్డ్' : '🔬 Specialist Dashboard', sub: language === 'te' ? 'నోటి ఆంకాలజీ & రివ్యూ' : 'Oral Oncology & Review' },
                     { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా అడ్మిన్ డాష్‌బోర్డ్' : '🏛️ District Admin Dashboard', sub: language === 'te' ? 'డీఎంహెచ్‌ఓ & గిరిజన ఆరోగ్యం' : 'DMHO & Tribal Health' },
                     { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ అడ్మిన్ డాష్‌బోర్డ్' : '🛡️ System Admin Dashboard', sub: language === 'te' ? 'సెక్యూరిటీ & క్లౌడ్ కార్యకలాపాలు' : 'Security & Cloud Ops' },
-                    { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్' : '🧪 Diagnostic Centre', sub: language === 'te' ? 'ల్యాబ్ & డయాగ్నస్టిక్ నిర్వహణ' : 'Laboratory & Diagnostic Management' },
+                    { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్' : '🧪 Diagnostic Centre Staff', sub: language === 'te' ? 'ల్యాబ్ & డయాగ్నస్టిక్ నిర్వహణ' : 'Diagnostic Staff Workspace' },
                     { key: 'patient', label: language === 'te' ? '👤 పౌర / రోగి పోర్టల్' : '👤 Citizen / Patient Portal', sub: language === 'te' ? 'ఆభా & సంరక్షణ ప్రయాణం' : 'ABHA & Care Journey' },
                   ].map((item) => (
                     <button

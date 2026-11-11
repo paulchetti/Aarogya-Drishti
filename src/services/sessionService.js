@@ -27,12 +27,10 @@ export function designationToViewMode(designation) {
     case 'system_admin':
       return 'system_admin_dashboard';
     case 'diagnostic_center':
-    case 'diagnostic_pathologist':
+    case 'diagnostic_centre':
       return 'diagnostic_centre_dashboard';
     case 'anm':
       return 'anm_portal';
-    case 'diagnostic_centre':
-      return 'diagnostic_centre_dashboard';
     case 'citizen':
     case 'patient':
       return 'patient';

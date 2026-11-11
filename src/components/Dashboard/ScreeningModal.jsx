@@ -1,9 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
+import OralScreeningReport from '../common/OralScreeningReport';
 import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
 import { saveScreeningAssessment } from '../../services/referralRoutingService';
+
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
 
 export default function ScreeningModal({ isOpen = true, onClose, onComplete, patient, currentUser = null }) {
   const signedEvaluator = formatClinicianSignature(currentUser);
@@ -1437,23 +1445,10 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     <strong style={{ color: '#0f172a' }}>Anatomical and screening significance</strong>
                     <p style={{ margin: '4px 0 0' }}>{geminiResult?.anatomicalSignificance}</p>
                   </div>
-                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '8px 10px', color: '#1e3a8a' }}>
-                    <strong>Warning signs to check during examination</strong>
-                    <p style={{ margin: '4px 0 0' }}>
-                      Ask about persistence, pain, bleeding, swallowing difficulty, restricted tongue movement, numbness, and neck lumps. Examine for ulceration, colour change, thickening, induration, and mobility; these cannot be assessed from the photograph. A persistent lesion, especially one lasting two weeks or longer, needs clinician assessment; do not delay review if it appears suspicious or is worsening.
-                    </p>
-                  </div>
-                  <div>
-                    <strong style={{ color: '#0f172a' }}>Clinical diagnostic pathway</strong>
-                    <ol style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
-                      <li>Systematically examine the face, neck, lips, cheeks, tongue (including both lateral borders and the underside), floor of mouth, and palate.</li>
-                      <li>Clinically assess and palpate any area of concern and relevant neck nodes; take a history including tobacco, gutkha, khaini, areca nut, pan masala, alcohol, and chronic irritation exposure.</li>
-                      <li>Specialist referral when the clinician considers the appearance or history concerning.</li>
-                      <li>Biopsy and histopathology only when selected by the treating clinician; these establish tissue diagnosis.</li>
-                    </ol>
-                  </div>
                 </div>
               </details>
+
+              <OralScreeningReport report={geminiResult} isDemo={isSampleImage} />
 
               {/* Model & Version Tag */}
               <div
@@ -1497,6 +1492,20 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                     onClick={() => {
                       const printWindow = window.open('', '_blank');
                       if (!printWindow) return;
+                      const screeningScore = geminiResult?.screeningScore;
+                      const scoreFields = [
+                        ['lesionAppearance', 'Lesion appearance'],
+                        ['colourAbnormality', 'Colour abnormality'],
+                        ['surfaceTexture', 'Surface and texture'],
+                        ['anatomicalLocation', 'Anatomical location'],
+                        ['ulcerationOrGrowth', 'Ulceration or abnormal growth'],
+                        ['visibleWarningSigns', 'Visible warning signs'],
+                      ];
+                      const scoreRows = scoreFields.map(([key, label]) => {
+                        const item = screeningScore?.[key];
+                        return `<li><strong>${label}:</strong> ${item?.score ?? 'Unavailable'} — ${escapeHtml(item?.rationale || 'Unavailable from this image.')}</li>`;
+                      }).join('');
+                      const htmlList = (items) => (items || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('');
                       printWindow.document.write(`
                         <html>
                           <head>
@@ -1504,34 +1513,34 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                             <style>
                               body { font-family: system-ui, sans-serif; padding: 24px; color: #0f172a; }
                               h1 { color: #0d9488; }
+                              section { margin: 18px 0; }
                               .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: bold; }
                               ul, ol { line-height: 1.6; }
                             </style>
                           </head>
                           <body>
                             <h1>Aarogya Drishti - AI-assisted Visual Screening</h1>
-                            <p><strong>Patient ID:</strong> ${isSampleImage ? 'DEMO IMAGE — not a patient' : patientId || 'Not recorded'}</p>
-                            <p><strong>Operator-selected site:</strong> ${selectedSite || 'Not specified'}</p>
-                            <p><strong>Reported habits:</strong> ${selectedHabit || 'Not reported'}</p>
+                            <p><strong>Patient ID:</strong> ${isSampleImage ? 'DEMO IMAGE — not a patient' : escapeHtml(patientId || 'Not recorded')}</p>
+                            <p><strong>Operator-selected site:</strong> ${escapeHtml(selectedSite || 'Not specified')}</p>
+                            <p><strong>Reported habits:</strong> ${escapeHtml(selectedHabit || 'Not reported')}</p>
                             <hr/>
-                            <h2>Visual impression: ${geminiResult?.clinicalImpression || ''}</h2>
-                            <p><strong>Clinical case description:</strong> ${geminiResult?.clinicalCaseDescription || ''}</p>
-                            <p><strong>Screening category:</strong> ${geminiResult?.classification || ''} — ${geminiResult?.categoryName || ''}</p>
-                            <p><strong>Image quality:</strong> ${geminiResult?.imageQuality || 'Not reported'}</p>
-                            <p><strong>Visible site:</strong> ${geminiResult?.anatomicalSite || 'Not identified'}</p>
-                            <p><strong>Anatomical significance:</strong> ${geminiResult?.anatomicalSignificance || ''}</p>
-                            <p><strong>Reported habit context:</strong> ${geminiResult?.riskFactorCorrelation || 'Not assessed'}</p>
-                            <h3>Visible observations:</h3>
-                            <ul>${(geminiResult?.visualBiomarkers || []).map((item) => `<li>${item}</li>`).join('')}</ul>
-                            <h3>Possible differential considerations (not diagnoses):</h3>
-                            <ul>${(geminiResult?.differentialConsiderations || []).map((item) => `<li>${item}</li>`).join('')}</ul>
-                            <h3>Suggested clinician follow-up:</h3>
-                            <ol>
-                              ${(geminiResult?.clinicalActionPlan || []).map((a) => `<li>${a}</li>`).join('')}
-                            </ol>
-                            <p>${geminiResult?.summaryNarrative || ''}</p>
+                            <h2>Visual impression: ${escapeHtml(geminiResult?.clinicalImpression)}</h2>
+                            <p><strong>Screening category:</strong> ${escapeHtml(geminiResult?.classification)} — ${escapeHtml(geminiResult?.categoryName)}</p>
+                            <section><h3>1. Clinical observation</h3><p>${escapeHtml(geminiResult?.clinicalObservation || geminiResult?.clinicalCaseDescription)}</p><p><strong>Image quality:</strong> ${escapeHtml(geminiResult?.imageQuality)} — ${escapeHtml(geminiResult?.imageRejectionReason)}</p></section>
+                            <section><h3>2. Possible conditions (differentials, not diagnoses)</h3><ul>${htmlList(geminiResult?.possibleConditions || geminiResult?.differentialConsiderations)}</ul></section>
+                            <section><h3>3. Clinical significance</h3><p>${escapeHtml(geminiResult?.clinicalSignificance || geminiResult?.anatomicalSignificance)}</p></section>
+                            <section><h3>4. Oral cancer risk factors</h3><ul>${htmlList(geminiResult?.riskFactors)}</ul><p>${escapeHtml(geminiResult?.riskFactorCorrelation)}</p></section>
+                            <section><h3>5. Warning signs</h3><ul>${htmlList(geminiResult?.warningSigns)}</ul></section>
+                            <section><h3>6. Recommended examination and next steps</h3><ol>${htmlList(geminiResult?.clinicalActionPlan)}</ol></section>
+                            <section><h3>7. Illustrative image-assessment score</h3>
+                              <p><strong>${screeningScore?.riskClassification === 'UNAVAILABLE' && screeningScore.totalScore !== null ? 'Partial total' : 'Total'}:</strong> ${screeningScore?.totalScore ?? 'Unavailable'}${screeningScore?.totalScore === null || screeningScore?.totalScore === undefined ? '' : '/10'} — ${escapeHtml(screeningScore?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : screeningScore?.riskClassification || 'Unavailable')}</p>
+                              <ul>${scoreRows}</ul>
+                              <p>${escapeHtml(screeningScore?.explanation || geminiResult?.scoreExplanation)}</p>
+                              <p>This illustrative score is not a validated risk prediction or diagnostic test. Missing information is not scored as normal, and a low score cannot rule out cancer.</p>
+                            </section>
+                            <section><h3>8. Final clinical summary</h3><p>${escapeHtml(geminiResult?.summaryNarrative)}</p></section>
                             <p><strong>Important:</strong> AI-assisted image screening only—not a diagnosis. A photograph cannot confirm or rule out cancer. A clinician must examine the patient and decide whether further tests are needed.</p>
-                            <p><em>AI model: ${geminiResult?.modelUsed || 'Not reported'}</em></p>
+                            <p><em>AI model: ${escapeHtml(geminiResult?.modelUsed || 'Not reported')}</em></p>
                           </body>
                         </html>
                       `);

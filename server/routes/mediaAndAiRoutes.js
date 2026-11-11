@@ -116,7 +116,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
               temperature: 0.15,
               topK: 32,
               topP: 0.9,
-              maxOutputTokens: 2048,
+              maxOutputTokens: 4096,
               responseMimeType: 'application/json',
             },
           }),
@@ -143,7 +143,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       if (!result) {
         throw new Error('Gemini returned an incomplete or invalid screening report.');
       }
-      if (!result.isOralCavityImage || result.imageQuality === 'INADEQUATE') {
+      if (!result.isOralCavityImage) {
         return res.status(422).json({
           success: false,
           code: 'UNSUITABLE_ORAL_IMAGE',

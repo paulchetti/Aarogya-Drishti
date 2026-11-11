@@ -113,6 +113,18 @@ export default function RightSidebar({ onActionClick }) {
           <button
             type="button"
             className="quick-link-row"
+            onClick={() => onActionClick('phc-doctor-chat')}
+            title={language === 'te' ? 'PHC & డాక్టర్ చాట్' : 'PHC & Doctor Chat'}
+          >
+            <div className="quick-link-icon-circle">
+              <AIIcon className="w-4 h-4" />
+            </div>
+            <span>{language === 'te' ? 'PHC & డాక్టర్ చాట్' : 'PHC & Doctor Chat'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="quick-link-row"
             onClick={() => onActionClick('facility-reports')}
             title={language === 'te' ? 'క్లినిక్ రిపోర్టులు & సారాంశం' : 'Clinic Reports & Summary'}
           >

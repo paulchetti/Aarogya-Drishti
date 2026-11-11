@@ -601,8 +601,7 @@ export default function LoginForm({
             <option value="district_admin">District Health Officer (DMHO)</option>
             <option value="anm">Village Health Worker (ANM / ASHA)</option>
             <option value="system_admin">System Administrator</option>
-            <option value="diagnostic_center">Diagnostic Centre Laboratory Staff</option>
-            <option value="diagnostic_pathologist">Authorized Diagnostic Pathologist</option>
+            <option value="diagnostic_center">Diagnostic Centre Staff</option>
           </select>
           <span className="select-chevron">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -819,18 +818,6 @@ export default function LoginForm({
                 type="button"
                 onClick={() => handleQuickFill('diagnostic_center', 'lab.center.paderu.lakshmi', 'Lab@2026!')}
                 style={{ fontSize: '0.7rem', padding: '2px 6px', background: '#0d9488', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-              >
-                Fill
-              </button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>
-                <strong>Diagnostic Centre (pathologist):</strong> <code>lab.pathologist.paderu.ananya</code> / <code>Path@2026!</code>
-              </span>
-              <button
-                type="button"
-                onClick={() => handleQuickFill('diagnostic_pathologist', 'lab.pathologist.paderu.ananya', 'Path@2026!')}
-                style={{ fontSize: '0.7rem', padding: '2px 6px', background: '#0284c7', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
               >
                 Fill
               </button>

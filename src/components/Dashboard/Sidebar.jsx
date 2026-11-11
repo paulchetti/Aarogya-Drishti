@@ -28,6 +28,7 @@ export default function Sidebar({
     'Patient Follow-Up & Care': 'రోగి ఫాలో-అప్ & సంరక్షణ',
     'Book Doctor Appointment': 'డాక్టర్ అపాయింట్‌మెంట్ బుకింగ్',
     'Clinic Reports & Summary': 'క్లినిక్ రిపోర్టులు & సారాంశం',
+    'PHC & Doctor Chat': 'PHC & డాక్టర్ చాట్',
     'Video Call with Doctor': 'డాక్టర్‌తో వీడియో కాల్',
     'Doctor Profile': 'డాక్టర్ ప్రొఫైల్ & వివరాలు',
     'Direct / Walk-in Registration': 'కొత్త రోగి నమోదు',
@@ -46,6 +47,7 @@ export default function Sidebar({
     { name: 'Patient Follow-Up & Care', icon: <ReferralIcon /> },
     { name: 'Book Doctor Appointment', icon: <CalendarIcon /> },
     { name: 'Clinic Reports & Summary', icon: <ReportsIcon /> },
+    { name: 'PHC & Doctor Chat', icon: <AIIcon /> },
     { name: 'Video Call with Doctor', icon: <AIIcon /> },
     { name: 'Doctor Profile', icon: <SettingsIcon /> },
   ];

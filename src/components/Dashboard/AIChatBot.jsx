@@ -563,6 +563,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 
       try {
         const result = await analyzeOralLesionWithGemini(dataUrl, {});
+        const score = result.screeningScore;
 
         const botMsgText = `**${result.categoryName || 'Oral Oncology Diagnostic Assessment'}**
 • **Clinical Impression:** ${result.clinicalImpression}
@@ -570,16 +571,35 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 • **Image quality:** ${result.imageQuality}
 • **Urgency:** ${result.urgencyLabel || 'Clinical review indicated'}
 
-**Detected Visual Biomarkers:**
-${(result.visualBiomarkers || []).map((b) => `• ${b}`).join('\n')}
+**1. Clinical observation**
+${result.clinicalObservation || result.clinicalCaseDescription}
 
-**Risk Factor Correlation:**
-${result.riskFactorCorrelation}
+**2. Possible conditions (differentials, not diagnoses)**
+${(result.possibleConditions || result.differentialConsiderations || []).map((item) => `• ${item}`).join('\n')}
 
-**Recommended Action Plan:**
-${(result.clinicalActionPlan || []).map((a, i) => `${i + 1}. ${a}`).join('\n')}
+**3. Clinical significance**
+${result.clinicalSignificance || result.anatomicalSignificance}
 
-${result.summaryNarrative ? `\n*${result.summaryNarrative}*` : ''}`;
+**4. Oral cancer risk factors**
+${(result.riskFactors || []).map((item) => `• ${item}`).join('\n')}
+${result.riskFactorCorrelation || ''}
+
+**5. Warning signs**
+${(result.warningSigns || []).map((item) => `• ${item}`).join('\n')}
+
+**6. Recommended examination and next steps**
+${(result.clinicalActionPlan || []).map((item, index) => `${index + 1}. ${item}`).join('\n')}
+
+**7. Illustrative image-assessment score**
+${score?.riskClassification === 'UNAVAILABLE' && score.totalScore !== null ? 'Partial total' : 'Total'}: ${score?.totalScore ?? 'Unavailable'} — ${score?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : score?.riskClassification || 'Unavailable'}
+${score ? Object.entries(score).filter(([key, value]) => value && typeof value === 'object' && 'score' in value)
+    .map(([key, value]) => `• ${key}: ${value.score ?? 'Unavailable'} — ${value.rationale}`).join('\n') : ''}
+${score?.explanation || result.scoreExplanation || 'This score is not a validated diagnostic test. A low score does not rule out cancer.'}
+
+**8. Final clinical summary**
+${result.summaryNarrative || 'Unavailable.'}
+
+Image-based screening cannot confirm or rule out cancer. A low visual score also does not rule out cancer; professional examination is required.`;
 
         const botMessage = {
           sender: 'bot',

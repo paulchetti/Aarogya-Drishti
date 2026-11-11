@@ -9,6 +9,7 @@ import LesionDonutChart from './LesionDonutChart';
 import AIChatBot from './AIChatBot';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
 import PatientProfileView from '../clinical/PatientProfileView';
+import ClinicalChatModal from '../common/ClinicalChatModal';
 import {
   getAllPatients,
   getSpecialistReferrals,
@@ -18,8 +19,6 @@ import {
 import {
   fetchLabOrders,
   createLabOrder,
-  fetchProviderFeedback,
-  sendProviderFeedback,
   fetchSchedules,
   updateSpecialistOnCall,
 } from '../../services/workflowService';
@@ -97,7 +96,7 @@ export default function SpecialistDashboard({
   });
   const [selectedReviewCase, setSelectedReviewCase] = useState(null);
   const [isDiagnosticOrdersModalOpen, setIsDiagnosticOrdersModalOpen] = useState(false);
-  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [isChatModalOpen, setIsChatModalOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isEmrModalOpen, setIsEmrModalOpen] = useState(false);
   const [selectedEmrPatient, setSelectedEmrPatient] = useState(null);
@@ -117,7 +116,7 @@ export default function SpecialistDashboard({
     { name: 'Patient Medical Records', icon: <HistoryIcon /> },
     { name: 'Doctor Consultation Notes', icon: <ReportsIcon /> },
     { name: 'Biopsy & Lab Tests', icon: <CameraIcon /> },
-    { name: 'Advice to Village Doctor', icon: <AIIcon /> },
+    { name: 'PHC & Doctor Chat', icon: <AIIcon /> },
     { name: "Today's Appointments", icon: <CalendarIcon /> },
     { name: 'Lab Reports & Summary', icon: <ReportsIcon /> },
     { name: 'Start Video Call', icon: <HeartPulseIcon /> },
@@ -127,7 +126,6 @@ export default function SpecialistDashboard({
   // Dynamic State Initialized From SQLite Database
   const [referralQueue, setReferralQueue] = useState([]);
   const [diagnosticOrders, setDiagnosticOrders] = useState([]);
-  const [feedbackRecords, setFeedbackRecords] = useState([]);
   const [scheduleSlots, setScheduleSlots] = useState([]);
   const [specialistDirectory, setSpecialistDirectory] = useState([]);
 
@@ -166,9 +164,8 @@ export default function SpecialistDashboard({
     }));
     setReferralQueue(mapped);
 
-    const [orders, fb, sched, contacts] = await Promise.all([
+    const [orders, sched, contacts] = await Promise.all([
       fetchLabOrders().catch(() => []),
-      fetchProviderFeedback().catch(() => []),
       fetchSchedules().catch(() => ({ onCall: true, slots: [] })),
       fetchCallDirectory('').catch(() => []),
     ]);
@@ -187,20 +184,6 @@ export default function SpecialistDashboard({
         status: o.status,
         statusClass: o.status === 'Report Ready' ? 'normal' : o.status === 'Sample Collected' ? 'follow-up' : 'under-review',
         findings: o.resultSummary || `Specimen queued (${o.specimen || o.testType})`,
-      }))
-    );
-
-    setFeedbackRecords(
-      (fb || []).map((f) => ({
-        id: f.id,
-        date: new Date(f.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        toPhc: f.recipientFacility,
-        doctor: f.senderName,
-        patient: `${f.patientName} (${f.patientId || f.referralId})`,
-        subject: f.actionItems || 'Specialist Clinical Advisory',
-        message: f.message,
-        urgency: 'High',
-        status: 'Saved to Patient EMR',
       }))
     );
 
@@ -291,19 +274,10 @@ export default function SpecialistDashboard({
     patient: '',
     phc: 'G. Madugula PHC',
     specimen: '4mm Punch Biopsy (Buccal Mucosa)',
-    lab: 'Area Hospital Paderu Histopathology Unit',
+    lab: 'Aarogya Diagnostic Centre, Paderu',
     priority: 'Within 48 Hours',
     notes: '',
-  });
-
-  // Form State: New Inter-Provider Feedback
-  const [newFeedback, setNewFeedback] = useState({
-    toPhc: 'G. Madugula PHC',
-    doctor: 'Dr. Sandeep Kumar, MBBS',
-    patient: '',
-    subject: 'Biopsy Preparation & Habit Cessation Protocol',
-    message: '',
-    urgency: 'High',
+    sampleRequired: true,
   });
 
   // Form State: Active Case Review
@@ -344,8 +318,8 @@ export default function SpecialistDashboard({
       navName === 'Clinical Encounter Notes'
     ) {
       if (referralQueue[0]) setSelectedReviewCase(referralQueue[0]);
-    } else if (navName === 'Advice to Village Doctor' || navName === 'Inter-Provider Clinical Feedback') {
-      setIsFeedbackModalOpen(true);
+    } else if (navName === 'PHC & Doctor Chat' || navName === 'Advice to Village Doctor' || navName === 'Inter-Provider Clinical Feedback') {
+      setIsChatModalOpen(true);
     } else if (
       navName === "Today's Appointments" ||
       navName === 'My Schedule & Availability' ||
@@ -373,8 +347,9 @@ export default function SpecialistDashboard({
       case 'diagnostic-orders':
         setIsDiagnosticOrdersModalOpen(true);
         break;
+      case 'phc-doctor-chat':
       case 'clinical-feedback':
-        setIsFeedbackModalOpen(true);
+        setIsChatModalOpen(true);
         break;
       case 'directory-settings':
         setIsScheduleModalOpen(true);
@@ -416,54 +391,30 @@ export default function SpecialistDashboard({
       testType: newLabOrder.specimen,
       specimen: newLabOrder.specimen,
       destinationLab: newLabOrder.lab,
+      phcName: newLabOrder.phc,
       urgency: newLabOrder.priority,
+      notes: newLabOrder.notes,
+      sampleRequired: Boolean(newLabOrder.sampleRequired),
     });
 
     await refreshAllSpecialistData();
     if (onToast) {
       onToast(
-        created
-          ? `Lab order ${created.id} saved to SQLite for ${newLabOrder.patient}!`
+        created?.success !== false && created?.labOrder
+          ? `Lab order ${created.labOrder.id} saved to SQLite for ${newLabOrder.patient}!`
           : `Could not create lab order. Verify permissions or backend connection.`
       );
     }
-    if (created) {
+    if (created?.success !== false && created?.labOrder) {
       setNewLabOrder({
         patient: '',
         phc: 'G. Madugula PHC',
         specimen: '4mm Punch Biopsy (Buccal Mucosa)',
-        lab: 'Area Hospital Paderu Histopathology Unit',
+        lab: 'Aarogya Diagnostic Centre, Paderu',
         priority: 'Within 48 Hours',
         notes: '',
+        sampleRequired: true,
       });
-    }
-  };
-
-  // 3. Submit Inter-Provider Feedback (Persisted to SQLite)
-  const handleSendFeedback = async (e) => {
-    e.preventDefault();
-    if (!newFeedback.message) return;
-
-    const ptLabel = newFeedback.patient || referralQueue[0]?.name || 'Referred Patient';
-    const matchedPt = livePatients.find((p) => ptLabel.toLowerCase().includes(p.name.toLowerCase()));
-    const saved = await sendProviderFeedback({
-      patientId: matchedPt?.id || '',
-      patientName: matchedPt?.name || ptLabel,
-      recipientFacility: newFeedback.toPhc,
-      message: newFeedback.message,
-      actionItems: newFeedback.subject,
-    });
-
-    await refreshAllSpecialistData();
-    if (onToast) {
-      onToast(
-        saved
-          ? `Clinical Feedback saved to SQLite EMR for ${newFeedback.toPhc}!`
-          : `Could not send clinical feedback. Please check session permissions.`
-      );
-    }
-    if (saved) {
-      setNewFeedback((prev) => ({ ...prev, message: '' }));
     }
   };
 
@@ -841,12 +792,12 @@ export default function SpecialistDashboard({
                 type="button"
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)', color: '#fff' }}
-                onClick={() => handleAction('clinical-feedback')}
-                title="Advice to Village Doctor"
+                onClick={() => handleAction('phc-doctor-chat')}
+                title="PHC & Doctor Chat"
               >
                 <div className="btn-left">
                   <Send className="w-4 h-4" />
-                  <span>{language === 'te' ? 'గ్రామ డాక్టర్‌కు సలహా' : 'Advice to Village Doctor'}</span>
+                  <span>{language === 'te' ? 'PHC & డాక్టర్ చాట్' : 'PHC & Doctor Chat'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1535,30 +1486,42 @@ export default function SpecialistDashboard({
                     <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       Processing Laboratory
                     </label>
-                    <select
-                      value={newLabOrder.lab}
-                      onChange={(e) => setNewLabOrder((prev) => ({ ...prev, lab: e.target.value }))}
-                      style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                    >
-                      <option value="Area Hospital Paderu Histopathology Unit">Area Hospital Paderu Histopathology Unit</option>
-                      <option value="KGH Visakhapatnam Oral Pathology Dept">KGH Visakhapatnam Oral Pathology Dept</option>
-                    </select>
-                  </div>
+                      <select
+                        value={newLabOrder.lab}
+                        onChange={(e) => setNewLabOrder((prev) => ({ ...prev, lab: e.target.value }))}
+                        style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                      >
+                        <option value="Aarogya Diagnostic Centre, Paderu">Aarogya Diagnostic Centre, Paderu</option>
+                        <option value="Area Hospital Paderu Histopathology Unit">Area Hospital Paderu Histopathology Unit</option>
+                        <option value="KGH Visakhapatnam Oral Pathology Dept">KGH Visakhapatnam Oral Pathology Dept</option>
+                      </select>
+                    </div>
 
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                      Priority / Turnaround
-                    </label>
-                    <select
-                      value={newLabOrder.priority}
-                      onChange={(e) => setNewLabOrder((prev) => ({ ...prev, priority: e.target.value }))}
-                      style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                    >
-                      <option value="Urgent">Urgent (48-Hour TAT)</option>
-                      <option value="STAT">STAT (24-Hour Emergency)</option>
-                      <option value="Routine">Routine (5-Day TAT)</option>
-                    </select>
-                  </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                        Priority / Turnaround
+                      </label>
+                      <select
+                        value={newLabOrder.priority}
+                        onChange={(e) => setNewLabOrder((prev) => ({ ...prev, priority: e.target.value }))}
+                        style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                      >
+                        <option value="Urgent">Urgent (48-Hour TAT)</option>
+                        <option value="STAT">STAT (24-Hour Emergency)</option>
+                        <option value="Routine">Routine (5-Day TAT)</option>
+                      </select>
+                    </div>
+
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 700, color: '#334155', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(newLabOrder.sampleRequired)}
+                          onChange={(e) => setNewLabOrder((prev) => ({ ...prev, sampleRequired: e.target.checked }))}
+                        />
+                        Sample collection required (notify patient to visit Diagnostic Center)
+                      </label>
+                    </div>
 
                   <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                     <button
@@ -1695,211 +1658,17 @@ export default function SpecialistDashboard({
       )}
 
       {/* =========================================================================
-          MODAL 3: INTER-PROVIDER CLINICAL FEEDBACK CONSOLE
+          MODAL 3: PHC & DOCTOR REAL-TIME CHAT CONSOLE
          ========================================================================= */}
-      {isFeedbackModalOpen && (
-        <div className="dash-modal-backdrop" onClick={() => setIsFeedbackModalOpen(false)}>
-          <div className="dash-modal" style={{ maxWidth: '840px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="dash-modal-header" style={{ borderBottom: '2px solid #334155' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '10px',
-                    background: '#334155',
-                    display: 'grid',
-                    placeItems: 'center',
-                    color: '#fff',
-                  }}
-                >
-                  <Send size={20} />
-                </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
-                    Inter-Provider Clinical Feedback & Counter-Referral System
-                  </h2>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                    Direct oncological directives and guidance issued to Tribal PHC Medical Officers
-                  </p>
-                </div>
-              </div>
-              <button type="button" className="close-modal-btn" onClick={() => setIsFeedbackModalOpen(false)}>
-                ✕
-              </button>
-            </div>
-
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px', maxHeight: '72vh', overflowY: 'auto' }}>
-              {/* Compose New Feedback Form */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px' }}>
-                <h4 style={{ margin: '0 0 10px 0', fontSize: '0.9rem', color: '#0f172a' }}>
-                  Transmit New Oncological Counter-Referral Note
-                </h4>
-                <form onSubmit={handleSendFeedback} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                        Target PHC Facility
-                      </label>
-                      <select
-                        value={newFeedback.toPhc}
-                        onChange={(e) => setNewFeedback((prev) => ({ ...prev, toPhc: e.target.value }))}
-                        style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                      >
-                        <option value="PHC Paderu Central">PHC Paderu Central</option>
-                        <option value="PHC Koyyuru">PHC Koyyuru</option>
-                        <option value="PHC Araku">PHC Araku</option>
-                        <option value="PHC Chintapalli">PHC Chintapalli</option>
-                        <option value="PHC Munchingiputtu">PHC Munchingiputtu</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                        Medical Officer In-Charge
-                      </label>
-                      <input
-                        type="text"
-                        value={newFeedback.doctor}
-                        onChange={(e) => setNewFeedback((prev) => ({ ...prev, doctor: e.target.value }))}
-                        style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                      />
-                    </div>
-
-                    <div>
-                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                        Referral Case
-                      </label>
-                      <select
-                        value={newFeedback.patient}
-                        onChange={(e) => setNewFeedback((prev) => ({ ...prev, patient: e.target.value }))}
-                        style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                      >
-                        {referralQueue.map((r) => (
-                          <option key={r.id} value={`${r.name} (${r.id})`}>
-                            {r.name} ({r.id}) - {r.phc}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                      Clinical Feedback / Counter-Referral Directives
-                    </label>
-                    <textarea
-                      required
-                      rows={3}
-                      placeholder="Enter specific wound management, biopsy transport instructions, or ASHA home visit schedule..."
-                      value={newFeedback.message}
-                      onChange={(e) => setNewFeedback((prev) => ({ ...prev, message: e.target.value }))}
-                      style={{
-                        width: '100%',
-                        padding: '8px',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '0.8rem',
-                        fontFamily: 'inherit',
-                      }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="submit"
-                      style={{
-                        background: '#334155',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '6px',
-                        padding: '8px 16px',
-                        fontSize: '0.8rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Send size={14} />
-                      <span>Transmit Official Advisory</span>
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              {/* Feed of Transmitted Feedback */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <h4 style={{ margin: 0, fontSize: '0.9rem', color: '#0f172a' }}>
-                  Recently Transmitted Directives & Counter-Referrals
-                </h4>
-                {feedbackRecords.map((fb) => (
-                  <div key={fb.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontWeight: 700, color: '#334155', fontSize: '0.82rem' }}>{fb.id}</span>
-                        <span style={{ color: '#0d9488', fontWeight: 700, fontSize: '0.8rem' }}>
-                          To: {fb.doctor} ({fb.toPhc})
-                        </span>
-                        <span style={{ color: '#64748b', fontSize: '0.74rem' }}>• {fb.patient}</span>
-                      </div>
-                      <span
-                        style={{
-                          background: fb.urgency === 'Critical' ? '#fee2e2' : '#f1f5f9',
-                          color: fb.urgency === 'Critical' ? '#dc2626' : '#475569',
-                          padding: '2px 8px',
-                          borderRadius: '12px',
-                          fontSize: '0.68rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {fb.urgency} Priority
-                      </span>
-                    </div>
-
-                    <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.8rem', marginBottom: '4px' }}>
-                      {fb.subject}
-                    </div>
-                    <p style={{ margin: 0, fontSize: '0.78rem', color: '#475569', lineHeight: 1.45 }}>{fb.message}</p>
-                    <div style={{ marginTop: '6px', display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: '#94a3b8' }}>
-                      <span>{fb.date}</span>
-                      <span style={{ color: '#16a34a', fontWeight: 700 }}>✓ {fb.status}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: '12px 20px',
-                background: '#f8fafc',
-                borderTop: '1px solid #e2e8f0',
-                display: 'flex',
-                justifyContent: 'flex-end',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setIsFeedbackModalOpen(false)}
-                style={{
-                  background: '#334155',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '8px',
-                  padding: '8px 16px',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Close Feedback Console
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ClinicalChatModal
+        isOpen={isChatModalOpen}
+        onClose={() => setIsChatModalOpen(false)}
+        currentUser={user}
+        patients={livePatients}
+        defaultRecipientRole="phc_officer"
+        title="PHC & Doctor Chat"
+        subtitle="Direct real-time clinical communication with PHC Medical Officers and Diagnostic Centre Staff"
+      />
 
       {/* =========================================================================
           MODAL 4: SPECIALIST DIRECTORY & AVAILABILITY ROSTER

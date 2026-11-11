@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
+import OralScreeningReport from './OralScreeningReport';
 import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
@@ -46,7 +47,8 @@ export function buildInlinePatientScreeningFields({
       ? 'no_suspicious_finding'
       : 'suspicious_finding';
 
-  const isCitizenUser = currentUser?.userType === 'citizen';
+  const isCitizenUser = currentUser?.userType === 'citizen' ||
+    String(currentUser?.role || '').toLowerCase() === 'citizen';
   const signer = isCitizenUser
     ? `${currentUser?.name || 'Citizen'} (Self-Screening — Pending PHC Review)`
     : formatClinicianSignature(currentUser);
@@ -1122,83 +1124,9 @@ export default function InlineOralScreeningSection({
             </div>
           )}
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '10px',
-              marginBottom: '10px',
-            }}
-          >
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '9px 11px', fontSize: '11px' }}>
-              <div style={{ fontWeight: 800, color: '#334155', marginBottom: '4px', textTransform: 'uppercase' }}>
-                Visible Image Observations
-              </div>
-              <div style={{ color: '#475569', marginBottom: '5px' }}>
-                <strong>Site in image:</strong> {geminiResult.anatomicalSite}
-              </div>
-              <ul style={{ margin: 0, paddingLeft: '16px', color: '#475569', lineHeight: 1.45 }}>
-                {(geminiResult.visualBiomarkers || []).map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '9px 11px', fontSize: '11px' }}>
-              <div style={{ fontWeight: 800, color: '#166534', marginBottom: '4px', textTransform: 'uppercase' }}>
-                Next Steps for Clinician Review
-              </div>
-              <ol style={{ margin: 0, paddingLeft: '16px', color: '#14532d', lineHeight: 1.45 }}>
-                {(geminiResult.clinicalActionPlan || []).map((stepText, idx) => (
-                  <li key={idx}>{stepText}</li>
-                ))}
-              </ol>
-            </div>
-          </div>
-
-          <details
-            style={{
-              background: '#ffffff',
-              border: '1px solid #cbd5e1',
-              borderRadius: '8px',
-              overflow: 'hidden',
-            }}
-          >
-            <summary
-              style={{
-                cursor: 'pointer',
-                padding: '8px 11px',
-                fontWeight: 700,
-                fontSize: '11.5px',
-                color: '#1e3a8a',
-                background: '#f8fafc',
-              }}
-            >
-              View Detailed Case Explanation &amp; Differential Considerations
-            </summary>
-            <div style={{ padding: '9px 11px', display: 'grid', gap: '8px', fontSize: '11px', color: '#334155', lineHeight: 1.45 }}>
-              <div>
-                <strong>Clinical case description:</strong> {geminiResult.clinicalCaseDescription}
-              </div>
-              <div>
-                <strong>Habit correlation:</strong> {geminiResult.riskFactorCorrelation}
-              </div>
-              <div>
-                <strong>Possible differential considerations (not diagnoses):</strong>
-                <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
-                  {(geminiResult.differentialConsiderations || []).map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <strong>Summary:</strong> {geminiResult.summaryNarrative}
-              </div>
-            </div>
-          </details>
+          <OralScreeningReport report={geminiResult} isDemo={isSampleImage} />
         </div>
       )}
     </div>
   );
 }
-

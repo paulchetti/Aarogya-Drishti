@@ -386,7 +386,39 @@ db.exec(`
     attachment_url TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS clinical_chat_messages (
+    id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL DEFAULT 'phc_doctor',
+    patient_id TEXT NOT NULL DEFAULT '',
+    patient_name TEXT NOT NULL DEFAULT '',
+    sender_id TEXT NOT NULL DEFAULT '',
+    sender_name TEXT NOT NULL,
+    sender_role TEXT NOT NULL,
+    recipient_role TEXT NOT NULL DEFAULT 'all',
+    recipient_name TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
 `);
+
+const labOrderMigrations = [
+  'ALTER TABLE lab_orders ADD COLUMN sample_required INTEGER NOT NULL DEFAULT 1',
+  'ALTER TABLE lab_orders ADD COLUMN sample_collected INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE lab_orders ADD COLUMN sample_id TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lab_orders ADD COLUMN sample_collected_at TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lab_orders ADD COLUMN sample_condition TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lab_orders ADD COLUMN report_doc_id TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lab_orders ADD COLUMN report_file_name TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE lab_orders ADD COLUMN phc_name TEXT NOT NULL DEFAULT ''",
+];
+for (const sql of labOrderMigrations) {
+  try {
+    db.exec(sql);
+  } catch {
+    // Column already exists
+  }
+}
 
 function seedIfEmpty() {
   const diagnosticSeedAccounts = getSeedEmployees();
@@ -408,8 +440,8 @@ function seedIfEmpty() {
     }
   }
 
-  // Add diagnostic accounts to existing installations as an idempotent
-  // migration. INSERT OR IGNORE means a real account is never overwritten.
+  // Keep only staff diagnostic account; remove legacy Pathology role if present.
+  db.prepare("DELETE FROM employees WHERE id = 'EMP-PATH-001' AND designation = 'diagnostic_pathologist'").run();
   const insertDiagnosticEmployee = db.prepare(`
     INSERT OR IGNORE INTO employees (
       id, designation, role, specialty, name, username, password_hash,
@@ -417,7 +449,7 @@ function seedIfEmpty() {
       status, avatar, created_at, last_login
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001' || item.id === 'EMP-PATH-001')) {
+  for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001')) {
     insertDiagnosticEmployee.run(
       employee.id, employee.designation, employee.role, employee.specialty || null, employee.name, employee.username, employee.passwordHash,
       employee.mustChangePassword ? 1 : 0, employee.mandal, employee.facility, employee.regId, employee.phone, employee.email,
@@ -509,10 +541,16 @@ function seedWorkflowTablesIfEmpty() {
   }
 
   if (db.prepare('SELECT COUNT(*) AS cnt FROM lab_orders').get().cnt === 0) {
-    const ins = db.prepare(`INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    ins.run('LAB-2026-091', 'ADP-2026-0046', 'Appa Rao', 'Punch Biopsy (4mm Core Histopathology)', 'Right buccal mucosa anterior border', 'Area Hospital Paderu Pathology Unit', 'Within 48 Hours', 'Ordered', '', 'Dr. Ananya Varma, MD', now, now);
-    ins.run('LAB-2026-092', 'ADP-2026-0047', 'Savitri K.', 'CDx Brush Cytology + Toluidine Stain', 'Ventral tongue erythroplakia', 'King George Hospital Onco Lab, Vizag', 'Within 48 Hours', 'Sample Collected', '', 'Dr. Ananya Varma, MD', now, now);
-    ins.run('LAB-2026-093', 'ADP-2026-0048', 'Govinda Raju', 'Histopathology Slide Review (H&E)', 'Left retromolar trigone', 'Area Hospital Paderu Pathology Unit', 'Routine', 'Report Ready', 'Moderate epithelial dysplasia — no stromal invasion.', 'Dr. Ananya Varma, MD', now, now);
+    const ins = db.prepare(`INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, sample_required, sample_collected, sample_id, sample_collected_at, sample_condition, phc_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    ins.run('LAB-2026-091', 'ADP-2026-0046', 'Appa Rao', 'Punch Biopsy (4mm Core Histopathology)', 'Right buccal mucosa anterior border', 'Aarogya Diagnostic Centre, Paderu', 'Within 48 Hours', 'Ordered', '', 'Dr. Ananya Varma, MD', 1, 0, '', '', '', 'G. Madugula PHC', now, now);
+    ins.run('LAB-2026-092', 'ADP-2026-0047', 'Savitri K.', 'CDx Brush Cytology + Toluidine Stain', 'Ventral tongue erythroplakia', 'Aarogya Diagnostic Centre, Paderu', 'Within 48 Hours', 'Sample Collected', '', 'Dr. Ananya Varma, MD', 1, 1, 'SMP-2026-028', now.slice(0, 16), 'Received in good condition', 'Chintapalli PHC', now, now);
+    ins.run('LAB-2026-093', 'ADP-2026-0048', 'Govinda Raju', 'Histopathology Slide Review (H&E)', 'Left retromolar trigone', 'Aarogya Diagnostic Centre, Paderu', 'Routine', 'Completed', 'Moderate epithelial dysplasia — no stromal invasion.', 'Dr. Ananya Varma, MD', 1, 1, 'SMP-2026-029', now.slice(0, 16), 'Slides intact', 'Araku Valley PHC', now, now);
+  }
+
+  if (db.prepare('SELECT COUNT(*) AS cnt FROM clinical_chat_messages').get().cnt === 0) {
+    const insChat = db.prepare(`INSERT INTO clinical_chat_messages (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_role, recipient_name, message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    insChat.run('CHAT-2026-01', 'phc_doctor', 'ADP-2026-0046', 'Appa Rao', 'EMP-SPEC-001', 'Dr. Ananya Varma, MD', 'specialist', 'phc_officer', 'Dr. Sandeep Kumar', 'Please ask Appa Rao to visit Aarogya Diagnostic Centre, Paderu for the 4mm punch biopsy sample collection.', now);
+    insChat.run('CHAT-2026-02', 'phc_doctor', 'ADP-2026-0046', 'Appa Rao', 'EMP-PHC-001', 'Dr. Sandeep Kumar', 'phc_officer', 'specialist', 'Dr. Ananya Varma, MD', 'Noted Doctor. Patient has been notified on the Care Portal and via village ASHA follow-up.', now);
   }
 
   if (db.prepare('SELECT COUNT(*) AS cnt FROM provider_feedback').get().cnt === 0) {

@@ -24,7 +24,24 @@ import {
   downloadEhrDocument,
   fetchPrescriptions,
   fetchLabOrders,
+  createLabOrder,
+  bookConsultationSlot,
+  savePatientClinicalNote,
+  requestPatientUpdate,
 } from '../../services/workflowService';
+import { cachePatientRecordFromServer } from '../../services/referralRoutingService';
+import { resolveMediaUrl } from '../../services/apiClient';
+import OralScreeningReport from '../common/OralScreeningReport';
+
+function getLocalDateValue() {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+}
+
+function srcPatientAppointments(patient) {
+  return Array.isArray(patient?.appointments) ? patient.appointments : [];
+}
 
 export default function PatientProfileView({
   patient = null,
@@ -43,22 +60,57 @@ export default function PatientProfileView({
   const [photoRangeFilter, setPhotoRangeFilter] = useState('all');
   const [chartWindow, setChartWindow] = useState('6m');
   const [milestoneFilter, setMilestoneFilter] = useState('Overall Care');
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState(getLocalDateValue);
+  const [scheduleTime, setScheduleTime] = useState('');
+  const [scheduleType, setScheduleType] = useState('in_clinic');
+  const [scheduleReason, setScheduleReason] = useState('Clinical follow-up');
+  const [scheduleError, setScheduleError] = useState('');
+  const [isScheduling, setIsScheduling] = useState(false);
+  const [clinicalObservation, setClinicalObservation] = useState('');
+  const [updateRequestText, setUpdateRequestText] = useState('');
+  const [clinicalActionError, setClinicalActionError] = useState('');
+  const [isSavingClinicalAction, setIsSavingClinicalAction] = useState(false);
 
   const [ehrDocs, setEhrDocs] = useState([]);
   const [rxList, setRxList] = useState([]);
   const [patientLabs, setPatientLabs] = useState([]);
+  const [patientAppointments, setPatientAppointments] = useState(
+    Array.isArray(patient?.appointments) ? patient.appointments : []
+  );
+  const [clinicalNotes, setClinicalNotes] = useState(patient?.clinicalNotes || []);
+  const [patientUpdateRequests, setPatientUpdateRequests] = useState(patient?.updateRequests || []);
+  const [labOrderForm, setLabOrderForm] = useState({
+    testType: '',
+    specimen: '',
+    destinationLab: 'Aarogya Diagnostic Centre, Paderu',
+    urgency: 'Routine',
+    sampleRequired: true,
+  });
+  const [labOrderError, setLabOrderError] = useState('');
+  const [isCreatingLabOrder, setIsCreatingLabOrder] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const uploadInputRef = useRef(null);
 
   const srcPatient = patient || {};
-  const resolvedId = srcPatient.id || 'ADP-2026-0046';
+  const resolvedId = srcPatient.id || '';
+  const isCitizenView = currentUser?.userType === 'citizen' ||
+    String(currentUser?.role || '').toLowerCase().includes('citizen');
 
   useEffect(() => {
+    setPatientAppointments(srcPatientAppointments(patient));
+    setClinicalNotes(patient?.clinicalNotes || []);
+    setPatientUpdateRequests(patient?.updateRequests || []);
+  }, [resolvedId, patient]);
+
+  useEffect(() => {
+    if (!resolvedId) return undefined;
     fetchEhrDocuments(resolvedId).then((docs) => setEhrDocs(docs || [])).catch(() => {});
     fetchPrescriptions(resolvedId).then((rx) => setRxList(rx || [])).catch(() => {});
     fetchLabOrders()
       .then((labs) => setPatientLabs((labs || []).filter((l) => l.patientId === resolvedId)))
       .catch(() => {});
+    return undefined;
   }, [resolvedId]);
 
   const parsedAge =
@@ -229,6 +281,107 @@ export default function PatientProfileView({
     setTimeout(() => setActionBanner(''), 3500);
   };
 
+  const handleScheduleVisitClick = () => {
+    if (isCitizenView) {
+      onScheduleVisit?.();
+      return;
+    }
+    setScheduleError('');
+    setShowScheduleForm((visible) => !visible);
+  };
+
+  const handleScheduleVisitSubmit = async (event) => {
+    event.preventDefault();
+    setScheduleError('');
+    setIsScheduling(true);
+    const result = await bookConsultationSlot({
+      patientId: p.id,
+      patientName: p.name,
+      clinicianName: currentUser?.name || doctorName,
+      facility: currentUser?.facility || p.catchmentPhc,
+      slotDate: scheduleDate,
+      slotTime: scheduleTime,
+      consultType: scheduleType,
+      reason: scheduleReason.trim() || 'Clinical follow-up',
+    });
+    setIsScheduling(false);
+    if (!result.success) {
+      setScheduleError(result.message);
+      return;
+    }
+    setPatientAppointments(result.patient?.appointments || (result.appointment
+      ? [result.appointment, ...patientAppointments]
+      : patientAppointments));
+    if (result.patient) cachePatientRecordFromServer(result.patient);
+    setShowScheduleForm(false);
+    setActionBanner(`Visit scheduled for ${result.appointment?.slotDate || scheduleDate} at ${result.appointment?.slotTime || scheduleTime}.`);
+    setTimeout(() => setActionBanner(''), 5000);
+  };
+
+  const handleSaveObservation = async (event) => {
+    event.preventDefault();
+    setClinicalActionError('');
+    setIsSavingClinicalAction(true);
+    const result = await savePatientClinicalNote(p.id, {
+      note: clinicalObservation,
+      mode: 'Clinical Observation',
+    });
+    setIsSavingClinicalAction(false);
+    if (!result.success) {
+      setClinicalActionError(result.message);
+      return;
+    }
+    const updatedPatient = result.patient;
+    setClinicalNotes(updatedPatient?.clinicalNotes || clinicalNotes);
+    if (updatedPatient) cachePatientRecordFromServer(updatedPatient);
+    setClinicalObservation('');
+    setActionBanner('Clinical observation saved to this patient record.');
+    setTimeout(() => setActionBanner(''), 5000);
+  };
+
+  const handleRequestPatientUpdate = async (event) => {
+    event.preventDefault();
+    setClinicalActionError('');
+    setIsSavingClinicalAction(true);
+    const result = await requestPatientUpdate(p.id, { request: updateRequestText });
+    setIsSavingClinicalAction(false);
+    if (!result.success) {
+      setClinicalActionError(result.message);
+      return;
+    }
+    setPatientUpdateRequests((previous) => [result.request, ...previous]);
+    if (result.patient) cachePatientRecordFromServer(result.patient);
+    setUpdateRequestText('');
+    setActionBanner(result.message);
+    setTimeout(() => setActionBanner(''), 6000);
+  };
+
+  const handleCreateLabOrder = async (event) => {
+    event.preventDefault();
+    setLabOrderError('');
+    setIsCreatingLabOrder(true);
+    const result = await createLabOrder({
+      patientId: p.id,
+      patientName: p.name,
+      ...labOrderForm,
+    });
+    setIsCreatingLabOrder(false);
+    if (!result.success) {
+      setLabOrderError(result.message);
+      return;
+    }
+
+    setPatientLabs((previous) => [result.labOrder, ...previous]);
+    if (result.patient) cachePatientRecordFromServer(result.patient);
+    setLabOrderForm((previous) => ({ ...previous, testType: '', specimen: '', sampleRequired: true }));
+    setActionBanner(
+      result.labOrder.sampleRequired
+        ? `Test order sent to ${result.labOrder.destinationLab}. Patient notified to visit Diagnostic Center for sample collection.`
+        : `Test order sent to ${result.labOrder.destinationLab}.`
+    );
+    setTimeout(() => setActionBanner(''), 5000);
+  };
+
   const handleUploadNewDocument = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -353,13 +506,50 @@ export default function PatientProfileView({
             <button
               type="button"
               className="pp-schedule-btn"
-              onClick={onScheduleVisit}
+              onClick={handleScheduleVisitClick}
             >
               <Calendar size={15} />
               <span>Schedule a visit</span>
             </button>
           </div>
         </header>
+
+        {showScheduleForm && !isCitizenView && (
+          <form
+            onSubmit={handleScheduleVisitSubmit}
+            style={{ marginBottom: '20px', padding: '18px 20px', background: '#fff', border: '1px solid #dbeafe', borderRadius: '16px', boxShadow: '0 4px 16px rgba(37, 99, 235, 0.06)' }}
+          >
+            <h3 style={{ margin: '0 0 14px', color: '#0f172a', fontSize: '1rem' }}>Schedule a visit for {p.name}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+              <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                Visit date
+                <input type="date" required min={getLocalDateValue()} value={scheduleDate} onChange={(event) => setScheduleDate(event.target.value)} />
+              </label>
+              <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                Appointment time
+                <input type="time" required value={scheduleTime} onChange={(event) => setScheduleTime(event.target.value)} />
+              </label>
+              <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                Visit type
+                <select value={scheduleType} onChange={(event) => setScheduleType(event.target.value)}>
+                  <option value="in_clinic">In-person visit</option>
+                  <option value="teleconsult">Teleconsultation</option>
+                </select>
+              </label>
+              <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                Reason (optional)
+                <input value={scheduleReason} onChange={(event) => setScheduleReason(event.target.value)} maxLength={240} />
+              </label>
+            </div>
+            {scheduleError && <p role="alert" style={{ margin: '12px 0 0', color: '#b91c1c', fontSize: '0.82rem', fontWeight: 700 }}>{scheduleError}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' }}>
+              <button type="button" onClick={() => setShowScheduleForm(false)} style={{ padding: '9px 14px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#fff', color: '#334155', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={isScheduling} style={{ padding: '9px 14px', border: 0, borderRadius: '8px', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: isScheduling ? 'wait' : 'pointer' }}>
+                {isScheduling ? 'Saving appointment…' : 'Confirm visit'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* ------------------------------------------------------------------
             TWO-COLUMN PATIENT CLINICAL GRID
@@ -1108,6 +1298,127 @@ export default function PatientProfileView({
                     ))}
                   </div>
                 </div>
+
+                {!isCitizenView && (
+                  <section className="pp-card" aria-labelledby="clinical-actions-heading">
+                    <h3 id="clinical-actions-heading" className="pp-card-title" style={{ marginBottom: '14px' }}>
+                      Clinician observations &amp; patient follow-up
+                    </h3>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                      <form onSubmit={handleSaveObservation} style={{ display: 'grid', alignContent: 'start', gap: '8px' }}>
+                        <label htmlFor="patient-clinical-observation" style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>Record your clinical observation</label>
+                        <textarea
+                          id="patient-clinical-observation"
+                          required
+                          rows={4}
+                          maxLength={4000}
+                          value={clinicalObservation}
+                          onChange={(event) => setClinicalObservation(event.target.value)}
+                          placeholder="Document the examination, discussion, or care provided..."
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '9px', resize: 'vertical', font: 'inherit' }}
+                        />
+                        <button type="submit" disabled={isSavingClinicalAction} style={{ justifySelf: 'start', padding: '9px 13px', border: 0, borderRadius: '8px', background: '#0d9488', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                          {isSavingClinicalAction ? 'Saving…' : 'Save observation'}
+                        </button>
+                      </form>
+
+                      <form onSubmit={handleRequestPatientUpdate} style={{ display: 'grid', alignContent: 'start', gap: '8px' }}>
+                        <label htmlFor="patient-update-request" style={{ color: '#334155', fontSize: '0.82rem', fontWeight: 700 }}>Ask the patient for more information</label>
+                        <textarea
+                          id="patient-update-request"
+                          required
+                          rows={4}
+                          maxLength={1000}
+                          value={updateRequestText}
+                          onChange={(event) => setUpdateRequestText(event.target.value)}
+                          placeholder="Write what information the patient should provide..."
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '9px', resize: 'vertical', font: 'inherit' }}
+                        />
+                        <button type="submit" disabled={isSavingClinicalAction} style={{ justifySelf: 'start', padding: '9px 13px', border: 0, borderRadius: '8px', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                          {isSavingClinicalAction ? 'Sending…' : 'Send patient update request'}
+                        </button>
+                      </form>
+                    </div>
+                    {clinicalActionError && <p role="alert" style={{ margin: '12px 0 0', color: '#b91c1c', fontSize: '0.82rem', fontWeight: 700 }}>{clinicalActionError}</p>}
+                    {patientUpdateRequests.length > 0 && (
+                      <div style={{ marginTop: '16px', display: 'grid', gap: '8px' }}>
+                        <strong style={{ color: '#334155', fontSize: '0.82rem' }}>Patient information requests</strong>
+                        {patientUpdateRequests.map((item) => (
+                          <div key={item.id} style={{ padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '9px', fontSize: '0.82rem' }}>
+                            <div><strong>{item.status === 'responded' ? 'Patient replied' : 'Awaiting patient'}:</strong> {item.request}</div>
+                            {item.response && <div style={{ marginTop: '5px', color: '#0f766e' }}>{item.response}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {!isCitizenView && (
+                  <section className="pp-card" aria-labelledby="patient-lab-order-heading" style={{ marginTop: '16px' }}>
+                    <h3 id="patient-lab-order-heading" className="pp-card-title" style={{ marginBottom: '8px' }}>
+                      Order a diagnostic test
+                    </h3>
+                    <p style={{ margin: '0 0 14px', color: '#64748b', fontSize: '0.82rem' }}>
+                      The order will be sent to the selected diagnostic centre and tracked in this patient record.
+                    </p>
+                    <form onSubmit={handleCreateLabOrder} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                      <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                        Test required
+                        <input required maxLength={180} value={labOrderForm.testType} onChange={(event) => setLabOrderForm((previous) => ({ ...previous, testType: event.target.value }))} placeholder="e.g. CBC, biopsy, histopathology" />
+                      </label>
+                      <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                        Specimen / sample
+                        <input maxLength={180} value={labOrderForm.specimen} onChange={(event) => setLabOrderForm((previous) => ({ ...previous, specimen: event.target.value }))} placeholder="e.g. Blood or biopsy tissue" />
+                      </label>
+                      <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                        Diagnostic centre
+                        <input required maxLength={180} value={labOrderForm.destinationLab} onChange={(event) => setLabOrderForm((previous) => ({ ...previous, destinationLab: event.target.value }))} />
+                      </label>
+                      <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                        Priority
+                        <select value={labOrderForm.urgency} onChange={(event) => setLabOrderForm((previous) => ({ ...previous, urgency: event.target.value }))}>
+                          <option>Routine</option>
+                          <option>Urgent (Within 48 Hours)</option>
+                          <option>Stat</option>
+                        </select>
+                      </label>
+                      <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', color: '#334155', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(labOrderForm.sampleRequired)}
+                          onChange={(event) => setLabOrderForm((previous) => ({ ...previous, sampleRequired: event.target.checked }))}
+                        />
+                        Sample collection required (notify patient to visit Diagnostic Center)
+                      </label>
+                      <button type="submit" disabled={isCreatingLabOrder} style={{ justifySelf: 'start', padding: '9px 13px', border: 0, borderRadius: '8px', background: '#7c3aed', color: '#fff', fontWeight: 700, cursor: isCreatingLabOrder ? 'wait' : 'pointer' }}>
+                        {isCreatingLabOrder ? 'Sending test order…' : 'Send to diagnostic centre'}
+                      </button>
+                    </form>
+                    {labOrderError && <p role="alert" style={{ margin: '10px 0 0', color: '#b91c1c', fontSize: '0.82rem', fontWeight: 700 }}>{labOrderError}</p>}
+                    {patientLabs.length > 0 && (
+                      <div style={{ display: 'grid', gap: '8px', marginTop: '16px' }}>
+                        {patientLabs.map((lab) => (
+                          <div key={lab.id} style={{ padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: '9px', background: '#f8fafc', fontSize: '0.82rem' }}>
+                            <strong>{lab.testType}</strong> · {lab.status}
+                            {lab.sampleRequired ? (
+                              <span style={{ marginLeft: '8px', fontSize: '0.75rem', fontWeight: 700, color: lab.sampleCollected ? '#0f766e' : '#b45309' }}>
+                                {lab.sampleCollected
+                                  ? `Sample Collected${lab.sampleId ? ` (${lab.sampleId})` : ''}`
+                                  : 'Sample Collection Required'}
+                              </span>
+                            ) : null}
+                            <div style={{ marginTop: '4px', color: '#64748b' }}>
+                              {lab.destinationLab} · Ordered {lab.createdAt || lab.orderedDate ? new Date(lab.createdAt || lab.orderedDate).toLocaleDateString() : 'date unavailable'}
+                            </div>
+                            {lab.resultSummary && <div style={{ marginTop: '4px', color: '#0f766e' }}>Result: {lab.resultSummary}</div>}
+                            {lab.reportFileName && <div style={{ marginTop: '4px', color: '#1d4ed8', fontWeight: 600 }}>Report uploaded: {lab.reportFileName}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
               </>
             )}
 
@@ -1154,9 +1465,31 @@ export default function PatientProfileView({
             {activeTab === 'Visits' && (
               <div className="pp-card">
                 <h3 className="pp-card-title" style={{ marginBottom: '16px' }}>
-                  Clinical Encounters, Appointments &amp; Outreach ({(srcPatient.timeline?.length || 0) + (srcPatient.appointments?.length || 0)})
+                  Clinical Encounters, Appointments &amp; Outreach ({(srcPatient.timeline?.length || 0) + patientAppointments.length + clinicalNotes.length})
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {patientAppointments.map((appointment, index) => (
+                    <div key={appointment.id || appointment.tokenNumber || `appointment-${index}`} style={{ padding: '14px 18px', borderRadius: '12px', background: '#eff6ff', border: '1px solid #bfdbfe' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                        <strong style={{ fontSize: '13px', color: '#1e3a8a' }}>{appointment.consultType === 'teleconsult' ? 'Teleconsultation' : 'Scheduled visit'} • {appointment.status || 'Confirmed'}</strong>
+                        <span style={{ fontSize: '12px', color: '#475569' }}>{appointment.slotDate} at {appointment.slotTime}</span>
+                      </div>
+                      <div style={{ marginTop: '5px', fontSize: '12px', color: '#334155' }}>
+                        {appointment.doctor || 'Clinician'} • {appointment.facility || p.catchmentPhc}
+                        {appointment.tokenNumber ? ` • ${appointment.tokenNumber}` : ''}
+                      </div>
+                      {appointment.reason && <div style={{ marginTop: '4px', fontSize: '12px', color: '#475569' }}>Reason: {appointment.reason}</div>}
+                    </div>
+                  ))}
+                  {clinicalNotes.map((note, index) => (
+                    <div key={note.id || `clinical-note-${index}`} style={{ padding: '14px 18px', borderRadius: '12px', background: '#f0fdfa', border: '1px solid #99f6e4' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                        <strong style={{ fontSize: '13px', color: '#115e59' }}>{note.mode || 'Clinical Observation'} • {note.signedBy || 'Clinician'}</strong>
+                        <span style={{ fontSize: '12px', color: '#64748b' }}>{note.timestamp ? new Date(note.timestamp).toLocaleString() : ''}</span>
+                      </div>
+                      <div style={{ marginTop: '6px', fontSize: '12px', color: '#334155', lineHeight: 1.5 }}>{note.text}</div>
+                    </div>
+                  ))}
                   {(srcPatient.timeline && srcPatient.timeline.length > 0 ? srcPatient.timeline : []).map((v, i) => (
                     <div key={`tl-${i}`} style={{ padding: '14px 18px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -1181,7 +1514,7 @@ export default function PatientProfileView({
               <div className="pp-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                   <h3 className="pp-card-title" style={{ margin: 0 }}>
-                    Verified EHR Documents &amp; Prescriptions ({ehrDocs.length + rxList.length})
+                    Patient Documents &amp; Prescriptions ({(srcPatient.oralPhotos || []).length + ehrDocs.length + rxList.length + patientLabs.length})
                   </h3>
                   <input
                     ref={uploadInputRef}
@@ -1213,6 +1546,78 @@ export default function PatientProfileView({
                   </button>
                 </div>
 
+                <section aria-labelledby="submitted-oral-photos-heading" style={{ marginBottom: '20px', padding: '14px', border: '1px solid #dbeafe', borderRadius: '12px', background: '#f8fbff' }}>
+                  <h4 id="submitted-oral-photos-heading" style={{ margin: '0 0 12px', color: '#1e3a8a', fontSize: '0.95rem' }}>
+                    Patient-submitted oral photos ({(srcPatient.oralPhotos || []).length})
+                  </h4>
+                  {(srcPatient.oralPhotos || []).length > 0 ? (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+                      {(srcPatient.oralPhotos || []).map((photo, index) => {
+                        const photoUrl = typeof photo === 'string' ? photo : photo?.url;
+                        if (!photoUrl) return null;
+                        return (
+                          <figure key={photo.id || `${photoUrl}-${index}`} style={{ margin: 0, padding: '10px', border: '1px solid #e2e8f0', borderRadius: '10px', background: '#fff' }}>
+                            <a href={resolveMediaUrl(photoUrl)} target="_blank" rel="noreferrer" aria-label={`Open oral photo ${index + 1}`}>
+                              <img src={resolveMediaUrl(photoUrl)} alt={`Patient-submitted oral photograph: ${photo.site || 'oral cavity'}`} loading="lazy" style={{ width: '100%', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }} />
+                            </a>
+                            <figcaption style={{ marginTop: '8px', color: '#334155', fontSize: '0.78rem' }}>
+                              <strong>{photo.site || 'Oral cavity'}</strong>
+                              {photo.capturedAt && <div style={{ marginTop: '3px', color: '#64748b' }}>Submitted: {photo.capturedAt}</div>}
+                            </figcaption>
+                          </figure>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.82rem' }}>No oral photographs have been submitted for this patient.</p>
+                  )}
+                  {srcPatient.aiAssessment ? (
+                    <div style={{ marginTop: '14px', padding: '12px', borderRadius: '9px', background: '#fff', border: '1px solid #e2e8f0' }}>
+                      <strong style={{ color: '#0f172a', fontSize: '0.85rem' }}>AI-assisted visual screening — not a diagnosis</strong>
+                      <div style={{ marginTop: '5px', color: '#334155', fontSize: '0.82rem' }}>
+                        {srcPatient.aiAssessment.classification || 'Screening report'}{srcPatient.aiAssessment.anatomicalSite ? ` • ${srcPatient.aiAssessment.anatomicalSite}` : ''}
+                      </div>
+                      {srcPatient.aiAssessment.clinicalImpression && <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '0.82rem', lineHeight: 1.5 }}>{srcPatient.aiAssessment.clinicalImpression}</p>}
+                      {srcPatient.aiAssessment.visualBiomarkers?.length > 0 && (
+                        <ul style={{ margin: '7px 0 0', paddingLeft: '18px', color: '#475569', fontSize: '0.8rem' }}>
+                          {srcPatient.aiAssessment.visualBiomarkers.map((marker, index) => <li key={`${marker}-${index}`}>{marker}</li>)}
+                        </ul>
+                      )}
+                      {srcPatient.aiAssessment.summaryNarrative && <p style={{ margin: '7px 0 0', color: '#475569', fontSize: '0.8rem', lineHeight: 1.5 }}>{srcPatient.aiAssessment.summaryNarrative}</p>}
+                      <OralScreeningReport report={srcPatient.aiAssessment} />
+                      {srcPatient.aiAssessment.doctorAgreement?.status === 'pending_review' && (
+                        <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Patient-submitted screening awaiting clinician review.</div>
+                      )}
+                    </div>
+                  ) : null}
+                </section>
+
+                {patientLabs.length > 0 && (
+                  <section aria-labelledby="patient-lab-results-heading" style={{ marginBottom: '18px' }}>
+                    <h4 id="patient-lab-results-heading" style={{ margin: '0 0 10px', color: '#1e3a8a', fontSize: '0.95rem' }}>
+                      Diagnostic tests &amp; results ({patientLabs.length})
+                    </h4>
+                    <div style={{ display: 'grid', gap: '10px' }}>
+                      {patientLabs.map((lab) => (
+                        <article key={lab.id} style={{ padding: '12px 14px', border: '1px solid #cbd5e1', borderRadius: '10px', background: '#fff' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                            <strong style={{ color: '#0f172a' }}>{lab.testType}</strong>
+                            <span style={{ color: lab.status === 'Report Ready' || lab.status === 'Completed' ? '#15803d' : '#b45309', fontSize: '0.8rem', fontWeight: 700 }}>{lab.status}</span>
+                          </div>
+                          <div style={{ marginTop: '5px', color: '#475569', fontSize: '0.8rem' }}>
+                            Ordered {lab.createdAt || lab.orderedDate ? new Date(lab.createdAt || lab.orderedDate).toLocaleDateString() : 'date unavailable'} · {lab.destinationLab}
+                            {lab.sampleRequired ? (
+                              <span> · {lab.sampleCollected ? `Sample Collected${lab.sampleId ? ` (${lab.sampleId})` : ''}` : 'Sample collection required'}</span>
+                            ) : null}
+                          </div>
+                          {lab.resultSummary && <p style={{ margin: '7px 0 0', color: '#334155', fontSize: '0.82rem', lineHeight: 1.5 }}>{lab.resultSummary}</p>}
+                          {lab.reportFileName && <p style={{ margin: '6px 0 0', color: '#1d4ed8', fontSize: '0.8rem', fontWeight: 600 }}>Uploaded Report: {lab.reportFileName}</p>}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
                   {ehrDocs.map((doc) => (
                     <div
@@ -1234,6 +1639,7 @@ export default function PatientProfileView({
                         <div>
                           <div style={{ fontSize: '13px', fontWeight: 700 }}>{doc.title}</div>
                           <span style={{ fontSize: '11px', color: '#64748b' }}>{doc.docType} • {new Date(doc.createdAt).toLocaleDateString()}</span>
+                          {doc.notes && <div style={{ marginTop: '5px', color: '#475569', fontSize: '11px', whiteSpace: 'pre-line' }}>{doc.notes}</div>}
                         </div>
                       </div>
                       <Download size={16} color="#2563eb" />

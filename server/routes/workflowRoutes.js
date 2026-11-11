@@ -13,8 +13,9 @@ import {
 import { getClientIp, requireAuth, requireRole } from '../authMiddleware.js';
 
 const router = express.Router();
-const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin'];
-const CLINICIAN_ROLES = ['phc_officer', 'specialist', 'district_admin', 'system_admin'];
+const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin', 'diagnostic_center', 'diagnostic_centre'];
+const CLINICIAN_ROLES = ['phc_officer', 'specialist', 'district_admin', 'system_admin', 'diagnostic_center', 'diagnostic_centre'];
+const DIAGNOSTIC_ROLES = ['diagnostic_center', 'diagnostic_centre'];
 
 function actorName(auth) {
   return auth?.user?.name || auth?.user?.fullName || 'Aarogya User';
@@ -37,12 +38,41 @@ function isStaffAuth(auth) {
   return auth?.userType !== 'citizen' && STAFF_ROLES.includes(callerDesignation(auth));
 }
 
+function isDiagnosticAuth(auth) {
+  return auth?.userType !== 'citizen' && DIAGNOSTIC_ROLES.includes(callerDesignation(auth));
+}
+
 function getCitizenMatchedIds(auth) {
   return new Set((auth?.user?.matchedPatientRecords || []).map((p) => p.id).filter(Boolean));
 }
 
 function genShortId(prefix) {
   return `${prefix}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+function normalizeSlotTime(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return text.toLowerCase();
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (minutes > 59 || hours > 23) return text.toLowerCase();
+  if (match[3]) {
+    if (hours < 1 || hours > 12) return text.toLowerCase();
+    hours = (hours % 12) + (match[3].toUpperCase() === 'PM' ? 12 : 0);
+  }
+  return hours * 60 + minutes;
+}
+
+function normalizeSlotDate(value) {
+  const text = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const normalized = text.toLowerCase();
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  if (normalized === 'tomorrow') date.setDate(date.getDate() + 1);
+  else if (normalized !== 'today') return normalized;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 function safeJsonParse(raw, fallback) {
@@ -53,16 +83,49 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
-function isNotificationForCaller(n, desig, uid) {
+function isNotificationForCaller(n, desig, uid, matchedPatientIds = new Set()) {
   const targetRole = String(n.recipient_role || 'all').toLowerCase();
-  if (targetRole === 'all') return true;
   if (n.recipient_user_id && n.recipient_user_id === uid) return true;
+  if (targetRole === 'citizen' && matchedPatientIds.size > 0 && n.link_target) {
+    const parts = String(n.link_target).split(':');
+    if (parts.some((part) => matchedPatientIds.has(part))) return true;
+  }
+  if (n.recipient_user_id) return false;
+  if (targetRole === 'all') return true;
   if (desig && targetRole.includes(desig)) return true;
   if (desig === 'phc_officer' && targetRole.includes('phc')) return true;
   if (desig === 'specialist' && targetRole.includes('specialist')) return true;
+  if ((desig === 'diagnostic_center' || desig === 'diagnostic_centre') && (targetRole.includes('diagnostic') || targetRole.includes('lab'))) return true;
   if (desig === 'district_admin' && targetRole.includes('district')) return true;
   if (desig === 'system_admin' && targetRole.includes('system')) return true;
   return false;
+}
+
+function notifyPatientPortalsForLab(patientObj, notifPayload) {
+  if (!patientObj) return 0;
+  const patientPhone = String(patientObj.contact || patientObj.phone || '').replace(/\D/g, '').slice(-10);
+  const patientEmail = String(patientObj.email || '').trim().toLowerCase();
+  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all().filter((citizen) => {
+    const citizenPhone = String(citizen.phone || '').replace(/\D/g, '').slice(-10);
+    const citizenEmail = String(citizen.email || '').trim().toLowerCase();
+    return (patientPhone.length === 10 && citizenPhone === patientPhone) ||
+      (patientEmail && citizenEmail === patientEmail);
+  });
+  linkedCitizens.forEach((citizen) => {
+    pushNotification({
+      recipientRole: 'citizen',
+      recipientUserId: citizen.id,
+      ...notifPayload,
+    });
+  });
+  if (linkedCitizens.length === 0 && patientObj.id) {
+    pushNotification({
+      recipientRole: 'citizen',
+      recipientUserId: '',
+      ...notifPayload,
+    });
+  }
+  return linkedCitizens.length;
 }
 
 /* ==========================================================================
@@ -72,11 +135,12 @@ function isNotificationForCaller(n, desig, uid) {
 router.get('/workflow/notifications', requireAuth, (req, res) => {
   const desig = callerDesignation(req.auth);
   const uid = String(req.auth.user?.id || '');
+  const matchedIds = desig === 'citizen' ? getCitizenMatchedIds(req.auth) : new Set();
 
   const rows = db
     .prepare('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 80')
     .all()
-    .filter((n) => isNotificationForCaller(n, desig, uid));
+    .filter((n) => isNotificationForCaller(n, desig, uid, matchedIds));
 
   const notifications = rows.map((r) => ({
     id: r.id,
@@ -105,15 +169,17 @@ router.patch('/workflow/notifications/read', requireAuth, (req, res) => {
   const upd = db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?');
 
   if (all) {
+    const matchedIds = desig === 'citizen' ? getCitizenMatchedIds(req.auth) : new Set();
     const mine = db
-      .prepare('SELECT id, recipient_role, recipient_user_id FROM notifications WHERE is_read = 0')
+      .prepare('SELECT id, recipient_role, recipient_user_id, link_target FROM notifications WHERE is_read = 0')
       .all()
-      .filter((n) => isNotificationForCaller(n, desig, uid));
+      .filter((n) => isNotificationForCaller(n, desig, uid, matchedIds));
     mine.forEach((n) => upd.run(n.id));
   } else if (id) {
-    const row = db.prepare('SELECT id, recipient_role, recipient_user_id FROM notifications WHERE id = ?').get(id);
+    const row = db.prepare('SELECT id, recipient_role, recipient_user_id, link_target FROM notifications WHERE id = ?').get(id);
     if (!row) return res.status(404).json({ success: false, message: 'Notification not found.' });
-    if (!isNotificationForCaller(row, desig, uid)) {
+    const matchedIds = desig === 'citizen' ? getCitizenMatchedIds(req.auth) : new Set();
+    if (!isNotificationForCaller(row, desig, uid, matchedIds)) {
       return res.status(403).json({ success: false, message: 'Cannot modify another user notification.' });
     }
     upd.run(id);
@@ -247,108 +313,327 @@ router.patch('/workflow/followups/:id', requireRole(...STAFF_ROLES), (req, res) 
    3. DIAGNOSTIC LAB ORDERS & PROVIDER FEEDBACK
    ========================================================================== */
 
+function mapLabOrderRow(r) {
+  return {
+    id: r.id,
+    patientId: r.patient_id,
+    patientName: r.patient_name,
+    testType: r.test_type,
+    specimen: r.specimen,
+    destinationLab: r.destination_lab,
+    phcName: r.phc_name || '',
+    urgency: r.urgency,
+    status: r.status,
+    resultSummary: r.result_summary,
+    orderedBy: r.ordered_by,
+    sampleRequired: Boolean(r.sample_required ?? 1),
+    sampleCollected: Boolean(r.sample_collected ?? 0),
+    sampleId: r.sample_id || '',
+    sampleCollectedAt: r.sample_collected_at || '',
+    sampleCondition: r.sample_condition || '',
+    reportDocId: r.report_doc_id || '',
+    reportFileName: r.report_file_name || '',
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
 router.get('/workflow/lab-orders', requireAuth, (req, res) => {
   let rows = db.prepare('SELECT * FROM lab_orders ORDER BY created_at DESC').all();
-  if (!isStaffAuth(req.auth)) {
+  if (isDiagnosticAuth(req.auth)) {
+    const facility = String(req.auth.user?.facility || '').trim().toLowerCase();
+    if (facility) {
+      rows = rows.filter((row) => String(row.destination_lab || '').trim().toLowerCase() === facility);
+    }
+  } else if (!isStaffAuth(req.auth)) {
     const matchedIds = getCitizenMatchedIds(req.auth);
     rows = rows.filter((r) => matchedIds.has(r.patient_id));
   }
   return res.json({
     success: true,
-    labOrders: rows.map((r) => ({
-      id: r.id,
-      patientId: r.patient_id,
-      patientName: r.patient_name,
-      testType: r.test_type,
-      specimen: r.specimen,
-      destinationLab: r.destination_lab,
-      urgency: r.urgency,
-      status: r.status,
-      resultSummary: r.result_summary,
-      orderedBy: r.ordered_by,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    })),
+    labOrders: rows.map(mapLabOrderRow),
   });
 });
 
 router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) => {
   const {
     patientId = '',
-    patientName,
+    patientName: rawPatientName = '',
     testType: rawTestType,
     testName = '',
     specimen = 'Buccal Mucosa',
-    destinationLab = 'Area Hospital Paderu Pathology Unit',
+    destinationLab = 'Aarogya Diagnostic Centre, Paderu',
+    phcName = '',
     urgency = 'Within 48 Hours',
+    sampleRequired = true,
+    notes = '',
   } = req.body || {};
 
   const testType = rawTestType || testName;
-  if (!patientName || !testType) {
-    return res.status(400).json({ success: false, message: 'Patient name and test type are required.' });
+  if ((!patientId && !String(rawPatientName || '').trim()) || !String(testType || '').trim() || !String(destinationLab || '').trim()) {
+    return res.status(400).json({ success: false, message: 'Patient, type of test requested, and diagnostic centre are required.' });
   }
+  if (String(testType).length > 180 || String(specimen).length > 180 || String(destinationLab).length > 180) {
+    return res.status(400).json({ success: false, message: 'Test, specimen, and diagnostic centre details must be 180 characters or fewer.' });
+  }
+  const patient = patientId
+    ? getPatientObjectById(patientId)
+    : getAllPatientObjects().find((p) => String(p.name || '').toLowerCase() === String(rawPatientName).trim().toLowerCase()) || null;
+  if (patientId && !patient) return res.status(404).json({ success: false, message: 'Patient record not found.' });
 
+  const resolvedPatientId = patient?.id || patientId || '';
+  const resolvedPatientName = patient?.name || String(rawPatientName).trim();
+  const resolvedPhc = String(phcName || patient?.assignedPhc?.name || (patient?.mandal ? `${patient.mandal} PHC` : '')).trim();
+  const cleanTestType = String(testType).trim();
+  const cleanSpecimen = String(specimen || '').trim();
+  const cleanDestinationLab = String(destinationLab).trim();
+  const cleanUrgency = String(urgency || 'Routine').trim();
+  const diagnosticRecipients = db.prepare(`
+    SELECT id FROM employees
+    WHERE designation IN (?, ?) AND lower(facility) = lower(?) AND status = 'Active'
+  `).all(...DIAGNOSTIC_ROLES, cleanDestinationLab);
+  if (diagnosticRecipients.length === 0) {
+    return res.status(400).json({ success: false, message: 'No active diagnostic centre is registered under that name. Choose a registered centre.' });
+  }
+  const sampleReqFlag = sampleRequired !== false && sampleRequired !== 'false' && sampleRequired !== 0 ? 1 : 0;
+  const initialStatus = sampleReqFlag ? 'Awaiting Sample Collection' : 'Ordered';
   const id = genShortId('LAB-2026');
   const now = new Date().toISOString();
   const orderedBy = actorName(req.auth);
 
   db.prepare(`
-    INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'Ordered', '', ?, ?, ?)
-  `).run(id, patientId, patientName, testType, specimen, destinationLab, urgency, orderedBy, now, now);
+    INSERT INTO lab_orders (
+      id, patient_id, patient_name, test_type, specimen, destination_lab, urgency,
+      status, result_summary, ordered_by, sample_required, sample_collected, phc_name, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+  `).run(
+    id,
+    resolvedPatientId,
+    resolvedPatientName,
+    cleanTestType,
+    cleanSpecimen,
+    cleanDestinationLab,
+    cleanUrgency,
+    initialStatus,
+    String(notes || '').trim(),
+    orderedBy,
+    sampleReqFlag,
+    resolvedPhc,
+    now,
+    now
+  );
 
-  if (patientId) {
-    const pt = getPatientObjectById(patientId);
-    if (pt) {
-      pt.investigations = pt.investigations || [];
-      pt.investigations.unshift({
-        id,
-        type: testType,
-        lab: destinationLab,
-        orderedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        status: 'ordered',
-        statusLabel: 'Ordered • Awaiting Sample Dispatch',
-        specialistSignedBy: orderedBy,
-        reportPending: true,
+  let patientNotified = false;
+  if (patient) {
+    patient.investigations = patient.investigations || [];
+    patient.investigations.unshift({
+      id,
+      type: cleanTestType,
+      specimen: cleanSpecimen,
+      lab: cleanDestinationLab,
+      orderedDate: now,
+      status: 'ordered',
+      sampleRequired: Boolean(sampleReqFlag),
+      statusLabel: sampleReqFlag ? 'Sample Collection Required — Visit Diagnostic Center' : 'Ordered • Awaiting Processing',
+      specialistSignedBy: orderedBy,
+      reportPending: true,
+    });
+    patient.timeline = patient.timeline || [];
+    patient.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: orderedBy,
+      action: `Diagnostic Test Ordered (${id})`,
+      details: `${cleanTestType} → ${cleanDestinationLab}${sampleReqFlag ? ' (Sample collection required — patient notified)' : ''}`,
+    });
+    savePatientObject(patient);
+
+    if (sampleReqFlag) {
+      notifyPatientPortalsForLab(patient, {
+        title: `Sample Collection Required: ${cleanTestType}`,
+        message: `${orderedBy} requested ${cleanTestType}. Sample collection is required — please visit ${cleanDestinationLab}.`,
+        category: 'diagnostic_visit',
+        severity: 'high',
+        linkTarget: `diagnostic_visit:${patient.id}:${id}`,
       });
-      savePatientObject(pt);
+      patientNotified = true;
     }
   }
 
-  pushNotification({
-    recipientRole: 'phc_officer',
-    title: `New Lab Order: ${patientName}`,
-    message: `${testType} ordered by ${orderedBy} → ${destinationLab}.`,
-    category: 'lab',
-    severity: 'high',
-    linkTarget: 'lab_orders',
+  diagnosticRecipients.forEach((recipient) => {
+    pushNotification({
+      recipientRole: 'diagnostic_center',
+      recipientUserId: recipient.id,
+      title: `New Lab Order: ${resolvedPatientName}`,
+      message: `${cleanTestType} ordered by ${orderedBy} → ${cleanDestinationLab}.`,
+      category: 'lab',
+      severity: 'high',
+      linkTarget: 'lab_orders',
+    });
   });
 
   writeAuditEvent({
     actor: orderedBy,
     role: actorRole(req.auth),
     event: `Created Lab Order ${id}`,
-    resource: `${patientName} • ${testType}`,
+    resource: `${resolvedPatientName} • ${cleanTestType}`,
     ip: getClientIp(req),
-    status: 'ORDERED',
+    status: sampleReqFlag ? 'SAMPLE REQUIRED' : 'ORDERED',
     statusClass: 'normal',
   });
+
+  const savedOrderRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(id);
+  return res.status(201).json({
+    success: true,
+    patientNotified,
+    labOrder: mapLabOrderRow(savedOrderRow),
+    patient,
+  });
+});
+
+router.post('/workflow/lab-orders/:id/report', requireRole(...DIAGNOSTIC_ROLES), (req, res) => {
+  const labOrder = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(req.params.id);
+  if (!labOrder) return res.status(404).json({ success: false, message: 'Lab order not found.' });
+  if (labOrder.status === 'Report Ready') {
+    return res.status(409).json({ success: false, message: 'A report has already been uploaded for this test order.' });
+  }
+
+  const facility = String(req.auth.user?.facility || '').trim().toLowerCase();
+  if (String(labOrder.destination_lab || '').trim().toLowerCase() !== facility) {
+    return res.status(403).json({ success: false, message: 'This test order is assigned to another diagnostic centre.' });
+  }
+
+  const reportDate = String(req.body?.reportDate || '').trim();
+  const findings = String(req.body?.findings || '').trim();
+  const fileName = String(req.body?.fileName || '').trim();
+  const dataUrl = String(req.body?.dataUrl || '');
+  const pdfMatch = dataUrl.match(/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/i);
+  const parsedReportDate = new Date(`${reportDate}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || Number.isNaN(parsedReportDate.getTime()) || parsedReportDate.toISOString().slice(0, 10) !== reportDate) {
+    return res.status(400).json({ success: false, message: 'Enter a valid report date.' });
+  }
+  if (!findings || findings.length > 4000) return res.status(400).json({ success: false, message: 'Enter diagnostic findings (4,000 characters or fewer).' });
+  if (!pdfMatch || !fileName.toLowerCase().endsWith('.pdf')) {
+    return res.status(400).json({ success: false, message: 'Upload the diagnostic report as a PDF file.' });
+  }
+  const pdfBytes = Buffer.from(pdfMatch[1], 'base64');
+  if (pdfBytes.length < 5 || pdfBytes.subarray(0, 5).toString('ascii') !== '%PDF-' || pdfBytes.length > 10 * 1024 * 1024) {
+    return res.status(400).json({ success: false, message: 'Upload a valid PDF report under 10 MB.' });
+  }
+
+  const patient = getPatientObjectById(labOrder.patient_id);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient record not found.' });
+
+  const now = new Date().toISOString();
+  const reportDocument = {
+    id: genShortId('DOC-2026'),
+    patientId: labOrder.patient_id,
+    patientName: labOrder.patient_name,
+    docType: 'Laboratory Test Report',
+    title: `${labOrder.test_type} Report`,
+    facility: req.auth.user?.facility || labOrder.destination_lab,
+    doctor: actorName(req.auth),
+    fileName,
+    mimeType: 'application/pdf',
+    dataUrl,
+    notes: `Test: ${labOrder.test_type}\nReport date: ${reportDate}\nDiagnostic findings: ${findings}\nLab order: ${labOrder.id}`,
+    uploadedBy: actorName(req.auth),
+    createdAt: now,
+  };
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(`
+      INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      reportDocument.id,
+      reportDocument.patientId,
+      reportDocument.patientName,
+      reportDocument.docType,
+      reportDocument.title,
+      reportDocument.facility,
+      reportDocument.doctor,
+      reportDocument.fileName,
+      reportDocument.mimeType,
+      reportDocument.dataUrl,
+      reportDocument.notes,
+      reportDocument.uploadedBy,
+      reportDocument.createdAt
+    );
+    db.prepare('UPDATE lab_orders SET status = ?, result_summary = ?, report_doc_id = ?, report_file_name = ?, updated_at = ? WHERE id = ?')
+      .run('Report Ready', findings, reportDocument.id, fileName, now, labOrder.id);
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw error;
+  }
+
+  patient.investigations = (patient.investigations || []).map((investigation) =>
+    investigation.id === labOrder.id
+      ? {
+          ...investigation,
+          status: 'completed',
+          statusLabel: 'Report Ready',
+          reportPending: false,
+          resultSummary: findings,
+          reportDate,
+          reportDocumentId: reportDocument.id,
+        }
+      : investigation
+  );
+  patient.timeline = patient.timeline || [];
+  patient.timeline.unshift({
+    date: new Date(reportDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    actor: actorName(req.auth),
+    action: `Diagnostic Report Uploaded (${labOrder.id})`,
+    details: `${labOrder.test_type} report dated ${reportDate}: ${findings}`,
+  });
+  savePatientObject(patient);
+
+  const orderingClinician = db.prepare('SELECT id, designation FROM employees WHERE lower(name) = lower(?) LIMIT 1').get(labOrder.ordered_by);
+  if (orderingClinician) {
+    pushNotification({
+      recipientRole: orderingClinician.designation,
+      recipientUserId: orderingClinician.id,
+      title: `Diagnostic report ready: ${patient.name}`,
+      message: `${labOrder.test_type} report dated ${reportDate} is available in the patient record.`,
+      category: 'lab_report',
+      severity: 'info',
+      linkTarget: `patient:${patient.id}`,
+    });
+  }
+
+  writeAuditEvent({
+    actor: actorName(req.auth),
+    role: actorRole(req.auth),
+    event: `Uploaded Diagnostic Report for ${patient.id}`,
+    resource: `${labOrder.id} • ${labOrder.test_type}`,
+    ip: getClientIp(req),
+    status: 'REPORT READY',
+    statusClass: 'normal',
+  });
+
+  const updatedLabRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(labOrder.id);
 
   return res.status(201).json({
     success: true,
     labOrder: {
-      id,
-      patientId,
-      patientName,
-      testType,
-      specimen,
-      destinationLab,
-      urgency,
-      status: 'Ordered',
-      resultSummary: '',
-      orderedBy,
-      createdAt: now,
-      updatedAt: now,
+      ...mapLabOrderRow(updatedLabRow),
+      specimen: updatedLabRow.specimen,
+    },
+    document: {
+      id: reportDocument.id,
+      patientId: reportDocument.patientId,
+      patientName: reportDocument.patientName,
+      docType: reportDocument.docType,
+      title: reportDocument.title,
+      facility: reportDocument.facility,
+      doctor: reportDocument.doctor,
+      fileName: reportDocument.fileName,
+      mimeType: reportDocument.mimeType,
+      notes: reportDocument.notes,
+      uploadedBy: reportDocument.uploadedBy,
+      createdAt: reportDocument.createdAt,
     },
   });
 });
@@ -357,28 +642,40 @@ router.patch('/workflow/lab-orders/:id', requireRole(...CLINICIAN_ROLES), (req, 
   const row = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ success: false, message: 'Lab order not found.' });
 
-  const { status, resultSummary } = req.body || {};
+  const {
+    status,
+    resultSummary,
+    sampleCollected,
+    sampleId,
+    sampleCollectedAt,
+    sampleCondition,
+  } = req.body || {};
+
   const nextStatus = status || row.status;
   const nextResult = resultSummary !== undefined ? resultSummary : row.result_summary;
+  const nextSampleCollected = sampleCollected !== undefined ? (sampleCollected ? 1 : 0) : row.sample_collected;
+  const nextSampleId = sampleId !== undefined ? sampleId : row.sample_id;
+  const nextSampleAt = sampleCollectedAt !== undefined ? sampleCollectedAt : row.sample_collected_at;
+  const nextCondition = sampleCondition !== undefined ? sampleCondition : row.sample_condition;
   const now = new Date().toISOString();
 
-  db.prepare('UPDATE lab_orders SET status = ?, result_summary = ?, updated_at = ? WHERE id = ?').run(
-    nextStatus,
-    nextResult,
-    now,
-    row.id
-  );
+  db.prepare(`
+    UPDATE lab_orders
+    SET status = ?, result_summary = ?, sample_collected = ?, sample_id = ?, sample_collected_at = ?, sample_condition = ?, updated_at = ?
+    WHERE id = ?
+  `).run(nextStatus, nextResult, nextSampleCollected, nextSampleId, nextSampleAt, nextCondition, now, row.id);
 
   if (row.patient_id) {
     const pt = getPatientObjectById(row.patient_id);
     if (pt) {
+      const done = nextStatus === 'Report Ready' || nextStatus === 'Completed';
       pt.investigations = (pt.investigations || []).map((inv) =>
         inv.id === row.id
           ? {
               ...inv,
-              status: nextStatus === 'Report Ready' ? 'completed' : 'scheduled',
+              status: done ? 'completed' : 'scheduled',
               statusLabel: nextResult ? `${nextStatus}: ${nextResult}` : nextStatus,
-              reportPending: nextStatus !== 'Report Ready',
+              reportPending: !done,
             }
           : inv
       );
@@ -393,7 +690,27 @@ router.patch('/workflow/lab-orders/:id', requireRole(...CLINICIAN_ROLES), (req, 
     }
   }
 
-  return res.json({ success: true, id: row.id, status: nextStatus, resultSummary: nextResult, updatedAt: now });
+  if (nextStatus === 'Completed' || nextStatus === 'Report Ready') {
+    pushNotification({
+      recipientRole: 'phc_officer',
+      title: `Lab Test ${nextStatus}: ${row.patient_name}`,
+      message: `${row.test_type} status updated to ${nextStatus}.`,
+      category: 'lab',
+      severity: 'info',
+      linkTarget: 'lab_orders',
+    });
+    pushNotification({
+      recipientRole: 'specialist',
+      title: `Lab Test ${nextStatus}: ${row.patient_name}`,
+      message: `${row.test_type} status updated to ${nextStatus}.`,
+      category: 'lab',
+      severity: 'info',
+      linkTarget: 'lab_orders',
+    });
+  }
+
+  const updatedRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(row.id);
+  return res.json({ success: true, labOrder: mapLabOrderRow(updatedRow), id: row.id, status: nextStatus, resultSummary: nextResult, updatedAt: now });
 });
 
 router.get('/workflow/feedback', requireAuth, (req, res) => {
@@ -632,6 +949,7 @@ router.post('/workflow/documents', requireAuth, (req, res) => {
     mimeType = 'text/plain',
     dataUrl = '',
     notes = '',
+    labOrderId = '',
   } = req.body || {};
 
   if (!title && !fileName) {
@@ -673,6 +991,44 @@ router.post('/workflow/documents', requireAuth, (req, res) => {
         details: `${docType}${notes ? ` — ${notes}` : ''}`,
       });
       savePatientObject(pt);
+    }
+  }
+
+  if (staff && labOrderId) {
+    const orderRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(String(labOrderId));
+    if (orderRow) {
+      db.prepare(`
+        UPDATE lab_orders
+        SET status = 'Completed', result_summary = ?, report_doc_id = ?, report_file_name = ?, updated_at = ?
+        WHERE id = ?
+      `).run(notes || orderRow.result_summary || 'Test report uploaded', id, fileName, now, orderRow.id);
+      if (orderRow.patient_id) {
+        const pt = getPatientObjectById(orderRow.patient_id);
+        if (pt) {
+          pt.investigations = (pt.investigations || []).map((inv) =>
+            inv.id === orderRow.id
+              ? { ...inv, status: 'completed', statusLabel: `Completed: ${title || fileName}`, reportPending: false }
+              : inv
+          );
+          savePatientObject(pt);
+        }
+      }
+      pushNotification({
+        recipientRole: 'phc_officer',
+        title: `Test Report Uploaded: ${orderRow.patient_name}`,
+        message: `${orderRow.test_type} report (${fileName}) uploaded by ${uploadedBy}.`,
+        category: 'lab',
+        severity: 'info',
+        linkTarget: 'lab_orders',
+      });
+      pushNotification({
+        recipientRole: 'specialist',
+        title: `Test Report Uploaded: ${orderRow.patient_name}`,
+        message: `${orderRow.test_type} report (${fileName}) uploaded by ${uploadedBy}.`,
+        category: 'lab',
+        severity: 'info',
+        linkTarget: 'lab_orders',
+      });
     }
   }
 
@@ -876,32 +1232,128 @@ router.patch('/workflow/schedules/on-call', requireRole(...CLINICIAN_ROLES), (re
 });
 
 router.post('/workflow/schedules/book', requireAuth, (req, res) => {
-  const { slotId, patientId: reqPatientId = '', patientName, clinicianName, facility, slotDate, slotTime, consultType = 'teleconsult', reason = '' } = req.body || {};
+  const {
+    slotId,
+    patientId: reqPatientId = '',
+    patientName,
+    clinicianName,
+    facility,
+    slotDate,
+    slotTime,
+    consultType = 'teleconsult',
+    reason = '',
+  } = req.body || {};
+  if (!slotId && (!String(slotDate || '').trim() || !String(slotTime || '').trim())) {
+    return res.status(400).json({ success: false, message: 'Enter an appointment date and time.' });
+  }
   const staff = isStaffAuth(req.auth);
   const matchedIds = getCitizenMatchedIds(req.auth);
   if (!staff && reqPatientId && !matchedIds.has(reqPatientId)) {
     return res.status(403).json({ success: false, message: 'Citizens can only book appointments for themselves.' });
   }
   const patientId = staff ? reqPatientId : (reqPatientId || req.auth.user?.matchedPatientId || '');
+  const patient = patientId ? getPatientObjectById(patientId) : null;
+  if (patientId && !patient) {
+    return res.status(404).json({ success: false, message: 'Patient record not found.' });
+  }
+  const matchedClinician = clinicianName
+    ? db.prepare('SELECT id, name FROM employees WHERE lower(name) = lower(?) LIMIT 1').get(String(clinicianName))
+    : null;
+  const requestedClinicianId = staff
+    ? String(req.auth.user?.id || req.auth.session?.user_id || 'EMP-CLINICIAN')
+    : matchedClinician?.id || 'EMP-BOOKED';
   const now = new Date().toISOString();
   const tokenNumber = `OPD-${crypto.randomInt(1000, 10000)}`;
+  let appointment = null;
 
   db.exec('BEGIN IMMEDIATE');
   try {
+    let bookedSlot = null;
     if (slotId) {
-      const upd = db
-        .prepare("UPDATE clinician_schedules SET status = 'booked', patient_id = ?, patient_name = ?, updated_at = ? WHERE id = ? AND status = 'available'")
-        .run(patientId, patientName || actorName(req.auth), now, slotId);
-      if (upd.changes === 0) {
+      bookedSlot = db.prepare('SELECT * FROM clinician_schedules WHERE id = ?').get(slotId);
+      if (!bookedSlot || bookedSlot.status !== 'available') {
+        db.exec('ROLLBACK');
+        return res.status(409).json({ success: false, message: 'Selected slot is already booked or unavailable.' });
+      }
+    }
+
+    const bookedDate = normalizeSlotDate(bookedSlot?.slot_date || slotDate);
+    const bookedTime = bookedSlot?.slot_time || String(slotTime).trim();
+    const bookedClinicianName = bookedSlot?.clinician_name || String(clinicianName || actorName(req.auth)).trim();
+    const bookedClinicianId = bookedSlot?.clinician_id || requestedClinicianId;
+    const sameDaySlots = db.prepare(`
+      SELECT id, clinician_id, clinician_name, slot_time
+      FROM clinician_schedules
+      WHERE status = 'booked' AND slot_date = ? AND id != ?
+    `).all(bookedDate, slotId || '');
+    const hasConflict = sameDaySlots.some((existing) => {
+      const sameClinician = existing.clinician_id === bookedClinicianId ||
+        String(existing.clinician_name || '').trim().toLowerCase() === bookedClinicianName.toLowerCase();
+      return sameClinician && normalizeSlotTime(existing.slot_time) === normalizeSlotTime(bookedTime);
+    });
+    if (hasConflict) {
+      db.exec('ROLLBACK');
+      return res.status(409).json({
+        success: false,
+        message: 'This clinician already has an appointment at that date and time. Choose a different time.',
+      });
+    }
+
+    const bookedPatientName = patient?.name || patientName || actorName(req.auth);
+    const bookedFacility = bookedSlot?.facility || facility || req.auth.user?.facility || 'Area Hospital Paderu';
+    if (bookedSlot) {
+      const updated = db.prepare(`
+        UPDATE clinician_schedules
+        SET status = 'booked', patient_id = ?, patient_name = ?, slot_date = ?, updated_at = ?
+        WHERE id = ? AND status = 'available'
+      `).run(patientId, bookedPatientName, bookedDate, now, slotId);
+      if (updated.changes === 0) {
         db.exec('ROLLBACK');
         return res.status(409).json({ success: false, message: 'Selected slot is already booked or unavailable.' });
       }
     } else {
-      const id = genShortId('SLOT');
       db.prepare(`
         INSERT INTO clinician_schedules (id, clinician_id, clinician_name, specialty, facility, slot_date, slot_time, status, patient_id, patient_name, updated_at)
-        VALUES (?, 'EMP-BOOKED', ?, 'Teleconsultation', ?, ?, ?, 'booked', ?, ?, ?)
-      `).run(id, clinicianName || 'Attending Medical Officer', facility || 'Area Hospital Paderu', slotDate || 'Tomorrow', slotTime || '10:30 AM', patientId, patientName || actorName(req.auth), now);
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?, ?)
+      `).run(
+        genShortId('SLOT'),
+        bookedClinicianId,
+        bookedClinicianName,
+        String(consultType),
+        bookedFacility,
+        bookedDate,
+        bookedTime,
+        patientId,
+        bookedPatientName,
+        now
+      );
+    }
+
+    appointment = {
+      id: `APPT-${crypto.randomUUID()}`,
+      tokenNumber,
+      doctor: bookedClinicianName,
+      slotDate: bookedDate,
+      slotTime: bookedTime,
+      facility: bookedFacility,
+      consultType,
+      reason,
+      bookedBy: actorName(req.auth),
+      status: 'Confirmed & Scheduled',
+      createdAt: now,
+    };
+
+    if (patient) {
+      patient.appointments = patient.appointments || [];
+      patient.appointments.unshift(appointment);
+      patient.timeline = patient.timeline || [];
+      patient.timeline.unshift({
+        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        actor: actorName(req.auth),
+        action: `${consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical Visit Scheduled'} (${tokenNumber})`,
+        details: `${bookedClinicianName} • ${bookedDate} at ${bookedTime} • ${bookedFacility}`,
+      });
+      savePatientObject(patient);
     }
     db.exec('COMMIT');
   } catch (err) {
@@ -909,28 +1361,13 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
     throw err;
   }
 
-  if (patientId) {
-    const pt = getPatientObjectById(patientId);
-    if (pt) {
-      pt.appointments = pt.appointments || [];
-      pt.appointments.unshift({
-        id: `APPT-${Date.now()}`,
-        tokenNumber,
-        doctor: clinicianName || 'Attending Medical Officer',
-        slotDate: slotDate || 'Tomorrow',
-        slotTime: slotTime || '10:30 AM',
-        facility: facility || 'Area Hospital Paderu',
-        consultType,
-        reason,
-        bookedBy: actorName(req.auth),
-        status: 'confirmed',
-        bookedAt: now,
-      });
-      savePatientObject(pt);
-    }
-  }
-
-  return res.status(201).json({ success: true, tokenNumber, bookedAt: now });
+  return res.status(201).json({
+    success: true,
+    tokenNumber,
+    bookedAt: now,
+    appointment,
+    patient: patientId ? getPatientObjectById(patientId) : null,
+  });
 });
 
 /* ==========================================================================
@@ -1381,6 +1818,109 @@ router.put('/workflow/settings', requireAuth, (req, res) => {
   };
   saveTelemetryState(`user_settings_${uid}`, nextSettings);
   return res.json({ success: true, settings: nextSettings });
+});
+
+/* ==========================================================================
+   10. PHC & DOCTOR CHAT COMMUNICATION
+   ========================================================================== */
+
+router.get('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
+  const channel = String(req.query.channel || '').trim();
+  const patientId = String(req.query.patientId || '').trim();
+  let rows = db.prepare('SELECT * FROM clinical_chat_messages ORDER BY created_at ASC').all();
+  if (channel) rows = rows.filter((r) => r.channel === channel);
+  if (patientId) rows = rows.filter((r) => r.patient_id === patientId);
+
+  return res.json({
+    success: true,
+    messages: rows.map((r) => ({
+      id: r.id,
+      channel: r.channel,
+      patientId: r.patient_id,
+      patientName: r.patient_name,
+      senderId: r.sender_id,
+      senderName: r.sender_name,
+      senderRole: r.sender_role,
+      recipientRole: r.recipient_role,
+      recipientName: r.recipient_name,
+      message: r.message,
+      createdAt: r.created_at,
+    })),
+  });
+});
+
+router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
+  const {
+    channel = 'phc_doctor',
+    patientId = '',
+    patientName = '',
+    recipientRole = 'all',
+    recipientName = '',
+    message = '',
+  } = req.body || {};
+
+  const cleanMessage = String(message || '').trim();
+  if (!cleanMessage) {
+    return res.status(400).json({ success: false, message: 'Message text is required.' });
+  }
+  if (cleanMessage.length > 2000) {
+    return res.status(400).json({ success: false, message: 'Message must be 2,000 characters or fewer.' });
+  }
+
+  const id = genShortId('CHAT-2026');
+  const now = new Date().toISOString();
+  const senderId = String(req.auth.user?.id || '');
+  const senderName = actorName(req.auth);
+  const senderRole = callerDesignation(req.auth) || 'phc_officer';
+
+  db.prepare(`
+    INSERT INTO clinical_chat_messages (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_role, recipient_name, message, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    channel,
+    patientId,
+    patientName,
+    senderId,
+    senderName,
+    senderRole,
+    recipientRole,
+    recipientName,
+    cleanMessage,
+    now
+  );
+
+  const notifyRole =
+    recipientRole && recipientRole !== 'all'
+      ? recipientRole
+      : senderRole === 'phc_officer'
+      ? 'specialist'
+      : 'phc_officer';
+  pushNotification({
+    recipientRole: notifyRole,
+    title: `New Chat Message from ${senderName}`,
+    message: `${patientName ? `[${patientName}] ` : ''}${cleanMessage.slice(0, 120)}`,
+    category: 'chat',
+    severity: 'info',
+    linkTarget: 'clinical_chat',
+  });
+
+  return res.status(201).json({
+    success: true,
+    chatMessage: {
+      id,
+      channel,
+      patientId,
+      patientName,
+      senderId,
+      senderName,
+      senderRole,
+      recipientRole,
+      recipientName,
+      message: cleanMessage,
+      createdAt: now,
+    },
+  });
 });
 
 export default router;

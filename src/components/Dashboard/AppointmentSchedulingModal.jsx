@@ -19,10 +19,22 @@ import { useLanguage } from '../../context/LanguageContext';
 import {
   getAllPatients,
   TERTIARY_SPECIALIST_CENTER,
-  schedulePatientAppointment,
 } from '../../services/referralRoutingService';
-import { formatClinicianSignature } from '../../services/sessionService';
 import { fetchSchedules, bookConsultationSlot } from '../../services/workflowService';
+
+function toTimeInputValue(value) {
+  const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) return '';
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toUpperCase();
+  if (minutes > 59 || hours > (meridiem ? 12 : 23) || (meridiem && hours < 1)) return '';
+  if (meridiem) {
+    hours = (hours % 12) + (meridiem === 'PM' ? 12 : 0);
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
 
 export default function AppointmentSchedulingModal({
   isOpen,
@@ -50,7 +62,7 @@ export default function AppointmentSchedulingModal({
     tomorrow.setDate(tomorrow.getDate() + 1);
     return tomorrow.toISOString().split('T')[0];
   });
-  const [slotTime, setSlotTime] = useState('10:30 AM');
+  const [slotTime, setSlotTime] = useState('10:30');
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [serverSlots, setServerSlots] = useState([]);
   const [priority, setPriority] = useState('Urgent (Within 48h)');
@@ -60,11 +72,14 @@ export default function AppointmentSchedulingModal({
 
   const [isBooked, setIsBooked] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState(null);
+  const [bookingError, setBookingError] = useState('');
+  const [isBooking, setIsBooking] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setIsBooked(false);
     setBookingConfirmation(null);
+    setBookingError('');
     setSelectedSlotId('');
     if (initialPatient?.id) {
       setSelectedPatientId(initialPatient.id);
@@ -77,24 +92,19 @@ export default function AppointmentSchedulingModal({
   if (!isOpen || !currentPatient) return null;
 
   const availableSlots =
-    serverSlots.filter((s) => s.status === 'available').length > 0
-      ? serverSlots.filter((s) => s.status === 'available').map((s) => ({
+    serverSlots.filter((s) => s.status === 'available').map((s) => ({
           id: s.id,
           time: s.slotTime,
+          date: s.slotDate,
           status: `${s.slotDate} • Available`,
           doctor: s.clinicianName,
           facility: s.facility,
-        }))
-      : [
-          { time: '09:30 AM', status: 'Available' },
-          { time: '10:30 AM', status: 'Available' },
-          { time: '11:45 AM', status: 'Available' },
-          { time: '02:15 PM', status: 'Available' },
-          { time: '03:45 PM', status: 'Fast-Track Slot' },
-        ];
+        }));
 
   const handleBookAppointment = async (e) => {
     e.preventDefault();
+    setBookingError('');
+    setIsBooking(true);
     const bookedApi = await bookConsultationSlot({
       slotId: selectedSlotId || undefined,
       patientId: currentPatient.id,
@@ -105,9 +115,14 @@ export default function AppointmentSchedulingModal({
       slotTime,
       consultType,
       reason: priority,
-    }).catch(() => null);
+    });
+    setIsBooking(false);
+    if (!bookedApi.success) {
+      setBookingError(bookedApi.message);
+      return;
+    }
 
-    const tokenNumber = bookedApi?.tokenNumber || `OPD-${Date.now().toString().slice(-4)}`;
+    const tokenNumber = bookedApi.tokenNumber;
     const navigatorName = currentPatient.assignedAnm?.name || 'Village ANM / ASHA Navigator';
     const navigatorPhone = currentPatient.assignedAnm?.contact || '+91 94912 38012';
     const confirmation = {
@@ -118,8 +133,8 @@ export default function AppointmentSchedulingModal({
       specialty,
       facility,
       doctor: selectedDoctor,
-      slotDate,
-      slotTime,
+      slotDate: bookedApi.appointment?.slotDate || slotDate,
+      slotTime: bookedApi.appointment?.slotTime || slotTime,
       priority,
       transportAssistance,
       navigatorAssigned: assignNavigator ? `${navigatorName} (${navigatorPhone})` : 'Self-Arranged',
@@ -127,12 +142,6 @@ export default function AppointmentSchedulingModal({
       meetingRoomId: `paderu-telemed-${currentPatient.id.slice(-4)}`,
       meetingLink: `${window.location.origin}/?teleconsult=true&room=paderu-telemed-${currentPatient.id.slice(-4)}&role=specialist`,
     };
-
-    try {
-      schedulePatientAppointment(currentPatient.id, confirmation, formatClinicianSignature(currentUser));
-    } catch (err) {
-      console.warn('Could not persist appointment record:', err);
-    }
 
     setBookingConfirmation(confirmation);
     setIsBooked(true);
@@ -406,7 +415,7 @@ export default function AppointmentSchedulingModal({
               </div>
             </div>
 
-            {/* Step 4: Date & Available Slots */}
+            {/* Step 4: Manually Entered Date & Time */}
             <div style={{ marginBottom: '18px' }}>
               <div className="appt-date-slots-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '14px', alignItems: 'end' }}>
                 <div>
@@ -416,7 +425,10 @@ export default function AppointmentSchedulingModal({
                   <input
                     type="date"
                     value={slotDate}
-                    onChange={(e) => setSlotDate(e.target.value)}
+                    onChange={(e) => {
+                      setSlotDate(e.target.value);
+                      setSelectedSlotId('');
+                    }}
                     style={{
                       width: '100%',
                       padding: '8px 12px',
@@ -429,18 +441,37 @@ export default function AppointmentSchedulingModal({
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '6px' }}>
-                    {language === 'te' ? 'లభ్యత ఉన్న స్లాట్లు' : 'Available Time Slots'}
+                    {language === 'te' ? 'అపాయింట్‌మెంట్ సమయం' : 'Appointment Time'}
                   </label>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="time"
+                    required
+                    value={slotTime}
+                    onChange={(e) => {
+                      setSlotTime(e.target.value);
+                      setSelectedSlotId('');
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1.5px solid #cbd5e1',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                    }}
+                  />
+                  {availableSlots.length > 0 && (
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
                     {availableSlots.map((slot) => {
-                      const isSelected = slot.id ? selectedSlotId === slot.id : (!selectedSlotId && slotTime === slot.time);
+                      const isSelected = selectedSlotId === slot.id;
                       return (
                       <button
                         type="button"
-                        key={slot.id || slot.time}
+                        key={slot.id}
                         onClick={() => {
-                          setSlotTime(slot.time);
-                          setSelectedSlotId(slot.id || '');
+                          setSlotTime(toTimeInputValue(slot.time));
+                          setSlotDate(slot.date);
+                          setSelectedSlotId(slot.id);
                         }}
                         style={{
                           padding: '6px 12px',
@@ -453,11 +484,12 @@ export default function AppointmentSchedulingModal({
                           color: isSelected ? '#c2410c' : '#334155',
                         }}
                       >
-                        {slot.time}
+                        {slot.date} • {slot.time}
                       </button>
                       );
                     })}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -508,6 +540,7 @@ export default function AppointmentSchedulingModal({
             </div>
 
             {/* Actions */}
+            {bookingError && <p role="alert" style={{ margin: '0 0 12px', color: '#b91c1c', fontSize: '12px', fontWeight: 700 }}>{bookingError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
               <button
                 type="button"
@@ -527,6 +560,7 @@ export default function AppointmentSchedulingModal({
               </button>
               <button
                 type="submit"
+                disabled={isBooking}
                 style={{
                   padding: '9px 24px',
                   borderRadius: '10px',
@@ -535,11 +569,13 @@ export default function AppointmentSchedulingModal({
                   color: '#ffffff',
                   fontSize: '13px',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: isBooking ? 'wait' : 'pointer',
                   boxShadow: '0 4px 12px rgba(234, 88, 12, 0.3)',
                 }}
               >
-                {language === 'te' ? 'స్లాట్ ఖరారు చేయండి' : 'Confirm & Schedule Appointment'}
+                {isBooking
+                  ? 'Saving appointment…'
+                  : language === 'te' ? 'స్లాట్ ఖరారు చేయండి' : 'Confirm & Schedule Appointment'}
               </button>
             </div>
           </form>
@@ -695,4 +731,3 @@ export default function AppointmentSchedulingModal({
     </div>
   );
 }
-

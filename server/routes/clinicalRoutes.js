@@ -32,7 +32,7 @@ function actorSignature(auth) {
    LONGITUDINAL PATIENT REGISTRY & CARE PIPELINE (MODULES A–J)
    ========================================================================== */
 
-const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin'];
+const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin', 'diagnostic_center', 'diagnostic_centre'];
 
 function callerDesignation(req) {
   return String(
@@ -62,6 +62,7 @@ function enforceRoles(req, res, allowedRoles = STAFF_ROLES) {
 router.get('/patients', requireAuth, (req, res) => {
   const all = getAllPatientObjects();
   const query = String(req.query.q || '').trim().toLowerCase();
+  const role = callerDesignation(req);
   // Citizen portal strictly receives only their own matched patient records
   if (req.auth.userType === 'citizen') {
     const matchedIds = getCitizenMatchedIds(req);
@@ -71,9 +72,19 @@ router.get('/patients', requireAuth, (req, res) => {
       : filtered;
     return res.json({ success: true, patients: searched });
   }
+  // Diagnostic centre sees ONLY patients with doctor-ordered clinical tests
+  let baseList = all;
+  if (role === 'diagnostic_center' || role === 'diagnostic_centre') {
+    const orderedIds = new Set(
+      db.prepare("SELECT DISTINCT patient_id FROM lab_orders WHERE patient_id IS NOT NULL AND patient_id != ''")
+        .all()
+        .map((r) => r.patient_id)
+    );
+    baseList = all.filter((p) => orderedIds.has(p.id));
+  }
   const filtered = query
-    ? all.filter((p) => [p.id, p.name, p.abhaId, p.contact, p.phone].some((value) => String(value || '').toLowerCase().includes(query)))
-    : all;
+    ? baseList.filter((p) => [p.id, p.name, p.abhaId, p.contact, p.phone].some((value) => String(value || '').toLowerCase().includes(query)))
+    : baseList;
   return res.json({ success: true, patients: filtered });
 });
 
@@ -114,6 +125,26 @@ router.post('/patients', requireAuth, (req, res) => {
   const safeAge = Number.isFinite(rawAge) && rawAge >= 0 && rawAge <= 120 ? rawAge : 40;
   const rnd = new Uint32Array(3);
   globalThis.crypto.getRandomValues(rnd);
+  const submittedCitizenReport = isCitizen && form.aiAssessment
+    ? normalizeOralScreeningReport(form.aiAssessment)
+    : null;
+  const citizenAssessment = submittedCitizenReport
+    ? {
+        ...submittedCitizenReport,
+        finding: submittedCitizenReport.classification === 'INDETERMINATE'
+          ? 'assessment_inconclusive'
+          : ['NORMAL', 'BENIGN'].includes(submittedCitizenReport.classification)
+          ? 'no_suspicious_finding'
+          : 'suspicious_finding',
+        notForClinicalUseDisclaimer: 'AI-assisted image screening only—not a diagnosis. Clinician examination is required.',
+        doctorAgreement: {
+          status: 'pending_review',
+          clinicianName: `${req.auth.user?.name || 'Citizen'} (Self-Screening)`,
+          signedAt: new Date().toISOString(),
+          notes: submittedCitizenReport.summaryNarrative,
+        },
+      }
+    : null;
 
   const newPatient = {
     id: newId,
@@ -146,7 +177,7 @@ router.post('/patients', requireAuth, (req, res) => {
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
-    aiAssessment: !isCitizen ? form.aiAssessment || null : null,
+    aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
     referral: null,
     teleconsult: null,
     investigations: [],
@@ -482,6 +513,127 @@ router.post('/patients/:id/notes', requireAuth, (req, res) => {
   });
 
   return res.json({ success: true, patient });
+});
+
+router.post('/patients/:id/update-requests', requireAuth, (req, res) => {
+  if (!enforceRoles(req, res, STAFF_ROLES)) return;
+  const patient = getPatientObjectById(req.params.id);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
+
+  const requestText = String(req.body?.request || '').trim();
+  if (!requestText) {
+    return res.status(400).json({ success: false, message: 'Enter the information requested from the patient.' });
+  }
+  if (requestText.length > 1000) {
+    return res.status(400).json({ success: false, message: 'The request must be 1,000 characters or fewer.' });
+  }
+
+  const requestedBy = req.auth.user?.name || req.auth.user?.fullName || 'Attending Clinician';
+  const request = {
+    id: `UPDATE-${globalThis.crypto.randomUUID()}`,
+    request: requestText,
+    requestedBy,
+    requestedByUserId: req.auth.user?.id || req.auth.session?.user_id || '',
+    status: 'awaiting_patient',
+    createdAt: new Date().toISOString(),
+  };
+  patient.updateRequests = patient.updateRequests || [];
+  patient.updateRequests.unshift(request);
+  patient.timeline = patient.timeline || [];
+  patient.timeline.unshift({
+    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    actor: requestedBy,
+    action: 'Requested Patient Information',
+    details: requestText,
+  });
+  savePatientObject(patient);
+
+  const patientPhone = String(patient.contact || patient.phone || '').replace(/\D/g, '').slice(-10);
+  const patientEmail = String(patient.email || '').trim().toLowerCase();
+  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all().filter((citizen) => {
+    const citizenPhone = String(citizen.phone || '').replace(/\D/g, '').slice(-10);
+    const citizenEmail = String(citizen.email || '').trim().toLowerCase();
+    return (patientPhone.length === 10 && citizenPhone === patientPhone) ||
+      (patientEmail && citizenEmail === patientEmail);
+  });
+  const recipientRole = callerDesignation(req) || 'phc_officer';
+  linkedCitizens.forEach((citizen) => {
+    pushNotification({
+      recipientRole: 'citizen',
+      recipientUserId: citizen.id,
+      title: 'Your clinician requested a health update',
+      message: `${requestedBy}: ${requestText}`,
+      category: 'patient_update_request',
+      severity: 'info',
+      linkTarget: `patient-update:${patient.id}:${request.id}`,
+    });
+  });
+
+  writeAuditEvent({
+    actor: requestedBy,
+    role: req.auth.user?.roleLabel || recipientRole,
+    event: `Requested Patient Information for ${patient.id}`,
+    resource: request.id,
+    ip: getClientIp(req),
+    status: linkedCitizens.length ? 'NOTIFIED' : 'SAVED — NO LINKED PORTAL',
+    statusClass: 'normal',
+  });
+  return res.status(201).json({
+    success: true,
+    request,
+    patient,
+    notified: linkedCitizens.length > 0,
+    message: linkedCitizens.length
+      ? 'The request was saved and sent to the linked patient portal.'
+      : 'The request was saved, but no linked patient portal account was found.',
+  });
+});
+
+router.post('/patients/:id/update-requests/:requestId/respond', requireAuth, (req, res) => {
+  if (req.auth.userType !== 'citizen' || !getCitizenMatchedIds(req).has(req.params.id)) {
+    return res.status(403).json({ success: false, message: 'Only the linked patient can respond to this request.' });
+  }
+  const patient = getPatientObjectById(req.params.id);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
+  const updateRequest = (patient.updateRequests || []).find((item) => item.id === req.params.requestId);
+  if (!updateRequest) return res.status(404).json({ success: false, message: 'Patient update request not found.' });
+  if (updateRequest.status === 'responded') {
+    return res.status(409).json({ success: false, message: 'This request has already been answered.' });
+  }
+
+  const response = String(req.body?.response || '').trim();
+  if (!response) return res.status(400).json({ success: false, message: 'Enter your update before submitting.' });
+  if (response.length > 2000) {
+    return res.status(400).json({ success: false, message: 'Your update must be 2,000 characters or fewer.' });
+  }
+
+  const respondedAt = new Date().toISOString();
+  updateRequest.status = 'responded';
+  updateRequest.response = response;
+  updateRequest.respondedAt = respondedAt;
+  updateRequest.respondedBy = req.auth.user?.name || 'Patient';
+  patient.timeline = patient.timeline || [];
+  patient.timeline.unshift({
+    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    actor: updateRequest.respondedBy,
+    action: 'Submitted Requested Patient Information',
+    details: response,
+  });
+  savePatientObject(patient);
+
+  if (updateRequest.requestedByUserId) {
+    pushNotification({
+      recipientRole: 'staff',
+      recipientUserId: updateRequest.requestedByUserId,
+      title: `Patient update received: ${patient.name}`,
+      message: `${patient.name} responded to your information request.`,
+      category: 'patient_update_response',
+      severity: 'info',
+      linkTarget: `patient:${patient.id}`,
+    });
+  }
+
+  return res.json({ success: true, patient, request: updateRequest });
 });
 
 router.post('/patients/:id/appointments', requireAuth, (req, res) => {

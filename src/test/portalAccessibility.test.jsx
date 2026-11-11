@@ -11,6 +11,9 @@ const portalMocks = vi.hoisted(() => ({
   respondToCallInvite: vi.fn(),
   fetchAnmSummary: vi.fn().mockResolvedValue(null),
   fetchFollowups: vi.fn().mockResolvedValue([]),
+  fetchNotifications: vi.fn().mockResolvedValue({ unreadCount: 0, notifications: [] }),
+  markNotificationsRead: vi.fn().mockResolvedValue(true),
+  respondToPatientUpdate: vi.fn(),
 }));
 
 vi.mock('../services/referralRoutingService.js', () => ({
@@ -27,6 +30,9 @@ vi.mock('../services/videoCallService.js', () => ({
 vi.mock('../services/workflowService.js', () => ({
   fetchAnmSummary: portalMocks.fetchAnmSummary,
   fetchFollowups: portalMocks.fetchFollowups,
+  fetchNotifications: portalMocks.fetchNotifications,
+  markNotificationsRead: portalMocks.markNotificationsRead,
+  respondToPatientUpdate: portalMocks.respondToPatientUpdate,
 }));
 vi.mock('../components/anm/ANMPatientEnrollmentView.jsx', () => ({
   default: () => <div>ANM enrollment view opened</div>,
@@ -75,6 +81,11 @@ describe('ANM and Citizen portal tiles', () => {
     portalMocks.fetchAnmSummary.mockResolvedValue(null);
     portalMocks.fetchFollowups.mockClear();
     portalMocks.fetchFollowups.mockResolvedValue([]);
+    portalMocks.fetchNotifications.mockClear();
+    portalMocks.fetchNotifications.mockResolvedValue({ unreadCount: 0, notifications: [] });
+    portalMocks.markNotificationsRead.mockClear();
+    portalMocks.markNotificationsRead.mockResolvedValue(true);
+    portalMocks.respondToPatientUpdate.mockClear();
   });
 
   it('opens the ANM enrollment view when its tile is clicked', async () => {

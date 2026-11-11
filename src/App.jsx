@@ -285,14 +285,14 @@ export default function App() {
         fullName: 'Lakshmi N. Rao',
         email: 'lab.paderu@aarogyadrishti.in',
         role: 'diagnostic_center',
-        roleLabel: 'Diagnostic Centre Laboratory Technician',
+        roleLabel: 'Diagnostic Centre Staff',
         designation: 'diagnostic_center',
         regId: 'LAB-ASR-001',
         facility: 'Aarogya Diagnostic Centre, Paderu',
         mandal: 'Paderu',
         labPermissions: [],
       };
-      showToast('Demo Mode: Opened Diagnostic Centre Dashboard (demo data)');
+      showToast('Demo Mode: Opened Diagnostic Centre Staff Dashboard (demo data)');
     } else if (targetMode === 'anm_portal') {
       demoUser = {
         id: 'EMP-ANM-001',
@@ -525,7 +525,7 @@ export default function App() {
           { key: 'specialist_dashboard', label: language === 'te' ? '🔬 హాస్పిటల్ స్పెషలిస్ట్' : '🔬 Specialist' },
           { key: 'district_admin_dashboard', label: language === 'te' ? '🏛️ జిల్లా ఆఫీస్' : '🏛️ DMHO' },
           { key: 'system_admin_dashboard', label: language === 'te' ? '🛡️ సిస్టమ్ సెట్టింగ్స్' : '🛡️ SysAdmin' },
-          { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్' : '🧪 Diagnostic Centre' },
+          { key: 'diagnostic_centre_dashboard', label: language === 'te' ? '🧪 డయాగ్నస్టిక్ సెంటర్ స్టాఫ్' : '🧪 Diagnostic Centre Staff' },
           { key: 'anm_portal', label: language === 'te' ? '👩‍⚕️ ఆరోగ్య కార్యకర్త (ANM)' : '👩‍⚕️ ANM' },
           { key: 'patient', label: language === 'te' ? '👤 రోగి / పౌరుడు' : '👤 Citizen' },
         ].map((tab) => (

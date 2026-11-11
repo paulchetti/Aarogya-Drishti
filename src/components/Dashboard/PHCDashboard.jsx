@@ -18,6 +18,7 @@ import CareContinuityModal from './CareContinuityModal';
 import PatientProfileView from '../clinical/PatientProfileView';
 import PatientRecordsDirectory from './PatientRecordsDirectory';
 import TeleconsultationSuite from '../clinical/TeleconsultationSuite';
+import ClinicalChatModal from '../common/ClinicalChatModal';
 import {
   getAllPatients,
   INITIAL_DEMO_PATIENTS,
@@ -52,6 +53,7 @@ export default function PHCDashboard({
   const [isFacilityReportModalOpen, setIsFacilityReportModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isNavigationModalOpen, setIsNavigationModalOpen] = useState(false);
+  const [isChatModalOpen, setIsChatModalOpen] = useState(false);
   const [isProfileViewOpen, setIsProfileViewOpen] = useState(false);
   const [isPatientDirectoryOpen, setIsPatientDirectoryOpen] = useState(false);
   const [returnToPatientDirectory, setReturnToPatientDirectory] = useState(false);
@@ -97,6 +99,8 @@ export default function PHCDashboard({
     } else if (navName === 'Video Call with Doctor' || navName === 'Virtual Consultation Queue') {
       setSelectedPatient(activePatient);
       setIsTelehealthOpen(true);
+    } else if (navName === 'PHC & Doctor Chat') {
+      setIsChatModalOpen(true);
     } else if (navName === 'Referred Patients List' || navName === 'Inbound Referral Triage Queue') {
       setSelectedPatient(activePatient);
       setIsReferralModalOpen(true);
@@ -132,6 +136,9 @@ export default function PHCDashboard({
       case 'care-continuity':
         setSelectedPatient(activePatient);
         setIsNavigationModalOpen(true);
+        break;
+      case 'phc-doctor-chat':
+        setIsChatModalOpen(true);
         break;
       default:
         break;
@@ -327,6 +334,17 @@ export default function PHCDashboard({
         initialPatient={activePatient}
         currentUser={user}
         onClose={() => setIsNavigationModalOpen(false)}
+      />
+
+      {/* PHC & Doctor Real-Time Chat Modal */}
+      <ClinicalChatModal
+        isOpen={isChatModalOpen}
+        onClose={() => setIsChatModalOpen(false)}
+        currentUser={user}
+        patients={livePatients}
+        defaultRecipientRole="specialist"
+        title="PHC & Doctor Chat"
+        subtitle="Real-time clinical messaging between PHC Medical Officers, Specialist Doctors & Diagnostic Staff"
       />
 
       {/* Patient Profile View (Matching Source Image 1) */}

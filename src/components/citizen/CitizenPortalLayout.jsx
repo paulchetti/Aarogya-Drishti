@@ -25,6 +25,11 @@ import {
   fetchIncomingCallInvites,
   respondToCallInvite,
 } from '../../services/videoCallService';
+import {
+  fetchNotifications,
+  markNotificationsRead,
+  respondToPatientUpdate,
+} from '../../services/workflowService';
 
 export default function CitizenPortalLayout({
   user,
@@ -39,6 +44,11 @@ export default function CitizenPortalLayout({
     return null;
   }); // null = dashboard, or 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'profile_record'
   const [, setPatientSyncTick] = useState(0);
+  const [patientUpdateNotifications, setPatientUpdateNotifications] = useState([]);
+  const [diagnosticVisitNotifications, setDiagnosticVisitNotifications] = useState([]);
+  const [patientUpdateReplies, setPatientUpdateReplies] = useState({});
+  const [patientUpdateErrors, setPatientUpdateErrors] = useState({});
+  const [patientUpdateSuccess, setPatientUpdateSuccess] = useState({});
 
   useEffect(() => {
     const refresh = () => setPatientSyncTick((v) => v + 1);
@@ -52,6 +62,25 @@ export default function CitizenPortalLayout({
   const matchedPatient = matchedRecords[0] || user?.primaryPatientRecord || null;
   const [teleconsultPatient, setTeleconsultPatient] = useState(matchedPatient);
   const [callInvites, setCallInvites] = useState([]);
+
+  useEffect(() => {
+    const loadNotifications = () => {
+      fetchNotifications()
+        .then((result) => {
+          const items = result?.notifications || [];
+          setPatientUpdateNotifications(
+            items.filter((item) => item.category === 'patient_update_request')
+          );
+          setDiagnosticVisitNotifications(
+            items.filter((item) => item.category === 'diagnostic_visit' && !item.isRead)
+          );
+        })
+        .catch((error) => console.error('Unable to load patient update requests:', error));
+    };
+    loadNotifications();
+    const timer = window.setInterval(loadNotifications, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     fetchIncomingCallInvites()
@@ -85,6 +114,30 @@ export default function CitizenPortalLayout({
   const handleStartTeleconsult = (pt) => {
     setTeleconsultPatient(pt || matchedPatient);
     setActiveModule('teleconsult');
+  };
+
+  const handlePatientUpdateReply = async (event, notification) => {
+    event.preventDefault();
+    const [, patientId, requestId] = String(notification.linkTarget || '').split(':');
+    const response = String(patientUpdateReplies[notification.id] || '').trim();
+    if (!patientId || !requestId || !response) {
+      setPatientUpdateErrors((previous) => ({
+        ...previous,
+        [notification.id]: 'Enter your update before submitting.',
+      }));
+      return;
+    }
+
+    setPatientUpdateErrors((previous) => ({ ...previous, [notification.id]: '' }));
+    const result = await respondToPatientUpdate(patientId, requestId, response);
+    if (!result.success) {
+      setPatientUpdateErrors((previous) => ({ ...previous, [notification.id]: result.message }));
+      return;
+    }
+    await markNotificationsRead({ id: notification.id });
+    setPatientUpdateNotifications((previous) => previous.filter((item) => item.id !== notification.id));
+    setPatientUpdateReplies((previous) => ({ ...previous, [notification.id]: '' }));
+    setPatientUpdateSuccess((previous) => ({ ...previous, [notification.id]: 'Your update was sent to the clinician.' }));
   };
 
   return (
@@ -360,6 +413,76 @@ export default function CitizenPortalLayout({
               </button>
             </div>
           )}
+
+          {diagnosticVisitNotifications.length > 0 && (
+            <section
+              aria-labelledby="diagnostic-visit-notices-heading"
+              style={{ marginBottom: '18px', padding: '16px 18px', border: '1px solid #93c5fd', borderRadius: '14px', background: '#eff6ff' }}
+            >
+              <h2 id="diagnostic-visit-notices-heading" style={{ margin: '0 0 12px', color: '#1e3a8a', fontSize: '1rem' }}>
+                Diagnostic Center Visit Notice
+              </h2>
+              <div style={{ display: 'grid', gap: '10px' }}>
+                {diagnosticVisitNotifications.map((notification) => (
+                  <div
+                    key={notification.id}
+                    style={{ padding: '12px 14px', borderRadius: '10px', background: '#fff', border: '1px solid #bfdbfe', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}
+                  >
+                    <div>
+                      <strong style={{ display: 'block', color: '#0f172a', fontSize: '0.9rem' }}>
+                        {notification.title || 'Sample Collection Required'}
+                      </strong>
+                      <p style={{ margin: '4px 0 0', color: '#334155', fontSize: '0.86rem', lineHeight: 1.5 }}>
+                        {notification.message}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await markNotificationsRead({ id: notification.id }).catch(() => {});
+                        setDiagnosticVisitNotifications((previous) => previous.filter((item) => item.id !== notification.id));
+                      }}
+                      style={{ padding: '8px 12px', border: 0, borderRadius: '8px', background: '#1d4ed8', color: '#fff', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                    >
+                      Acknowledge
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {patientUpdateNotifications.length > 0 && (
+            <section aria-labelledby="patient-update-requests-heading" style={{ marginBottom: '18px', padding: '16px 18px', border: '1px solid #fed7aa', borderRadius: '14px', background: '#fff7ed' }}>
+              <h2 id="patient-update-requests-heading" style={{ margin: '0 0 12px', color: '#9a3412', fontSize: '1rem' }}>
+                Information requested by your care team
+              </h2>
+              <div style={{ display: 'grid', gap: '12px' }}>
+                {patientUpdateNotifications.map((notification) => (
+                  <form key={notification.id} onSubmit={(event) => handlePatientUpdateReply(event, notification)} style={{ padding: '12px', borderRadius: '10px', background: '#fff', border: '1px solid #fed7aa' }}>
+                    <p style={{ margin: '0 0 10px', color: '#334155', fontSize: '0.88rem', lineHeight: 1.5 }}>{notification.message}</p>
+                    <label htmlFor={`patient-update-reply-${notification.id}`} style={{ display: 'block', marginBottom: '5px', color: '#475569', fontSize: '0.78rem', fontWeight: 700 }}>Your reply</label>
+                    <textarea
+                      id={`patient-update-reply-${notification.id}`}
+                      required
+                      rows={3}
+                      maxLength={2000}
+                      value={patientUpdateReplies[notification.id] || ''}
+                      onChange={(event) => setPatientUpdateReplies((previous) => ({ ...previous, [notification.id]: event.target.value }))}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '9px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', resize: 'vertical', font: 'inherit' }}
+                    />
+                    {patientUpdateErrors[notification.id] && <p role="alert" style={{ margin: '6px 0 0', color: '#b91c1c', fontSize: '0.78rem' }}>{patientUpdateErrors[notification.id]}</p>}
+                    <button type="submit" style={{ marginTop: '8px', padding: '8px 12px', border: 0, borderRadius: '8px', background: '#0d9488', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Send update</button>
+                  </form>
+                ))}
+              </div>
+            </section>
+          )}
+          {Object.values(patientUpdateSuccess).filter(Boolean).map((message, index) => (
+            <div key={`update-success-${index}`} role="status" style={{ marginBottom: '12px', padding: '10px 14px', border: '1px solid #86efac', borderRadius: '10px', background: '#f0fdf4', color: '#166534', fontWeight: 700, fontSize: '0.82rem' }}>
+              {message}
+            </div>
+          ))}
 
           {/* 3. THE 5 SERVICE ACTION CARDS GRID (3 columns x 2 rows) */}
           <div className="patient-cards-grid">

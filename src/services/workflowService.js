@@ -10,6 +10,7 @@ import {
   canAccessProtectedClinicalData,
   invalidateSessionVerification,
 } from './apiClient.js';
+import { cachePatientRecordFromServer } from './referralRoutingService.js';
 
 export function exportRowsToCsv(filename, headers, rows) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -87,9 +88,37 @@ export async function fetchLabOrders() {
   return res.ok && res.data?.success ? res.data.labOrders || [] : [];
 }
 
+export async function fetchDiagnosticLabOrders() {
+  const res = await apiRequest('/workflow/lab-orders');
+  if (res.ok && res.data?.success) {
+    return { success: true, labOrders: res.data.labOrders || [] };
+  }
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'Diagnostic test requests could not be loaded.',
+  };
+}
+
 export async function createLabOrder(payload) {
   const res = await apiRequest('/workflow/lab-orders', { method: 'POST', body: payload });
-  return res.ok && res.data?.success ? res.data.labOrder : null;
+  return res.ok && res.data?.success
+    ? res.data
+    : {
+        success: false,
+        message: res.data?.message || res.errorMessage || 'The diagnostic test order could not be saved.',
+      };
+}
+
+export async function uploadDiagnosticLabReport(labOrderId, payload) {
+  const res = await apiRequest(`/workflow/lab-orders/${encodeURIComponent(labOrderId)}/report`, {
+    method: 'POST',
+    body: payload,
+  });
+  if (res.ok && res.data?.success) return res.data;
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'The diagnostic report could not be saved.',
+  };
 }
 
 export async function updateLabOrderStatus(id, payload) {
@@ -201,7 +230,60 @@ export async function createClinicianSlot(payload) {
 
 export async function bookConsultationSlot(payload) {
   const res = await apiRequest('/workflow/schedules/book', { method: 'POST', body: payload });
-  return res.ok && res.data?.success ? res.data : null;
+  if (res.ok && res.data?.success) {
+    if (res.data.patient) cachePatientRecordFromServer(res.data.patient);
+    return res.data;
+  }
+  return {
+        success: false,
+        message: res.data?.message || res.errorMessage || 'The appointment could not be saved. Please try again.',
+        status: res.status,
+  };
+}
+
+export async function savePatientClinicalNote(patientId, payload) {
+  const res = await apiRequest(`/patients/${encodeURIComponent(patientId)}/notes`, {
+    method: 'POST',
+    body: payload,
+  });
+  if (res.ok && res.data?.success) {
+    if (res.data.patient) cachePatientRecordFromServer(res.data.patient);
+    return res.data;
+  }
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'The clinical observation could not be saved.',
+  };
+}
+
+export async function requestPatientUpdate(patientId, payload) {
+  const res = await apiRequest(`/patients/${encodeURIComponent(patientId)}/update-requests`, {
+    method: 'POST',
+    body: payload,
+  });
+  if (res.ok && res.data?.success) {
+    if (res.data.patient) cachePatientRecordFromServer(res.data.patient);
+    return res.data;
+  }
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'The patient update request could not be sent.',
+  };
+}
+
+export async function respondToPatientUpdate(patientId, requestId, response) {
+  const res = await apiRequest(
+    `/patients/${encodeURIComponent(patientId)}/update-requests/${encodeURIComponent(requestId)}/respond`,
+    { method: 'POST', body: { response } }
+  );
+  if (res.ok && res.data?.success) {
+    if (res.data.patient) cachePatientRecordFromServer(res.data.patient);
+    return res.data;
+  }
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'Your update could not be submitted.',
+  };
 }
 
 export async function updateSpecialistOnCall(active) {
@@ -329,4 +411,32 @@ export async function sendAiChatMessage({ message, patientContext = null, langua
     body: { message, patientContext, language },
   });
   return res.ok && res.data?.success ? res.data : null;
+}
+
+export async function fetchClinicalChat({ channel = '', patientId = '' } = {}) {
+  const params = new URLSearchParams();
+  if (channel) params.set('channel', channel);
+  if (patientId) params.set('patientId', patientId);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const res = await apiRequest(`/workflow/chat${qs}`);
+  return res.ok && res.data?.success ? res.data.messages || [] : [];
+}
+
+export async function sendClinicalChatMessage({
+  channel = 'phc_doctor',
+  patientId = '',
+  patientName = '',
+  recipientRole = 'all',
+  recipientName = '',
+  message = '',
+}) {
+  const res = await apiRequest('/workflow/chat', {
+    method: 'POST',
+    body: { channel, patientId, patientName, recipientRole, recipientName, message },
+  });
+  if (res.ok && res.data?.success) return res.data;
+  return {
+    success: false,
+    message: res.data?.message || res.errorMessage || 'Unable to send chat message.',
+  };
 }

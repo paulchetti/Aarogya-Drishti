@@ -43,7 +43,19 @@ import PatientModal from '../components/Dashboard/PatientModal.jsx';
 import RightSidebar from '../components/Dashboard/RightSidebar.jsx';
 import Sidebar from '../components/Dashboard/Sidebar.jsx';
 import { buildInlinePatientScreeningFields } from '../components/common/InlineOralScreeningSection.jsx';
+import OralScreeningReport from '../components/common/OralScreeningReport.jsx';
 
+const screeningScore = {
+  lesionAppearance: { score: 1, rationale: 'A localized visible area is present.' },
+  colourAbnormality: { score: 1, rationale: 'A white colour change is visible.' },
+  surfaceTexture: { score: 1, rationale: 'Surface detail is partly assessable.' },
+  anatomicalLocation: { score: 0, rationale: 'Image site is identified.' },
+  ulcerationOrGrowth: { score: 0, rationale: 'No ulceration is visible in the image.' },
+  visibleWarningSigns: { score: 0, rationale: 'No visible warning sign is apparent.' },
+  totalScore: 3,
+  riskClassification: 'MODERATE_VISUAL_CONCERN',
+  explanation: 'Illustrative score only; low scores cannot rule out cancer.',
+};
 const validReport = {
   isOralCavityImage: true,
   imageRejectionReason: 'None',
@@ -51,13 +63,20 @@ const validReport = {
   categoryName: 'White plaque visual appearance',
   clinicalImpression: 'Localized whitish mucosal change on buccal mucosa warranting clinician check.',
   clinicalCaseDescription: 'A faint whitish plaque is visible inside the cheek mucosa.',
+  clinicalObservation: 'A faint whitish plaque is visible inside the cheek; symptoms and duration are unavailable from this image.',
   anatomicalSignificance: 'Buccal mucosa is a high-frequency site for tobacco-associated lesions.',
+  clinicalSignificance: 'Persistent mucosal abnormalities need clinical examination.',
   imageQuality: 'ADEQUATE',
   urgency: 'MODERATE',
   urgencyLabel: 'Timely clinician follow-up',
   anatomicalSite: 'Buccal Mucosa (Cheek)',
   visualBiomarkers: ['Localized whitish mucosal change'],
   differentialConsiderations: ['Frictional keratosis vs homogeneous leukoplakia (not a diagnosis)'],
+  possibleConditions: ['Frictional keratosis or leukoplakia are possibilities only, not diagnoses.'],
+  riskFactors: ['Tobacco and areca nut are general risks; this patient history was not reported.'],
+  warningSigns: ['Persistence, pain, bleeding, swallowing and neck symptoms require history and examination.'],
+  screeningScore,
+  scoreExplanation: 'Illustrative only; low scores cannot rule out cancer.',
   riskFactorCorrelation: 'Reported tobacco exposure elevates mucosal vigilance.',
   clinicalActionPlan: [
     'Perform in-person intraoral visual examination and palpation.',
@@ -147,6 +166,8 @@ describe('Inline AI Oral Screening inside registration forms', () => {
 
     expect(mocks.analyzeOralLesionWithGemini).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Localized whitish mucosal change on buccal mucosa/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /1\. Clinical observation/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /8\. Final clinical summary/i })).toBeInTheDocument();
 
     // Submit the registration form
     await user.click(screen.getByRole('button', { name: /Register & Auto-Route to PHC/i }));
@@ -170,5 +191,38 @@ describe('Inline AI Oral Screening inside registration forms', () => {
       currentUser: { name: 'Dr. PHC', designation: 'Medical Officer' },
     });
     expect(sampleFields).toEqual({ oralPhotos: [], aiAssessment: null });
+  });
+
+  it('shows all report sections and clearly identifies inadequate image quality', () => {
+    render(
+      <OralScreeningReport
+        report={{
+          ...validReport,
+          classification: 'INDETERMINATE',
+          imageQuality: 'INADEQUATE',
+          imageRejectionReason: 'The image is out of focus; retake a well-lit close-up.',
+          screeningScore: {
+            ...screeningScore,
+            lesionAppearance: { score: null, rationale: 'Unavailable from this image.' },
+            colourAbnormality: { score: null, rationale: 'Unavailable from this image.' },
+            surfaceTexture: { score: null, rationale: 'Unavailable from this image.' },
+            anatomicalLocation: { score: null, rationale: 'Unavailable from this image.' },
+            ulcerationOrGrowth: { score: null, rationale: 'Unavailable from this image.' },
+            visibleWarningSigns: { score: null, rationale: 'Unavailable from this image.' },
+            totalScore: null,
+            riskClassification: 'UNAVAILABLE',
+          },
+        }}
+      />
+    );
+    expect(screen.getByRole('heading', { name: /1\. Clinical observation/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /8\. Final clinical summary/i })).toBeInTheDocument();
+    expect(screen.getByText(/retake a well-lit close-up/i)).toBeInTheDocument();
+    expect(screen.getByText(/Total: Unavailable — Unavailable/i)).toBeInTheDocument();
+  });
+
+  it('marks reports produced from sample images as demo-only', () => {
+    render(<OralScreeningReport report={validReport} isDemo />);
+    expect(screen.getByText(/Demo image — not a patient analysis/i)).toBeInTheDocument();
   });
 });
