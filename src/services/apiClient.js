@@ -3,6 +3,45 @@
  */
 const TOKEN_KEY = 'aarogya_api_token_v2';
 let memoryToken = '';
+let sessionVerification = { status: 'unverified', userId: '' };
+const VERIFICATION_STATUSES = new Set(['unverified', 'checking', 'verified', 'demo']);
+
+export function setSessionVerificationStatus(status, userId = '') {
+  if (!VERIFICATION_STATUSES.has(status)) {
+    throw new Error(`Unknown session verification status: ${status}`);
+  }
+  sessionVerification = { status, userId: userId || '' };
+}
+
+export function getSessionVerificationStatus() {
+  return { ...sessionVerification };
+}
+
+export function canPerformClinicalWrites() {
+  return sessionVerification.status === 'verified';
+}
+
+export function canAccessProtectedClinicalData() {
+  return sessionVerification.status === 'verified';
+}
+
+function isProtectedClinicalPath(path) {
+  const cleanPath = path.startsWith('/api') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
+  return ['/patients', '/workflow', '/calls', '/media', '/ai', '/analytics', '/admin', '/fleet'].some(
+    (prefix) => cleanPath === `/api${prefix}` || cleanPath.startsWith(`/api${prefix}/`)
+  );
+}
+
+function isDemoBootstrapPath(path) {
+  return path.startsWith('/api/auth/') || path.startsWith('/api/citizen/');
+}
+
+export function invalidateSessionVerification() {
+  setSessionVerificationStatus('unverified');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('aarogya_auth_verification_lost'));
+  }
+}
 
 const API_BASE =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
@@ -43,6 +82,7 @@ export function setAuthToken(token, rememberMe = false) {
 
 export function clearAuthToken() {
   memoryToken = '';
+  sessionVerification = { status: 'unverified', userId: '' };
   if (typeof window !== 'undefined') {
     window.sessionStorage?.removeItem(TOKEN_KEY);
     window.localStorage?.removeItem(TOKEN_KEY);
@@ -51,6 +91,24 @@ export function clearAuthToken() {
 
 export async function apiRequest(path, { method = 'GET', body = null, headers = {} } = {}) {
   const cleanPath = path.startsWith('/api') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
+  const demoDataRequest =
+    sessionVerification.status === 'demo' &&
+    cleanPath.startsWith('/api/') &&
+    !isDemoBootstrapPath(cleanPath);
+  if (demoDataRequest || (isProtectedClinicalPath(cleanPath) && sessionVerification.status !== 'verified')) {
+    return {
+      ok: false,
+      status: 401,
+      data: {
+        success: false,
+        message: demoDataRequest
+          ? 'Demo sessions cannot access production data.'
+          : 'A server-verified session is required for clinical data access.',
+      },
+      networkOffline: false,
+      blocked: true,
+    };
+  }
   const url = `${API_BASE}${cleanPath}`;
   const token = getAuthToken();
 
@@ -72,6 +130,10 @@ export async function apiRequest(path, { method = 'GET', body = null, headers = 
     const contentType = response.headers.get('content-type') || '';
     const data = contentType.includes('application/json') ? await response.json() : null;
 
+    if (response.status === 401 && !cleanPath.includes('/auth/')) {
+      invalidateSessionVerification();
+    }
+
     return {
       ok: response.ok,
       status: response.status,
@@ -88,4 +150,3 @@ export async function apiRequest(path, { method = 'GET', body = null, headers = 
     };
   }
 }
-

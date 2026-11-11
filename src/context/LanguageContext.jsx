@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const LanguageContext = createContext();
+const translatedNodeOriginals = new WeakMap();
 
-// Master Comprehensive Dictionary mapping ANY English string/phrase across the app to Telugu
+// Shared phrase dictionary for visible text, labels, placeholders, and tooltips.
 export const MASTER_TELUGU_DICTIONARY = {
   // Brand & Header
   'AAROGYA DRISHTI': 'ఆరోగ్య దృష్టి',
@@ -48,8 +49,59 @@ export const MASTER_TELUGU_DICTIONARY = {
   'Hide': 'దాచు',
   'Forgot password?': 'పాస్‌వర్డ్ మర్చిపోయారా?',
   'Remember me': 'నన్ను గుర్తుంచుకో',
+  'Remember me (7d session)': 'నన్ను గుర్తుంచుకో (7 రోజుల సెషన్)',
   'Log in securely': 'సురక్షితంగా లాగిన్ అవ్వండి',
   'Log in securely →': 'సురక్షితంగా లాగిన్ అవ్వండి →',
+  'Designation': 'హోదా',
+  'Select your designation': 'మీ హోదాను ఎంచుకోండి',
+  'Username': 'వినియోగదారు పేరు',
+  'Prefix:': 'ఉపసర్గ:',
+  'Enter your unique departmental username': 'మీ ప్రత్యేక శాఖ వినియోగదారు పేరును నమోదు చేయండి',
+  'Format:': 'నమూనా:',
+  'Authentication Failed:': 'ప్రామాణీకరణ విఫలమైంది:',
+  'SET PERSONAL': 'వ్యక్తిగత పాస్‌వర్డ్‌ను సెట్ చేయండి',
+  'NEW PASSWORD': 'కొత్త పాస్‌వర్డ్',
+  'Security Policy:': 'భద్రతా విధానం:',
+  'Temporary Credential Verified:': 'తాత్కాలిక ఆధారాలు ధృవీకరించబడ్డాయి:',
+  'Please choose a private password (min 6 chars) before entering': 'లోనికి వెళ్లే ముందు కనీసం 6 అక్షరాల వ్యక్తిగత పాస్‌వర్డ్‌ను ఎంచుకోండి',
+  'New Personal Password': 'కొత్త వ్యక్తిగత పాస్‌వర్డ్',
+  'Confirm Personal Password': 'వ్యక్తిగత పాస్‌వర్డ్‌ను నిర్ధారించండి',
+  'Minimum 6 characters': 'కనీసం 6 అక్షరాలు',
+  'Re-enter your new password': 'మీ కొత్త పాస్‌వర్డ్‌ను మళ్లీ నమోదు చేయండి',
+  'Save Password & Enter Portal →': 'పాస్‌వర్డ్‌ను భద్రపరచి పోర్టల్‌లోకి వెళ్లండి →',
+  '← Cancel & Return to Login': '← రద్దు చేసి లాగిన్‌కు తిరిగి వెళ్లండి',
+  'PASSWORD': 'పాస్‌వర్డ్',
+  'RECOVERY CODE': 'రికవరీ కోడ్',
+  'Enter your departmental username or registered email address to generate a recovery verification code.':
+    'రికవరీ ధృవీకరణ కోడ్ పొందడానికి మీ శాఖ వినియోగదారు పేరు లేదా నమోదిత ఇమెయిల్‌ను నమోదు చేయండి.',
+  'Recovery Error:': 'రికవరీ లోపం:',
+  'Departmental Username or Registered Email': 'శాఖ వినియోగదారు పేరు లేదా నమోదిత ఇమెయిల్',
+  'e.g. phc.mo.paderu.sandeep or dr.sandeep.phc@gmail.com': 'ఉదా. phc.mo.paderu.sandeep లేదా dr.sandeep.phc@gmail.com',
+  'In-App Recovery Verification:': 'యాప్‌లో రికవరీ ధృవీకరణ:',
+  'Generates a server-signed 6-digit recovery code directly in the portal (no external email gateway required).':
+    'పోర్టల్‌లోనే సర్వర్ ధృవీకరించిన 6 అంకెల రికవరీ కోడ్‌ను రూపొందిస్తుంది (బాహ్య ఇమెయిల్ అవసరం లేదు).',
+  'Generate Recovery Code →': 'రికవరీ కోడ్ రూపొందించండి →',
+  'In-App Verification Code Preview': 'యాప్‌లో ధృవీకరణ కోడ్ ముందుచూపు',
+  'Fill Code': 'కోడ్ నింపండి',
+  'Account:': 'ఖాతా:',
+  '6-Digit Recovery Code:': '6 అంకెల రికవరీ కోడ్:',
+  '6-Digit Recovery Code': '6 అంకెల రికవరీ కోడ్',
+  'Enter 6-digit OTP': '6 అంకెల OTP నమోదు చేయండి',
+  'Verify Recovery Code & Reset Password →': 'రికవరీ కోడ్‌ను ధృవీకరించి పాస్‌వర్డ్ రీసెట్ చేయండి →',
+  '← Back to Employee Sign In': '← ఉద్యోగి లాగిన్‌కు తిరిగి వెళ్లండి',
+  'Demo Credentials Guide ▼': 'డెమோ ఆధారాల మార్గదర్శిని ▼',
+  'Hide Sample Credentials ▲': 'నమూనా ఆధారాలను దాచండి ▲',
+  '🔑 Pre-Configured Departmental Accounts (SHA-256 Protected):': '🔑 ముందుగా అమర్చిన శాఖ ఖాతాలు (SHA-256 రక్షణ):',
+  'Fill': 'నింపండి',
+  'Confirm New Password': 'కొత్త పాస్‌వర్డ్‌ను నిర్ధారించండి',
+  'Update Password': 'పాస్‌వర్డ్‌ను నవీకరించండి',
+  'Cancel': 'రద్దు చేయండి',
+  'Tip:': 'సూచన:',
+  'Accounts created or reset by System Admin prompt personal password setup on first login.':
+    'సిస్టమ్ అడ్మిన్ సృష్టించిన లేదా రీసెట్ చేసిన ఖాతాలు మొదటి లాగిన్‌లో వ్యక్తిగత పాస్‌వర్డ్‌ను సెట్ చేయాలి.',
+  'New personal password must be at least 6 characters.': 'కొత్త వ్యక్తిగత పాస్‌వర్డ్ కనీసం 6 అక్షరాలు ఉండాలి.',
+  'Passwords do not match. Please confirm carefully.': 'పాస్‌వర్డ్‌లు సరిపోలడం లేదు. దయచేసి సరిచూసుకోండి.',
+  'New password and confirmation do not match.': 'కొత్త పాస్‌వర్డ్ మరియు నిర్ధారణ సరిపోలడం లేదు.',
   '⚡ Demo Citizen Login': '⚡ పౌర డెమో లాగిన్',
   '⚡ Demo Doctor Login': '⚡ వైద్యుల డెమో లాగిన్',
   'or continue with': 'లేదా వీటితో లాగిన్ అవ్వండి',
@@ -452,12 +504,10 @@ export function LanguageProvider({ children }) {
   };
 
   // UNIVERSAL DOM TRANSLATION ENGINE
-  // Automatically traverses all visible text nodes, buttons, headings, and input placeholders
-  // and translates EVERY English string into Telugu when language === 'te'!
+  // Translates recognized dictionary phrases in visible text nodes and input labels.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-    const originalMap = new WeakMap();
     let isTranslating = false;
 
     // Sort dictionary keys by descending length so full sentences match first
@@ -472,14 +522,15 @@ export function LanguageProvider({ children }) {
         const raw = node.nodeValue;
         if (!raw || !raw.trim()) return;
         const trimmed = raw.trim();
+        const previous = translatedNodeOriginals.get(node);
 
         if (language === 'te') {
+          if (previous?.translated === raw) return;
           // Direct phrase check
           if (MASTER_TELUGU_DICTIONARY[trimmed]) {
-            if (!originalMap.has(node)) {
-              originalMap.set(node, raw);
-            }
-            node.nodeValue = raw.replace(trimmed, MASTER_TELUGU_DICTIONARY[trimmed]);
+            const translated = raw.replace(trimmed, MASTER_TELUGU_DICTIONARY[trimmed]);
+            translatedNodeOriginals.set(node, { original: raw, translated });
+            node.nodeValue = translated;
             return;
           }
 
@@ -493,15 +544,16 @@ export function LanguageProvider({ children }) {
             }
           }
           if (changed) {
-            if (!originalMap.has(node)) {
-              originalMap.set(node, raw);
-            }
+            translatedNodeOriginals.set(node, { original: raw, translated: replaced });
             node.nodeValue = replaced;
+          } else {
+            translatedNodeOriginals.set(node, { original: raw, translated: raw });
           }
         } else if (language === 'en') {
-          if (originalMap.has(node)) {
-            node.nodeValue = originalMap.get(node);
+          if (previous?.translated === raw && previous.original !== raw) {
+            node.nodeValue = previous.original;
           }
+          translatedNodeOriginals.delete(node);
         }
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         // Skip scripts, styles, pre, code
@@ -555,6 +607,8 @@ export function LanguageProvider({ children }) {
         for (const mutation of mutations) {
           if (mutation.type === 'childList') {
             mutation.addedNodes.forEach(translateNode);
+          } else if (mutation.type === 'characterData') {
+            translateNode(mutation.target);
           }
         }
       } finally {
@@ -564,6 +618,7 @@ export function LanguageProvider({ children }) {
 
     observer.observe(document.body, {
       childList: true,
+      characterData: true,
       subtree: true,
     });
 

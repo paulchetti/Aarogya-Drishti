@@ -13,6 +13,7 @@ import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
 import ANMPortalLayout from './components/anm/ANMPortalLayout';
 import IncomingCallNotifier from './components/clinical/IncomingCallNotifier';
 import TeleconsultationSuite from './components/clinical/TeleconsultationSuite';
+import OfflineSyncStatus from './components/common/OfflineSyncStatus';
 import {
   restoreActiveSession,
   verifySessionWithServer,
@@ -32,6 +33,14 @@ export default function App() {
   const [mode, setMode] = useState('login');
   const [demoMode, setDemoModeState] = useState(() => getDemoMode());
   const [user, setUser] = useState(() => initialSession?.user || null);
+  const [authStatus, setAuthStatus] = useState(() => {
+    const storedSession = getStoredSession();
+    return storedSession?.userType === 'demo' && getDemoMode()
+      ? 'demo'
+      : storedSession
+        ? 'checking'
+        : 'anonymous';
+  });
   const [viewMode, setViewMode] = useState(() => initialSession?.viewMode || 'phc_dashboard');
 
   const [pendingDesignation, setPendingDesignation] = useState('');
@@ -61,25 +70,63 @@ export default function App() {
   useEffect(() => {
     if (user && !getStoredSession()) {
       setUser(null);
+      setAuthStatus('anonymous');
       setViewMode('phc_dashboard');
       return;
     }
     if (user && getStoredSession()) {
+      const session = getStoredSession();
+      if (session?.userType === 'demo' && demoMode) {
+        setAuthStatus('demo');
+        return;
+      }
+      setAuthStatus('checking');
       verifySessionWithServer()
         .then((res) => {
           if (!res.valid) {
             setUser(null);
+            setAuthStatus('anonymous');
             setViewMode('phc_dashboard');
           } else {
+            setAuthStatus(res.userType === 'demo' ? 'demo' : 'verified');
             if (res.user) {
               setUser(res.user);
               if (res.viewMode) setViewMode(res.viewMode);
             }
-            syncPatientsFromServer().catch(() => {});
+            if (res.userType !== 'demo') {
+              syncPatientsFromServer().catch((error) => {
+                console.error('Unable to synchronize patient records:', error);
+              });
+            }
           }
         })
-        .catch(() => {});
+        .catch((error) => {
+          console.error('Session verification failed:', error);
+          clearSession(false);
+          setUser(null);
+          setAuthStatus('anonymous');
+        });
     }
+  }, []);
+
+  useEffect(() => {
+    const handleVerificationLost = () => {
+      clearSession(false);
+      setUser(null);
+      setAuthStatus('anonymous');
+      setViewMode('phc_dashboard');
+      setMode('login');
+      showToast('Your session could not be verified. Please sign in again before making changes.');
+    };
+    const handleWriteBlocked = () => {
+      showToast('Clinical changes are disabled until your session is verified.');
+    };
+    window.addEventListener('aarogya_auth_verification_lost', handleVerificationLost);
+    window.addEventListener('aarogya_clinical_write_blocked', handleWriteBlocked);
+    return () => {
+      window.removeEventListener('aarogya_auth_verification_lost', handleVerificationLost);
+      window.removeEventListener('aarogya_clinical_write_blocked', handleWriteBlocked);
+    };
   }, []);
 
   useEffect(() => {
@@ -163,6 +210,12 @@ export default function App() {
     const next = !demoMode;
     persistDemoMode(next);
     setDemoModeState(next);
+    if (!next && getStoredSession()?.userType === 'demo') {
+      clearSession();
+      setUser(null);
+      setAuthStatus('anonymous');
+      setViewMode('phc_dashboard');
+    }
     showToast(
       next
         ? '🎭 Demo Mode ENABLED: Quick portal switcher is visible for evaluation.'
@@ -281,14 +334,22 @@ export default function App() {
       demoUserOverride: demoUser,
       serverToken,
     });
-    syncPatientsFromServer().catch(() => {});
+    setAuthStatus('demo');
   };
 
   const handleRegisterSubmit = (data) => {
     const citizen = data.authenticatedCitizen;
     if (!citizen) return;
+    if (!data.serverToken) {
+      clearSession(false);
+      setUser(null);
+      setAuthStatus('anonymous');
+      showToast('Sign-in could not be verified by the server. Please try again when connected.');
+      return;
+    }
 
     setUser(citizen);
+    setAuthStatus('verified');
     setViewMode('patient');
     saveSession({
       userType: 'citizen',
@@ -310,6 +371,13 @@ export default function App() {
   const handleLoginSubmit = (data) => {
     const authEmp = data.authenticatedEmployee;
     if (!authEmp) return;
+    if (!data.serverToken) {
+      clearSession(false);
+      setUser(null);
+      setAuthStatus('anonymous');
+      showToast('Sign-in could not be verified by the server. Please try again when connected.');
+      return;
+    }
 
     const targetViewMode = designationToViewMode(authEmp.designation);
     const normalizedUser = {
@@ -320,6 +388,7 @@ export default function App() {
     };
 
     setUser(normalizedUser);
+    setAuthStatus('verified');
     setViewMode(targetViewMode);
     saveSession({
       userType: 'employee',
@@ -341,6 +410,7 @@ export default function App() {
   const handleLogout = () => {
     clearSession();
     setUser(null);
+    setAuthStatus('anonymous');
     setTeleconsultNotice('');
     setIsChangePwdOpen(false);
     setActiveCallSession(null);
@@ -602,6 +672,17 @@ export default function App() {
 
   // Protected Portals (Authenticated User Required)
   if (user) {
+    if (authStatus === 'checking') {
+      return (
+        <main className="page-shell">
+          <p role="status" aria-live="polite">
+            {language === 'te' ? 'మీ సురక్షిత సెషన్‌ను ధృవీకరిస్తోంది…' : 'Verifying your secure session…'}
+          </p>
+        </main>
+      );
+    }
+    if (authStatus !== 'verified' && authStatus !== 'demo') return null;
+
     const renderProtectedPortal = () => {
     if (viewMode === 'phc_dashboard' || viewMode === 'oral_screening') {
       return (
@@ -719,6 +800,7 @@ export default function App() {
 
     return (
       <>
+        <OfflineSyncStatus />
         {renderProtectedPortal()}
         <IncomingCallNotifier
           currentUser={user}

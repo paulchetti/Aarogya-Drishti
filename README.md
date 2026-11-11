@@ -1,106 +1,183 @@
-# Aarogya Drishti — Rural Oral Oncology & Telehealth Platform
+# Aarogya Drishti
 
-Full-stack web application for tribal primary healthcare screening, oral oncology triage, 3-way teleconsultation, longitudinal EHR continuity, and district/system administration across the ITDA Paderu Agency region.
-
-## Architecture Overview
-
-- **Frontend**: React 18 + Vite (`src/`) with role-based portals (`ANMPortalLayout`, `PHCDashboard`, `SpecialistDashboard`, `DistrictAdminDashboard`, `SystemAdminDashboard`, `CitizenPortalLayout`), bilingual English/Telugu context, offline-first cache & sync queue, and live Gemini Vision oral screening UI.
-- **Backend**: Express 5 (`server/index.js`) running on Node.js (`>=22.5.0`) with built-in SQLite (`node:sqlite` `DatabaseSync` at `server/data/aarogya.db`).
-- **Authentication & RBAC**: Server-side PBKDF2 password hashing, HMAC-signed Bearer session tokens, forced first-login password change, in-app 6-digit verification code workflows (for employee password recovery and citizen OTP sign-in), and persistent audit logging.
-- **Media & AI Proxy**: Data-URL clinical photos are persisted to disk (`server/uploads/`) and served via `/api/media/:id`; live oral image screening calls `/api/ai/analyze`. A configured `GEMINI_API_KEY` is required for a report; if analysis is unavailable, the application reports an error instead of generating an offline assessment.
-- **Production Single-Server Hosting**: In production (or whenever `dist/` exists), Express serves the REST API under `/api/*` and the compiled Vite SPA from `dist/` on a single port (`PORT`, default `4000`).
-
----
+A React and Express application for oral-health screening workflows, referrals, teleconsultation, longitudinal records, and health-program administration. The application is clinical decision support; it does not replace examination or diagnosis by a qualified clinician.
 
 ## Requirements
 
-- **Node.js `>= 22.5.0`** (uses built-in `node:sqlite` without native `node-gyp` compilation)
-- **npm**
+- Node.js `>=22.5.0` and npm. The backend uses Node's built-in `node:sqlite`.
+- Git (for cloning and updates).
 
----
+## Local setup
 
-## Local Development
+1. Copy the environment template:
 
-1. Copy `.env.example` to `.env`; set a server-side `GEMINI_API_KEY` for live conversational AI and image screening:
-   ```bash
-   cp .env.example .env
+   ```powershell
+   Copy-Item .env.example .env
    ```
-2. Install dependencies:
-   ```bash
+
+   On macOS/Linux, use `cp .env.example .env`.
+2. Set the server-only values described below. Keep `.env` out of source control.
+3. Install dependencies:
+
+   ```sh
    npm install
    ```
-3. Start the Express backend server (port `4000`):
-   ```bash
+4. Start the API server in one terminal:
+
+   ```sh
    npm run server
    ```
-4. In a second terminal, start the Vite dev server (port `5173`, proxies `/api/*` to `http://localhost:4000`):
-   ```bash
+5. Start Vite in another terminal:
+
+   ```sh
    npm run dev
    ```
-5. Open http://localhost:5173/ in your browser.
+6. Open `http://localhost:5173`. Vite proxies `/api` requests to `http://localhost:4000`.
 
-The chatbot works with built-in workflow guidance when no Gemini key is configured. Open-ended answers and conversational follow-ups require `GEMINI_API_KEY` in the backend `.env` file; restart `npm run server` after changing it. Keep the key server-side and do not commit `.env`.
+The backend serves the compiled frontend from `dist/` when a production build exists. `GET /api/health` is the health-check endpoint.
 
----
+## Environment variables
 
-## Production Build & Run (Single Process)
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Express listening port; defaults to `4000`. |
+| `AUTH_SECRET` | Strong, private signing secret for server sessions. Set a unique secret in every deployed environment. |
+| `GEMINI_API_KEY` | Optional server-side key for Gemini-powered chat and oral-image analysis. It is never required by frontend code. |
+| `DB_PATH` | SQLite database file path; defaults to `server/data/aarogya.db`. |
+| `UPLOADS_DIR` | Uploaded-media directory; defaults to `server/uploads`. |
+| `ALLOWED_ORIGINS` | Optional comma-separated CORS origin allowlist. Localhost is allowed for development. |
+| `ENABLE_DEMO_MODE` | Set to `true` only when demo sessions should be enabled in production. |
+| `NODE_ENV` | Set to `production` for deployment. |
+| `VITE_API_URL` | Optional API origin used by the browser build when frontend and API are hosted separately. Do not put secrets here. |
 
-```bash
-npm run deploy:build
+Without a Gemini key, AI-assisted image analysis reports an error rather than synthesizing a screening result.
+
+## Authentication API
+
+All routes below are mounted under `/api`. These examples describe request shapes only; they are not intended to submit clinical data.
+
+### Employee login
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+
+{"designation":"phc_officer","username":"<username>","password":"<password>","rememberMe":false}
+```
+
+The successful response contains a `token`, `user`, and `viewMode`. Send the returned token as `Authorization: Bearer <token>` to authenticated endpoints.
+
+### First-login password setup and password changes
+
+```http
+POST /api/auth/complete-first-login
+Content-Type: application/json
+
+{"username":"<username>","currentPassword":"<temporary-password>","newPassword":"<new-password>","rememberMe":false}
+```
+
+```http
+POST /api/auth/change-password
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"currentPassword":"<current-password>","newPassword":"<new-password>"}
+```
+
+### Password recovery
+
+```http
+POST /api/auth/forgot-password/request
+Content-Type: application/json
+
+{"identifier":"<employee-username-or-email>"}
+```
+
+```http
+POST /api/auth/forgot-password/verify
+Content-Type: application/json
+
+{"identifier":"<employee-username-or-email>","otp":"<six-digit-code>","newPassword":"<new-password>"}
+```
+
+The current implementation returns an in-app `demoOtp`; production email delivery is not configured.
+
+### Citizen OTP and session routes
+
+```http
+POST /api/citizen/request-otp
+Content-Type: application/json
+
+{"isOtpMode":true,"email":"<registered-email>"}
+```
+
+For registration, send `isOtpMode:false` and include `name`, `phone`, and optional `mandal`. Complete either flow with:
+
+```http
+POST /api/citizen/verify-otp
+Content-Type: application/json
+
+{"email":"<email>","otp":"<six-digit-code>"}
+```
+
+Other session routes are `GET /api/auth/session` (requires a bearer token), `POST /api/auth/logout`, and `POST /api/auth/demo-session` (requires the `x-demo-mode: true` header; disabled in production unless `ENABLE_DEMO_MODE=true`). Demo tokens are rejected by protected production-data routes.
+
+## Other API route groups
+
+All clinical routes require a verified bearer-token session, with role restrictions on applicable workflow routes.
+
+- Patient records: `GET/POST /api/patients`, `GET /api/patients/:id`, and `POST /api/patients/:id/{screening,referrals,specialist-review,notes,appointments,navigation}`.
+- Clinical workflow: `/api/workflow/notifications`, `/followups`, `/lab-orders`, `/feedback`, `/prescriptions`, `/documents`, `/questionnaires`, `/schedules`, `/anm/*`, `/inventory/*`, `/district/*`, and `/settings`. Methods and role requirements are defined in `server/routes/workflowRoutes.js`.
+- Teleconsultation: `/api/calls/*`.
+- Administration: `/api/admin/*` and `/api/fleet/*`.
+- Media and AI: `POST /api/media/upload`, `GET /api/media/:id`, `POST /api/ai/analyze`, and `/api/ai/chat`.
+
+## Development and verification commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the Vite development server. |
+| `npm run server` | Start the Express API server. |
+| `npm test` | Run Vitest and React Testing Library tests. Network/API calls are mocked. |
+| `npm run test:coverage` | Run the tests and report V8 coverage. |
+| `npm run build` | Create the production frontend bundle in `dist/`. |
+| `npm run preview` | Preview the built frontend. |
+| `npm start` | Start Express, which serves `dist/` when present. |
+
+There is no lint script configured in `package.json`.
+
+## Demo and offline-mode warnings
+
+- Demo mode uses synthetic sample records stored separately in the browser and does not read or write production clinical endpoints. **Do not enter real patient information while using demo mode.**
+- A real dashboard is not shown until its session is verified by the server. If verification fails or the server cannot be reached, the user is logged out and clinical reads and writes are blocked.
+- When a previously verified session loses connectivity, queued actions remain on that browser and are retried with backoff when it reconnects. The dashboard reports pending, synced, or failed queue state. Do not rely on offline queueing for urgent care or time-sensitive actions.
+- Automated tests use mocked API responses and do not call healthcare providers or submit patient data.
+
+## Production build and deployment
+
+Build and run the single-server deployment locally:
+
+```sh
+npm run build
 npm start
 ```
 
-Express starts on `http://localhost:4000` (or `$PORT`), serves `/api/*`, healthchecks at `/api/health`, and serves the built SPA from `dist/`.
+The server listens on `PORT` (default `4000`), serves the API under `/api`, and serves the SPA from `dist/`. Persist the SQLite database and uploaded files across deployments.
 
----
+### Render
 
-## Seeded Test Accounts
+`render.yaml` defines a Node web service, `npm ci && npm run build`, `node server/index.js`, `/api/health` health checks, generated `AUTH_SECRET`, and a persistent disk for the database and uploads. Add `GEMINI_API_KEY` in the deployment environment only if the AI service is enabled.
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| Village Health Worker (ANM) | `anm.paderu.lakshmi` | `Anm@2026!` |
-| PHC Medical Officer | `phc.mo.paderu.sandeep` | `Phc@2026!` |
-| Oral Oncology Specialist | `spec.onco.oral.ananya` | `Spec@2026!` |
-| District Health Officer (DMHO) | `dmho.asr.venkateswara` | `Dmho@2026!` |
-| System Administrator | `sysadmin.asr.root` | `Admin@2026!` |
+### Docker
 
-- **Citizen Portal**: Register or sign in on the Patient tab using email/phone (sample linked patient: `apparao.gm@gmail.com`). Verification generates a 6-digit in-app code directly in the UI.
-- **Demo Mode**: A toggle on the login screen enables quick portal switching without modifying production auth flows.
-
----
-
-## Key Backend API Endpoints
-
-- `GET /api/health` — Database status, counts, Gemini key status, uptime
-- `POST /api/auth/employee/login`, `/first-login-password`, `/change-password`, `/forgot-password/request`, `/forgot-password/verify`
-- `POST /api/auth/citizen/otp/request`, `/otp/verify`
-- `GET /api/auth/session`, `POST /api/auth/logout`, `POST /api/auth/demo-session`
-- `GET/POST /api/patients`, `GET /api/patients/:id`, `POST /api/patients/:id/screening`, `/referrals`, `/specialist-review`, `/notes`, `/appointments`, `/navigation`
-- `GET /api/analytics/district`, `GET/PATCH /api/fleet/vans/:id`
-- `GET/POST/DELETE /api/admin/employees*`, `/audit-logs`, `/rotate-keys`, `/edge-nodes*`
-- `POST /api/media/upload`, `GET /api/media/:id`, `POST /api/ai/analyze`
-
----
-
-## Deployment
-
-### Option 1: Render Blueprint (`render.yaml`)
-
-1. Push the repository to GitHub.
-2. Create a new **Blueprint** or **Web Service** on Render pointing to the repo (`render.yaml` configures `NODE_VERSION: 22.14.0`, `/api/health`, build/start commands, auto-generated `AUTH_SECRET`, and a persistent disk mounted at `/var/data/aarogya-drishti`).
-3. Set `GEMINI_API_KEY` in Render Environment Variables to enable live conversational AI and Gemini image analysis.
-
-AI oral image screening is decision support only, not a medical diagnosis. It can describe visible features but cannot confirm or rule out cancer or assess symptoms, persistence, palpation findings, or histology. A qualified clinician must examine the patient and determine whether further tests are needed. Demo images are not patient records and cannot be saved or referred.
-
-### Option 2: Docker (`Dockerfile`)
-
-```bash
+```sh
 docker build -t aarogya-drishti .
-docker run -d \
-  -p 4000:4000 \
-  -e AUTH_SECRET="change-this-secret" \
-  -e GEMINI_API_KEY="your-key-optional" \
+docker run -p 4000:4000 \
+  -e AUTH_SECRET="<strong-random-secret>" \
+  -e GEMINI_API_KEY="<optional-server-key>" \
   -v aarogya_data:/app/server/data \
   -v aarogya_uploads:/app/server/uploads \
   aarogya-drishti
 ```
+
+Never commit secrets or real patient records. A visual AI screening result is not a diagnosis and must be reviewed by a qualified clinician.

@@ -155,6 +155,9 @@ export function requireAuth(req, res, next) {
   if (!resolved) {
     return res.status(401).json({ success: false, message: 'Authentication required or session expired.' });
   }
+  if (resolved.userType === 'demo') {
+    return res.status(403).json({ success: false, message: 'Demo sessions cannot access production data.' });
+  }
   req.auth = resolved;
   return next();
 }
@@ -164,6 +167,9 @@ export function requireRole(...allowedDesignations) {
     const resolved = resolveRequestSession(req);
     if (!resolved) {
       return res.status(401).json({ success: false, message: 'Authentication required or session expired.' });
+    }
+    if (resolved.userType === 'demo') {
+      return res.status(403).json({ success: false, message: 'Demo sessions cannot access production data.' });
     }
     req.auth = resolved;
     const d = resolved.user?.designation || resolved.session?.designation;

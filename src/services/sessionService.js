@@ -4,7 +4,13 @@
 import { generateSalt } from './cryptoHash.js';
 import { getEmployeeById } from './employeeAuthService.js';
 import { getCitizenById } from './citizenAuthService.js';
-import { apiRequest, getAuthToken, setAuthToken, clearAuthToken } from './apiClient.js';
+import {
+  apiRequest,
+  getAuthToken,
+  setAuthToken,
+  clearAuthToken,
+  setSessionVerificationStatus,
+} from './apiClient.js';
 
 const SESSION_KEY = 'aarogya_active_session_v2';
 const DEMO_MODE_KEY = 'aarogya_demo_mode_v2';
@@ -43,7 +49,10 @@ export function saveSession({
 }) {
   if (serverToken) {
     setAuthToken(serverToken, rememberMe);
+  } else {
+    clearAuthToken();
   }
+  setSessionVerificationStatus(userType === 'demo' ? 'demo' : serverToken ? 'verified' : 'unverified', userId);
 
   const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const payload = {
@@ -101,6 +110,7 @@ export function clearSession(notifyServer = true) {
     apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
   }
   clearAuthToken();
+  setSessionVerificationStatus('unverified');
   memorySession = null;
   try {
     if (typeof window !== 'undefined') {
@@ -119,6 +129,10 @@ export function clearSession(notifyServer = true) {
 export function restoreActiveSession() {
   const ses = getStoredSession();
   if (!ses) return null;
+  setSessionVerificationStatus(
+    ses.userType === 'demo' && getDemoMode() ? 'demo' : 'checking',
+    ses.userId
+  );
 
   if (ses.userType === 'employee') {
     const emp = getEmployeeById(ses.userId);
@@ -176,16 +190,24 @@ export function restoreActiveSession() {
  */
 export async function verifySessionWithServer() {
   const token = getAuthToken();
-  if (!token) return { valid: false, reason: 'no_token' };
+  if (!token) {
+    clearSession(false);
+    return { valid: false, reason: 'no_token' };
+  }
 
   const res = await apiRequest('/auth/session');
   if (res.networkOffline) {
-    return { valid: true, offline: true };
+    clearSession(false);
+    return { valid: false, reason: 'server_unreachable' };
   }
   if (!res.ok || !res.data?.success) {
     clearSession(false);
     return { valid: false, reason: 'invalid_or_revoked' };
   }
+  setSessionVerificationStatus(
+    res.data.userType === 'demo' ? 'demo' : 'verified',
+    res.data.user?.id || getStoredSession()?.userId || ''
+  );
   return {
     valid: true,
     user: res.data.user,

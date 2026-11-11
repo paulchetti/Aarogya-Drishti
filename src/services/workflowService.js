@@ -3,7 +3,13 @@
  * Connects all ANM, Citizen, PHC, Specialist, District Admin, and System Admin workflows to SQLite.
  */
 
-import { apiRequest, resolveMediaUrl, getAuthToken } from './apiClient.js';
+import {
+  apiRequest,
+  resolveMediaUrl,
+  getAuthToken,
+  canAccessProtectedClinicalData,
+  invalidateSessionVerification,
+} from './apiClient.js';
 
 export function exportRowsToCsv(filename, headers, rows) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -142,12 +148,16 @@ export async function uploadEhrDocument(payload) {
 }
 
 export async function downloadEhrDocument(doc) {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || !canAccessProtectedClinicalData()) return false;
   const token = getAuthToken();
   const url = resolveMediaUrl(`/api/workflow/documents/${encodeURIComponent(doc.id)}/download`);
   const resp = await fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (resp.status === 401) {
+    invalidateSessionVerification();
+    return false;
+  }
   if (!resp.ok) return false;
   const blob = await resp.blob();
   const objUrl = URL.createObjectURL(blob);

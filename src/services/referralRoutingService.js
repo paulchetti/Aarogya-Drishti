@@ -4,7 +4,11 @@
  * Modules A, B, C, D, E, F, G, H, I, J
  */
 
-import { apiRequest } from './apiClient.js';
+import {
+  apiRequest,
+  canPerformClinicalWrites,
+  getSessionVerificationStatus,
+} from './apiClient.js';
 
 export const ITDA_PADERU_MANDALS = [
   {
@@ -1035,26 +1039,51 @@ export const INITIAL_DEMO_PATIENTS = [
 ];
 
 const STORAGE_KEY = 'aarogya_patients_db';
+const DEMO_STORAGE_KEY = 'aarogya_demo_patients_db';
 const LEGACY_SYNTHETIC_AI_MODEL_MARKERS = ['Google Gemini 1.5 Flash Vision Oncology (Demo v2.4)', 'Offline Fallback'];
+
+function getPatientStorageKey() {
+  return getSessionVerificationStatus().status === 'demo' ? DEMO_STORAGE_KEY : STORAGE_KEY;
+}
+
+function canChangePatientData() {
+  const status = getSessionVerificationStatus().status;
+  if (status === 'demo' || canPerformClinicalWrites()) return true;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('aarogya_clinical_write_blocked'));
+  }
+  return false;
+}
 
 // Initialize and retrieve all patients from localStorage
 export function getAllPatients() {
-  if (typeof window === 'undefined') return INITIAL_DEMO_PATIENTS;
+  const isDemo = getSessionVerificationStatus().status === 'demo';
+  if (typeof window === 'undefined') return isDemo ? INITIAL_DEMO_PATIENTS : [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = getPatientStorageKey();
+    const raw = localStorage.getItem(key);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DEMO_PATIENTS));
-      return INITIAL_DEMO_PATIENTS;
+      const initialPatients = isDemo ? INITIAL_DEMO_PATIENTS : [];
+      if (isDemo) localStorage.setItem(key, JSON.stringify(initialPatients));
+      return initialPatients;
     }
     const parsed = JSON.parse(raw);
-    // Ensure all demo patients exist in storage
     let updated = false;
-    INITIAL_DEMO_PATIENTS.forEach((demo) => {
-      if (!parsed.some((p) => p.id === demo.id)) {
-        parsed.push(demo);
+    if (isDemo) {
+      INITIAL_DEMO_PATIENTS.forEach((demo) => {
+        if (!parsed.some((p) => p.id === demo.id)) {
+          parsed.push(demo);
+          updated = true;
+        }
+      });
+    } else {
+      const demoIds = new Set(INITIAL_DEMO_PATIENTS.map((patient) => patient.id));
+      const liveRecords = parsed.filter((patient) => !demoIds.has(patient.id));
+      if (liveRecords.length !== parsed.length) {
+        parsed.splice(0, parsed.length, ...liveRecords);
         updated = true;
       }
-    });
+    }
     parsed.forEach((patient) => {
       const modelUsed = typeof patient.aiAssessment?.modelUsed === 'string' ? patient.aiAssessment.modelUsed : '';
       if (LEGACY_SYNTHETIC_AI_MODEL_MARKERS.some((marker) => modelUsed.includes(marker))) {
@@ -1063,44 +1092,89 @@ export function getAllPatients() {
       }
     });
     if (updated) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      localStorage.setItem(key, JSON.stringify(parsed));
     }
     return parsed;
   } catch (e) {
     console.error('Error reading patients from storage:', e);
-    return INITIAL_DEMO_PATIENTS;
+    return isDemo ? INITIAL_DEMO_PATIENTS : [];
   }
 }
 
 const OFFLINE_QUEUE_KEY = 'aarogya_offline_sync_queue_v1';
+const OFFLINE_SYNC_EVENT = 'aarogya_offline_sync_status';
+const MAX_MUTATIONS_PER_SYNC = 10;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
+let isFlushingOfflineQueue = false;
+let retryTimer = null;
+let lastQueueStatus = 'idle';
 
 export function getOfflineSyncQueue() {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    console.error('Unable to read offline sync queue:', error);
     return [];
   }
 }
 
 export function getPendingOfflineQueueCount() {
-  return getOfflineSyncQueue().length;
+  return getOfflineSyncQueue().filter((item) => item.status !== 'failed').length;
+}
+
+export function getOfflineSyncStatus() {
+  const queue = getOfflineSyncQueue();
+  const failed = queue.filter((item) => item.status === 'failed').length;
+  const pending = queue.length - failed;
+  return {
+    status: pending ? 'pending' : failed ? 'failed' : lastQueueStatus,
+    pending,
+    failed,
+  };
+}
+
+export function subscribeOfflineSyncStatus(listener) {
+  if (typeof window === 'undefined') return () => {};
+  const handleUpdate = (event) => listener(event.detail || getOfflineSyncStatus());
+  window.addEventListener(OFFLINE_SYNC_EVENT, handleUpdate);
+  listener(getOfflineSyncStatus());
+  return () => window.removeEventListener(OFFLINE_SYNC_EVENT, handleUpdate);
+}
+
+function emitOfflineSyncStatus(status) {
+  if (typeof window === 'undefined') return;
+  lastQueueStatus = status;
+  window.dispatchEvent(new CustomEvent(OFFLINE_SYNC_EVENT, { detail: getOfflineSyncStatus() }));
 }
 
 function enqueueOfflineMutation(item) {
   if (typeof window === 'undefined') return;
   try {
     const q = getOfflineSyncQueue();
-    q.push(item);
+    q.push({
+      ...item,
+      userId: getSessionVerificationStatus().userId,
+      attempts: 0,
+      nextAttemptAt: 0,
+      status: 'pending',
+    });
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(q));
+    emitOfflineSyncStatus('pending');
   } catch (e) {
-    console.warn('Unable to queue offline mutation:', e);
+    console.error('Unable to queue offline mutation:', e);
   }
 }
 
 async function syncWriteToServer(path, body) {
   if (typeof window === 'undefined') return null;
+  if (!canPerformClinicalWrites()) {
+    window.dispatchEvent(new CustomEvent('aarogya_clinical_write_blocked'));
+    return null;
+  }
   const res = await apiRequest(path, { method: 'POST', body });
   if (res.networkOffline) {
     enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
@@ -1120,38 +1194,122 @@ async function syncWriteToServer(path, body) {
   return null;
 }
 
+function getRetryDelay(attempts) {
+  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * (2 ** Math.max(0, attempts - 1)));
+}
+
+function scheduleQueueRetry() {
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  if (typeof window === 'undefined' || !navigator.onLine || !canPerformClinicalWrites()) return;
+
+  const retryable = getOfflineSyncQueue().filter((item) => item.status !== 'failed');
+  if (retryable.length === 0) return;
+  const nextAt = Math.min(...retryable.map((item) => item.nextAttemptAt || 0));
+  retryTimer = window.setTimeout(
+    () => flushOfflineSyncQueue(),
+    Math.max(0, nextAt - Date.now())
+  );
+}
+
 export async function flushOfflineSyncQueue() {
   if (typeof window === 'undefined') return { flushed: 0, remaining: 0 };
+  if (isFlushingOfflineQueue || !navigator.onLine || !canPerformClinicalWrites()) {
+    return { flushed: 0, remaining: getOfflineSyncQueue().length };
+  }
   const queue = getOfflineSyncQueue();
-  if (queue.length === 0) return { flushed: 0, remaining: 0 };
-
-  const remaining = [];
-  let flushed = 0;
-
-  for (const item of queue) {
-    const res = await apiRequest(item.path, { method: 'POST', body: item.body });
-    if (res.networkOffline || res.status === 401 || res.status >= 500) {
-      remaining.push(item);
-    } else if (res.ok) {
-      flushed++;
-    } else {
-      console.warn('Dropped non-retryable queued mutation:', item.path, res.status, res.data?.message);
-    }
+  if (queue.length === 0) {
+    emitOfflineSyncStatus(lastQueueStatus === 'synced' ? 'synced' : 'idle');
+    return { flushed: 0, remaining: 0 };
   }
 
-  localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
-  return { flushed, remaining: remaining.length };
+  isFlushingOfflineQueue = true;
+  const sessionUserId = getSessionVerificationStatus().userId;
+  const remaining = [...queue];
+  let flushed = 0;
+  let attempted = 0;
+  try {
+    for (let index = 0; index < remaining.length && attempted < MAX_MUTATIONS_PER_SYNC; index++) {
+      const item = remaining[index];
+      if (item.status === 'failed' || (item.nextAttemptAt || 0) > Date.now()) continue;
+      if (!item.userId || item.userId !== sessionUserId) {
+        remaining[index] = {
+          ...item,
+          status: 'failed',
+          lastError: 'The queued action belongs to a different or unknown session.',
+        };
+        continue;
+      }
+
+      attempted++;
+      const res = await apiRequest(item.path, { method: 'POST', body: item.body });
+      if (res.ok) {
+        remaining[index] = null;
+        flushed++;
+      } else if (res.networkOffline || res.status === 429 || res.status >= 500) {
+        const attempts = (item.attempts || 0) + 1;
+        remaining[index] = {
+          ...item,
+          attempts,
+          nextAttemptAt: Date.now() + getRetryDelay(attempts),
+          lastError: res.errorMessage || res.data?.message || `Server returned ${res.status}.`,
+        };
+      } else {
+        remaining[index] = {
+          ...item,
+          status: 'failed',
+          lastError: res.data?.message || `Server rejected the action (${res.status}).`,
+        };
+      }
+      const hasMoreEligible = remaining
+        .slice(index + 1)
+        .some((queued) => queued.status !== 'failed' && (queued.nextAttemptAt || 0) <= Date.now());
+      if (attempted < MAX_MUTATIONS_PER_SYNC && hasMoreEligible) {
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
+      }
+    }
+  } finally {
+    isFlushingOfflineQueue = false;
+  }
+
+  const savedQueue = remaining.filter(Boolean);
+  localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(savedQueue));
+  emitOfflineSyncStatus(
+    savedQueue.some((item) => item.status === 'failed')
+      ? 'failed'
+      : savedQueue.length
+      ? 'pending'
+      : flushed
+      ? 'synced'
+      : 'idle'
+  );
+  scheduleQueueRetry();
+  return { flushed, remaining: savedQueue.length };
 }
 
 export async function syncPatientsFromServer() {
   if (typeof window === 'undefined') return getAllPatients();
+  if (getSessionVerificationStatus().status === 'demo' || !canPerformClinicalWrites()) {
+    return getAllPatients();
+  }
   await flushOfflineSyncQueue();
+  if (!canPerformClinicalWrites()) return getAllPatients();
   const res = await apiRequest('/patients');
   if (res.ok && res.data?.success && Array.isArray(res.data.patients)) {
-    savePatients(res.data.patients);
+    savePatients(res.data.patients, true);
     return res.data.patients;
   }
   return getAllPatients();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    flushOfflineSyncQueue().catch((error) => {
+      console.error('Automatic offline sync failed:', error);
+    });
+  });
 }
 
 export async function uploadClinicalMedia(dataUrl, patientId = '') {
@@ -1169,13 +1327,20 @@ export async function uploadClinicalMedia(dataUrl, patientId = '') {
 }
 
 // Save patients list and dispatch update event across all portals
-function savePatients(list) {
+function savePatients(list, fromVerifiedServer = false) {
   if (typeof window === 'undefined') return;
+  const sessionStatus = getSessionVerificationStatus().status;
+  if (!fromVerifiedServer && sessionStatus !== 'demo' && !canPerformClinicalWrites()) {
+    window.dispatchEvent(new CustomEvent('aarogya_clinical_write_blocked'));
+    return false;
+  }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(getPatientStorageKey(), JSON.stringify(list));
     window.dispatchEvent(new CustomEvent('aarogya_patients_updated', { detail: { count: list.length, timestamp: Date.now() } }));
+    return true;
   } catch (e) {
     console.error('Error saving patients:', e);
+    return false;
   }
 }
 
@@ -1228,6 +1393,7 @@ export function checkDuplicatePatient({ name, contact, abhaId }) {
 
 // Register a new patient (Module A: Frontline ANM, Citizen, or PHC Walk-in)
 export function registerPatient(patientFormData) {
+  if (!canChangePatientData()) return null;
   const all = getAllPatients();
 
   // Check duplicate detection first
@@ -1320,6 +1486,7 @@ export function getPatientsByPHC(phcNameOrMandal) {
 
 // Initiate Specialist Referral from PHC to Area Hospital Paderu (Module D & F)
 export function initiateSpecialistReferral(patientId, referralDetails) {
+  if (!canChangePatientData()) return null;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index === -1) return null;
@@ -1390,6 +1557,7 @@ export function getSpecialistReferrals() {
 
 // Specialist Endorsement & Biopsy Authorization (Module D & G)
 export function updateSpecialistReview(patientId, reviewData) {
+  if (!canChangePatientData()) return null;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index === -1) return null;
@@ -1444,6 +1612,7 @@ export function updateSpecialistReview(patientId, reviewData) {
 export function appendConsultationNote(patientId, { note, clinicianName, clinicianRegId = '', clinicianFacility = '', mode = 'Teleconsultation' } = {}) {
   const cleanNote = (note || '').trim();
   if (!cleanNote) return null;
+  if (!canChangePatientData()) return null;
 
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
@@ -1487,6 +1656,7 @@ export function appendConsultationNote(patientId, { note, clinicianName, clinici
 
 // Persist AI Oral Screening Result & E-Signed Clinician Impression (Module B & C)
 export function saveScreeningAssessment(patientId, { site, image, aiResult, action = 'routine', clinicianSignature = '' } = {}) {
+  if (!canChangePatientData()) return null;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index === -1) {
@@ -1543,6 +1713,7 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
 
 // Schedule Appointment & Sync to Patient Record + Server (Module E & F)
 export function schedulePatientAppointment(patientId, confirmation, clinicianSignature = '') {
+  if (!canChangePatientData()) return false;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index !== -1) {
@@ -1568,6 +1739,7 @@ export function schedulePatientAppointment(patientId, confirmation, clinicianSig
 
 // Log Patient Navigator Follow-Up Contact Attempt + Sync (Module I)
 export function logNavigationContact(patientId, { mode, outcome, clinicianSignature = '' } = {}) {
+  if (!canChangePatientData()) return false;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index !== -1) {
@@ -1596,6 +1768,7 @@ export function logNavigationContact(patientId, { mode, outcome, clinicianSignat
 
 // Assign Patient Navigator & Record Task (Module I)
 export function assignPatientNavigator(patientId, navData) {
+  if (!canChangePatientData()) return null;
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
   if (index === -1) return null;

@@ -400,11 +400,9 @@ export default function ANMPortalLayout({
           {/* 4. THE FRONT-LINE SERVICE ACTION CARDS GRID */}
           <div className="anm-services-grid">
             {/* CARD 1: Patient Enrollment & Demographics Intake */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('enrollment')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-orange">
                 <UserPlus size={24} strokeWidth={2.2} />
@@ -420,14 +418,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 2: Patient Directory & Search */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('directory')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-blue">
                 <Users size={24} strokeWidth={2.2} />
@@ -443,14 +439,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 3: Assigned Catchment Population */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('catchment')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-green">
                 <MapPin size={24} strokeWidth={2.2} />
@@ -466,14 +460,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 4: Visit & Screening Schedule */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('schedule')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-purple">
                 <CalendarClock size={24} strokeWidth={2.2} />
@@ -489,14 +481,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 5: Pending Follow-ups */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('followups')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-rose">
                 <AlertCircle size={24} strokeWidth={2.2} />
@@ -512,14 +502,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 6: Resolved Cases */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('resolved')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-teal">
                 <CheckCircle2 size={24} strokeWidth={2.2} />
@@ -535,14 +523,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 7: Epidemiological Morbidity Trends */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('morbidity')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-indigo">
                 <TrendingUp size={24} strokeWidth={2.2} />
@@ -558,14 +544,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 8: Field Analytics Reports */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('analytics')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-amber">
                 <BarChart3 size={24} strokeWidth={2.2} />
@@ -581,14 +565,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 9: Live Video Consultation */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={handleOpenTeleconsultLobby}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-blue">
                 <Video size={24} strokeWidth={2.2} />
@@ -604,14 +586,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 10: Medicine Kit & Indents */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('medicine_stock')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-green">
                 <Package size={24} strokeWidth={2.2} />
@@ -627,14 +607,12 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
 
             {/* CARD 13: Doctor Referral Queue */}
-            <div
+            <button type="button"
               className="patient-feature-card"
               onClick={() => setActiveModule('teleconsult_referrals')}
-              role="button"
-              tabIndex={0}
             >
               <div className="patient-card-icon-badge badge-purple">
                 <Send size={24} strokeWidth={2.2} />
@@ -652,7 +630,7 @@ export default function ANMPortalLayout({
               <div className="patient-card-arrow-circle">
                 <ChevronRight size={16} strokeWidth={2.4} />
               </div>
-            </div>
+            </button>
           </div>
         </div>
       ) : (

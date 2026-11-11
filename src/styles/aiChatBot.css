@@ -32,6 +32,12 @@
   filter: drop-shadow(0 16px 28px rgba(13, 148, 136, 0.6));
 }
 
+.ai-robot-mascot-trigger:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
 .ai-robot-mascot-trigger:active,
 .ai-robot-mascot-trigger.is-dragging {
   cursor: grabbing !important;
