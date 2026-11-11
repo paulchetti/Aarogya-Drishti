@@ -2,6 +2,14 @@
 
 A React and Express application for oral-health screening workflows, referrals, teleconsultation, longitudinal records, and health-program administration. The application is clinical decision support; it does not replace examination or diagnosis by a qualified clinician.
 
+## Architecture Overview
+
+- **Frontend**: React 18 + Vite (`src/`) with role-based portals (`ANMPortalLayout`, `PHCDashboard`, `SpecialistDashboard`, `DiagnosticCentreDashboard`, `DistrictAdminDashboard`, `SystemAdminDashboard`, `CitizenPortalLayout`), bilingual English/Telugu context, offline-first cache & sync queue, and live Gemini Vision oral screening UI.
+- **Backend**: Express 5 (`server/index.js`) running on Node.js (`>=22.5.0`) with built-in SQLite (`node:sqlite` `DatabaseSync` at `server/data/aarogya.db`).
+- **Authentication & RBAC**: Server-side PBKDF2 password hashing, HMAC-signed Bearer session tokens, forced first-login password change, in-app 6-digit verification code workflows (for employee password recovery and citizen OTP sign-in), and persistent audit logging.
+- **Media & AI Proxy**: Data-URL clinical photos are persisted to disk (`server/uploads/`) and served via `/api/media/:id`; live oral image screening calls `/api/ai/analyze`. A configured `GEMINI_API_KEY` is required for a report; if analysis is unavailable, the application reports an error instead of generating an offline assessment.
+- **Production Single-Server Hosting**: In production (or whenever `dist/` exists), Express serves the REST API under `/api/*` and the compiled Vite SPA from `dist/` on a single port (`PORT`, default `4000`).
+
 ## Requirements
 
 - Node.js `>=22.5.0` and npm. The backend uses Node's built-in `node:sqlite`.
@@ -149,6 +157,14 @@ There is no lint script configured in `package.json`.
 ## Demo and offline-mode warnings
 
 - Demo mode uses synthetic sample records stored separately in the browser and does not read or write production clinical endpoints. **Do not enter real patient information while using demo mode.**
+- Diagnostic Centre demo accounts (development only):
+
+  | Role | Username | Password |
+  | --- | --- | --- |
+  | Laboratory staff | `lab.center.paderu.lakshmi` | `Lab@2026!` |
+  | Authorized pathologist | `lab.pathologist.paderu.ananya` | `Path@2026!` |
+
+  These accounts are seeded only outside production. Diagnostic Centre demo records are fictional, remain in browser local storage, and are not saved to the backend. Laboratory staff can submit reports; only the pathologist can verify/finalize reports or confirm critical results.
 - A real dashboard is not shown until its session is verified by the server. If verification fails or the server cannot be reached, the user is logged out and clinical reads and writes are blocked.
 - When a previously verified session loses connectivity, queued actions remain on that browser and are retried with backoff when it reconnects. The dashboard reports pending, synced, or failed queue state. Do not rely on offline queueing for urgent care or time-sensitive actions.
 - Automated tests use mocked API responses and do not call healthcare providers or submit patient data.

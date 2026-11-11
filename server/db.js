@@ -389,6 +389,9 @@ db.exec(`
 `);
 
 function seedIfEmpty() {
+  const diagnosticSeedAccounts = process.env.NODE_ENV === 'production'
+    ? getSeedEmployees().filter((employee) => employee.id !== 'EMP-LAB-001' && employee.id !== 'EMP-PATH-001')
+    : getSeedEmployees();
   const empCount = db.prepare('SELECT COUNT(*) AS cnt FROM employees').get().cnt;
   if (empCount === 0) {
     const insertEmp = db.prepare(`
@@ -398,11 +401,28 @@ function seedIfEmpty() {
         status, avatar, created_at, last_login
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    for (const e of getSeedEmployees()) {
+    for (const e of diagnosticSeedAccounts) {
       insertEmp.run(
         e.id, e.designation, e.role, e.specialty || null, e.name, e.username, e.passwordHash,
         e.mustChangePassword ? 1 : 0, e.mandal, e.facility, e.regId, e.phone, e.email,
         e.status, e.avatar, e.createdAt, e.lastLogin
+      );
+    }
+  }
+
+  const insertDiagnosticEmployee = db.prepare(`
+    INSERT OR IGNORE INTO employees (
+      id, designation, role, specialty, name, username, password_hash,
+      must_change_password, mandal, facility, reg_id, phone, email,
+      status, avatar, created_at, last_login
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  if (process.env.NODE_ENV !== 'production') {
+    for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001' || item.id === 'EMP-PATH-001')) {
+      insertDiagnosticEmployee.run(
+        employee.id, employee.designation, employee.role, employee.specialty || null, employee.name, employee.username, employee.passwordHash,
+        employee.mustChangePassword ? 1 : 0, employee.mandal, employee.facility, employee.regId, employee.phone, employee.email,
+        employee.status, employee.avatar, employee.createdAt, employee.lastLogin
       );
     }
   }

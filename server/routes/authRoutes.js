@@ -26,6 +26,9 @@ function viewModeForDesignation(designation) {
       return 'district_admin_dashboard';
     case 'system_admin':
       return 'system_admin_dashboard';
+    case 'diagnostic_center':
+    case 'diagnostic_pathologist':
+      return 'diagnostic_centre_dashboard';
     case 'anm':
       return 'anm_portal';
     case 'citizen':
@@ -558,4 +561,3 @@ router.post('/citizen/verify-otp', (req, res) => {
 });
 
 export default router;
-
