@@ -232,9 +232,10 @@ describe('oral image screening report validation', () => {
     });
   });
 
-  it('maps AI timeout errors to a 5-second retry message without blaming the photo', () => {
+  it('maps AI timeout errors to a clear retry message without blaming the photo', () => {
     const msg = getOralScreeningErrorMessage({ code: 'AI_TIMEOUT', status: 504 });
-    expect(msg).toContain('5 seconds');
+    expect(msg).toMatch(/timed out/i);
+    expect(msg).not.toContain('5 seconds');
     expect(msg).not.toContain('clear, well-lit photo');
   });
 });

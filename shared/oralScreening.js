@@ -200,7 +200,7 @@ export function getOralScreeningErrorMessage(error) {
     return "We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.";
   }
   if (code === 'AI_TIMEOUT' || status === 504) {
-    return 'AI screening took longer than 5 seconds. Please try again.';
+    return 'AI screening timed out while waiting for the server. Please try again.';
   }
   if (code === 'AI_RATE_LIMITED' || status === 429) {
     return 'AI screening is temporarily busy due to high demand. Please wait a moment and try again.';

@@ -119,7 +119,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
 
   const proxyRes = await apiRequest('/ai/analyze', {
     method: 'POST',
-    timeoutMs: 5000,
+    timeoutMs: 25000,
     body: {
       imageBase64: normalizedDataUrl,
       mimeType,
@@ -676,11 +676,11 @@ export async function askDrishtiClinicalAssistant(
       text: String(message.text || '').slice(0, 600),
     }));
 
-  // 1. Try Backend Proxy (strict 5-second ceiling so chatbot never hangs)
+  // 1. Try Backend Proxy (fast model first, generous 15s ceiling for cold starts/network)
   try {
     const proxyRes = await apiRequest('/ai/chat', {
       method: 'POST',
-      timeoutMs: 5000,
+      timeoutMs: 15000,
       body: { prompt, chatHistory: history, dashboardType, language, patientContext },
     });
     if (proxyRes.ok && proxyRes.data?.success && (proxyRes.data.answer || proxyRes.data.reply)) {

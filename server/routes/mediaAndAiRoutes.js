@@ -58,6 +58,162 @@ router.get('/media/:id', (req, res) => {
    SERVER-SIDE GEMINI ORAL ONCOLOGY AI PROXY (/api/ai)
    ========================================================================== */
 
+const SCORE_PARAM_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    score: { type: 'INTEGER', nullable: true },
+    rationale: { type: 'STRING' },
+  },
+  required: ['score', 'rationale'],
+};
+
+const ORAL_SCREENING_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    isOralCavityImage: { type: 'BOOLEAN' },
+    imageRejectionReason: { type: 'STRING' },
+    classification: {
+      type: 'STRING',
+      enum: ['NORMAL', 'BENIGN', 'OPMD_LOW_RISK', 'OPMD_HIGH_RISK', 'SUSPICIOUS_MALIGNANCY', 'INDETERMINATE'],
+    },
+    categoryName: { type: 'STRING' },
+    clinicalImpression: { type: 'STRING' },
+    clinicalCaseDescription: { type: 'STRING' },
+    clinicalObservation: { type: 'STRING' },
+    anatomicalSignificance: { type: 'STRING' },
+    clinicalSignificance: { type: 'STRING' },
+    imageQuality: { type: 'STRING', enum: ['ADEQUATE', 'LIMITED', 'INADEQUATE'] },
+    urgency: { type: 'STRING', enum: ['ROUTINE', 'MODERATE', 'HIGH_PRIORITY', 'CRITICAL_URGENT'] },
+    urgencyLabel: { type: 'STRING' },
+    anatomicalSite: { type: 'STRING' },
+    visualBiomarkers: { type: 'ARRAY', items: { type: 'STRING' } },
+    differentialConsiderations: { type: 'ARRAY', items: { type: 'STRING' } },
+    possibleConditions: { type: 'ARRAY', items: { type: 'STRING' } },
+    riskFactors: { type: 'ARRAY', items: { type: 'STRING' } },
+    warningSigns: { type: 'ARRAY', items: { type: 'STRING' } },
+    clinicalActionPlan: { type: 'ARRAY', items: { type: 'STRING' } },
+    scoreExplanation: { type: 'STRING' },
+    riskFactorCorrelation: { type: 'STRING' },
+    summaryNarrative: { type: 'STRING' },
+    screeningScore: {
+      type: 'OBJECT',
+      properties: {
+        lesionAppearance: SCORE_PARAM_SCHEMA,
+        colourAbnormality: SCORE_PARAM_SCHEMA,
+        surfaceTexture: SCORE_PARAM_SCHEMA,
+        anatomicalLocation: SCORE_PARAM_SCHEMA,
+        ulcerationOrGrowth: SCORE_PARAM_SCHEMA,
+        visibleWarningSigns: SCORE_PARAM_SCHEMA,
+        totalScore: { type: 'INTEGER', nullable: true },
+        riskClassification: {
+          type: 'STRING',
+          enum: ['LOW_VISUAL_CONCERN', 'MODERATE_VISUAL_CONCERN', 'HIGH_VISUAL_CONCERN', 'VERY_HIGH_VISUAL_CONCERN', 'UNAVAILABLE'],
+        },
+        explanation: { type: 'STRING' },
+      },
+      required: [
+        'lesionAppearance', 'colourAbnormality', 'surfaceTexture',
+        'anatomicalLocation', 'ulcerationOrGrowth', 'visibleWarningSigns',
+        'totalScore', 'riskClassification', 'explanation',
+      ],
+    },
+  },
+  required: [
+    'isOralCavityImage', 'imageRejectionReason', 'classification', 'categoryName',
+    'clinicalImpression', 'clinicalCaseDescription', 'clinicalObservation',
+    'anatomicalSignificance', 'clinicalSignificance', 'imageQuality', 'urgency',
+    'urgencyLabel', 'anatomicalSite', 'visualBiomarkers', 'differentialConsiderations',
+    'possibleConditions', 'riskFactors', 'warningSigns', 'clinicalActionPlan',
+    'scoreExplanation', 'riskFactorCorrelation', 'summaryNarrative', 'screeningScore',
+  ],
+};
+
+function reconcileGeminiReport(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const r = structuredClone(raw);
+  if (!r.isOralCavityImage) {
+    r.classification = 'INDETERMINATE';
+    r.imageQuality = 'INADEQUATE';
+    r.urgency = 'MODERATE';
+    if (!r.imageRejectionReason || !String(r.imageRejectionReason).trim()) {
+      r.imageRejectionReason = 'No clear oral-cavity image was detected. Please retake a well-lit, close-up photo of the inside of the mouth.';
+    }
+  } else if (r.imageQuality === 'INADEQUATE') {
+    r.classification = 'INDETERMINATE';
+    r.urgency = 'MODERATE';
+    if (!r.imageRejectionReason || !String(r.imageRejectionReason).trim()) {
+      r.imageRejectionReason = 'Image quality is inadequate for reliable visual screening; please retake with clear focus and lighting.';
+    }
+  } else if (r.classification === 'INDETERMINATE') {
+    r.urgency = 'MODERATE';
+  }
+  if (r.isOralCavityImage && r.imageQuality !== 'INADEQUATE' && (!r.imageRejectionReason || !String(r.imageRejectionReason).trim())) {
+    r.imageRejectionReason = 'None';
+  }
+
+  const arrayFallbacks = {
+    visualBiomarkers: 'No specific visible biomarker identified from this image.',
+    differentialConsiderations: 'No image-supported differential identified; clinician examination required.',
+    possibleConditions: 'No image-supported differential identified; clinician examination required.',
+    riskFactors: 'Patient-specific risk exposure history was not reported.',
+    warningSigns: 'Symptoms and persistence are unavailable from the photograph and require clinical history.',
+    clinicalActionPlan: 'Arrange an in-person clinician examination for definitive assessment.',
+  };
+  for (const [field, fallback] of Object.entries(arrayFallbacks)) {
+    const cleanedItems = Array.isArray(r[field])
+      ? r[field].filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim())
+      : [];
+    r[field] = cleanedItems.length > 0 ? cleanedItems : [fallback];
+  }
+
+  const scoreCaps = [
+    ['lesionAppearance', 2],
+    ['colourAbnormality', 2],
+    ['surfaceTexture', 2],
+    ['anatomicalLocation', 1],
+    ['ulcerationOrGrowth', 2],
+    ['visibleWarningSigns', 1],
+  ];
+  if (r.screeningScore && typeof r.screeningScore === 'object') {
+    let total = 0;
+    let available = 0;
+    for (const [field, max] of scoreCaps) {
+      const item = r.screeningScore[field];
+      if (!item || typeof item !== 'object') continue;
+      if (item.score === null || item.score === undefined || Number.isNaN(Number(item.score))) {
+        item.score = null;
+        if (!item.rationale || !/unavailable|cannot be assessed|not visible/i.test(String(item.rationale))) {
+          item.rationale = item.rationale ? `Unavailable from this image: ${item.rationale}` : 'Unavailable from this image.';
+        }
+      } else {
+        item.score = Math.max(0, Math.min(max, Math.round(Number(item.score))));
+        if (!item.rationale || !String(item.rationale).trim()) {
+          item.rationale = 'Observed directly from the submitted oral photograph.';
+        }
+        total += item.score;
+        available += 1;
+      }
+    }
+    r.screeningScore.totalScore = available ? total : null;
+    r.screeningScore.riskClassification = available < scoreCaps.length
+      ? 'UNAVAILABLE'
+      : total <= 2
+        ? 'LOW_VISUAL_CONCERN'
+        : total <= 5
+          ? 'MODERATE_VISUAL_CONCERN'
+          : total <= 8
+            ? 'HIGH_VISUAL_CONCERN'
+            : 'VERY_HIGH_VISUAL_CONCERN';
+    if (!r.screeningScore.explanation || !String(r.screeningScore.explanation).trim()) {
+      r.screeningScore.explanation = r.scoreExplanation || 'Illustrative image score only; not diagnostic.';
+    }
+    if (!r.scoreExplanation || !String(r.scoreExplanation).trim()) {
+      r.scoreExplanation = r.screeningScore.explanation;
+    }
+  }
+  return r;
+}
+
 router.post('/ai/analyze', requireAuth, async (req, res) => {
   const { imageBase64, patientContext = {} } = req.body || {};
   const context = patientContext && typeof patientContext === 'object' ? patientContext : {};
@@ -84,122 +240,6 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  // Keep total analysis under 5 seconds: use fastest multimodal Flash-Lite with
-  // MINIMAL thinking first, falling back within the remaining 4.7s server deadline.
-  const modelsToTry = [
-    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
-    { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
-    { name: 'gemini-3.5-flash', thinkingLevel: 'LOW' },
-  ];
-  const deadlineAt = Date.now() + 4_700;
-  let lastError = null;
-  let rateLimitedCount = 0;
-  let timedOut = false;
-  for (const { name: model, thinkingLevel } of modelsToTry) {
-    const remainingMs = deadlineAt - Date.now();
-    if (remainingMs < 500) {
-      timedOut = true;
-      break;
-    }
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), remainingMs);
-      let response;
-      try {
-        response = await fetch(endpoint, {
-          method: 'POST',
-          signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: clinicalSystemPrompt },
-                  { inline_data: { mime_type: imageMatch[1].toLowerCase(), data: rawBase64 } },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.15,
-              topK: 32,
-              topP: 0.9,
-              maxOutputTokens: 1600,
-              responseMimeType: 'application/json',
-              thinkingConfig: { thinkingLevel },
-            },
-          }),
-        });
-      } finally {
-        clearTimeout(tid);
-      }
-
-      if (!response.ok) {
-        if (response.status === 429) rateLimitedCount += 1;
-        lastError = new Error(`Gemini request failed with status ${response.status}.`);
-        console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
-        continue;
-      }
-      const data = await response.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const rawText =
-        parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
-        parts[0]?.text;
-      if (!rawText) {
-        lastError = new Error('Gemini returned an empty screening report.');
-        continue;
-      }
-
-      let cleaned = rawText.trim().replace(/^```json\s*/i, '').replace(/```\s*$/i, '').replace(/^```\s*/i, '');
-      const parsed = JSON.parse(cleaned);
-      const result = normalizeOralScreeningReport(parsed);
-      if (!result) {
-        throw new Error('Gemini returned an incomplete or invalid screening report.');
-      }
-      if (!result.isOralCavityImage) {
-        return res.status(422).json({
-          success: false,
-          code: 'UNSUITABLE_ORAL_IMAGE',
-          message: result.imageRejectionReason || 'No clear oral-cavity image was detected. Open your mouth and retake a well-lit, close-up image of the selected area.',
-        });
-      }
-      result.modelUsed = `${model} (Server Proxy)`;
-      result.timestamp = new Date().toISOString();
-
-      writeAuditEvent({
-        actor: req.auth.user?.name || 'Clinician',
-        role: req.auth.user?.roleLabel || 'Clinician',
-        event: `AI Oral Image Screening Executed (${result.classification})`,
-        resource: `${model} • ${context.site || result.anatomicalSite || 'Oral Mucosa'}`,
-        ip: getClientIp(req),
-        status: 'AI SCANNED',
-        statusClass: 'normal',
-      });
-
-      return res.json({ success: true, result });
-    } catch (error) {
-      if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
-      lastError = error;
-      console.error(`[AI oral screening] Model ${model} failed:`, error.message);
-    }
-  }
-
-  if (rateLimitedCount === modelsToTry.length) {
-    return res.status(429).json({
-      success: false,
-      code: 'AI_RATE_LIMITED',
-      message: 'AI screening is temporarily busy due to high demand. Please wait a moment and retry.',
-    });
-  }
-
-  if (timedOut) {
-    return res.status(504).json({
-      success: false,
-      code: 'AI_TIMEOUT',
-      message: 'AI screening took longer than 5 seconds. Please try again.',
-    });
-  }
-
   return res.status(502).json({
     success: false,
     code: 'AI_UNAVAILABLE',
@@ -299,13 +339,13 @@ Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer t
     { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
     { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
   ];
-  const deadlineAt = Date.now() + 4_700;
+  const deadlineAt = Date.now() + 12_000;
   let lastUpstreamError = '';
 
   for (const { name: model, thinkingLevel } of modelsToTry) {
-    const remainingMs = deadlineAt - Date.now();
-    if (remainingMs < 500) {
-      lastUpstreamError = lastUpstreamError || 'request exceeded 5-second limit';
+    const remainingMs = Math.min(8_000, deadlineAt - Date.now());
+    if (remainingMs < 1_000) {
+      lastUpstreamError = lastUpstreamError || 'request timed out';
       break;
     }
     try {
