@@ -46,6 +46,59 @@ async function resolveImageDataUrl(input) {
   return input;
 }
 
+// Downscale large camera/uploaded photos to <=640px JPEG so upload + Gemini Vision stays under 5s
+async function optimizeImageForAnalysis(dataUrl) {
+  if (
+    typeof dataUrl !== 'string' ||
+    dataUrl.length <= 90_000 ||
+    typeof document === 'undefined' ||
+    typeof Image === 'undefined'
+  ) {
+    return dataUrl;
+  }
+  return await new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const guard = setTimeout(() => finish(dataUrl), 400);
+    const img = new Image();
+    img.onload = () => {
+      clearTimeout(guard);
+      try {
+        const maxSide = 640;
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h || (w <= maxSide && h <= maxSide)) {
+          finish(dataUrl);
+          return;
+        }
+        const scale = Math.min(maxSide / w, maxSide / h);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          finish(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        finish(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
+      } catch {
+        finish(dataUrl);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(guard);
+      finish(dataUrl);
+    };
+    img.src = dataUrl;
+  });
+}
+
 /**
  * Perform live AI-assisted visual screening using the supplied image.
  *
@@ -54,10 +107,11 @@ async function resolveImageDataUrl(input) {
  * @returns {Promise<object>} Validated image-screening report, not a diagnosis
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
-  const normalizedDataUrl = await resolveImageDataUrl(imageBase64);
-  if (typeof normalizedDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(normalizedDataUrl)) {
+  const resolvedDataUrl = await resolveImageDataUrl(imageBase64);
+  if (typeof resolvedDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(resolvedDataUrl)) {
     throw new Error('Please provide a valid JPEG, PNG, or WebP oral-cavity image.');
   }
+  const normalizedDataUrl = await optimizeImageForAnalysis(resolvedDataUrl);
   const mimeType = getMimeType(normalizedDataUrl);
 
   const site = patientMeta.site || '';
@@ -65,6 +119,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
 
   const proxyRes = await apiRequest('/ai/analyze', {
     method: 'POST',
+    timeoutMs: 5000,
     body: {
       imageBase64: normalizedDataUrl,
       mimeType,
@@ -88,15 +143,17 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
   err.status = proxyRes.status || 0;
   err.code =
     proxyRes.data?.code ||
-    (proxyRes.networkOffline
-      ? 'NETWORK_OFFLINE'
-      : proxyRes.status === 401 || proxyRes.status === 403
-        ? 'AUTH_REQUIRED'
-        : proxyRes.status === 422
-          ? 'UNSUITABLE_ORAL_IMAGE'
-          : proxyRes.status === 429
-            ? 'AI_RATE_LIMITED'
-            : 'AI_UNAVAILABLE');
+    (proxyRes.timedOut || proxyRes.status === 504
+      ? 'AI_TIMEOUT'
+      : proxyRes.networkOffline
+        ? 'NETWORK_OFFLINE'
+        : proxyRes.status === 401 || proxyRes.status === 403
+          ? 'AUTH_REQUIRED'
+          : proxyRes.status === 422
+            ? 'UNSUITABLE_ORAL_IMAGE'
+            : proxyRes.status === 429
+              ? 'AI_RATE_LIMITED'
+              : 'AI_UNAVAILABLE');
   throw err;
 }
 
@@ -613,16 +670,17 @@ export async function askDrishtiClinicalAssistant(
     ? []
     : conversationMessages.slice(firstUserIndex);
   const history = conversation
-    .slice(-12)
+    .slice(-6)
     .map((message) => ({
       role: message.sender === 'bot' ? 'model' : 'user',
-      text: String(message.text || '').slice(0, 2000),
+      text: String(message.text || '').slice(0, 600),
     }));
 
-  // 1. Try Backend Proxy
+  // 1. Try Backend Proxy (strict 5-second ceiling so chatbot never hangs)
   try {
     const proxyRes = await apiRequest('/ai/chat', {
       method: 'POST',
+      timeoutMs: 5000,
       body: { prompt, chatHistory: history, dashboardType, language, patientContext },
     });
     if (proxyRes.ok && proxyRes.data?.success && (proxyRes.data.answer || proxyRes.data.reply)) {

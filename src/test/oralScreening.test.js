@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOralScreeningPrompt,
+  getOralScreeningErrorMessage,
   isValidOralScreeningReport,
   normalizeOralScreeningReport,
 } from '../../shared/oralScreening.js';
@@ -229,5 +230,11 @@ describe('oral image screening report validation', () => {
       isOralCavityImage: false,
       classification: 'INDETERMINATE',
     });
+  });
+
+  it('maps AI timeout errors to a 5-second retry message without blaming the photo', () => {
+    const msg = getOralScreeningErrorMessage({ code: 'AI_TIMEOUT', status: 504 });
+    expect(msg).toContain('5 seconds');
+    expect(msg).not.toContain('clear, well-lit photo');
   });
 });

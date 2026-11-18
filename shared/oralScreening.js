@@ -88,7 +88,7 @@ FOLLOW THIS EXACT REPORT ORDER:
 7. Illustrative image-assessment score: assign each parameter a score only when image-supported; otherwise score null and rationale "Unavailable from this image." Use weights: lesion appearance 0–2, colour abnormality 0–2, surface/texture 0–2, anatomical location 0–1, ulceration/abnormal growth 0–2, visible warning signs 0–1. Total is the sum of available parameter scores (or null when none are assessable). If any parameter is unavailable, set riskClassification to UNAVAILABLE rather than assigning a potentially falsely reassuring band. Only when all six parameters are assessable, map totals exactly: 0–2 LOW_VISUAL_CONCERN, 3–5 MODERATE_VISUAL_CONCERN, 6–8 HIGH_VISUAL_CONCERN, 9–10 VERY_HIGH_VISUAL_CONCERN. Explain which actual image findings support each score. This is illustrative only, not validated or diagnostic; low score never rules out cancer. Do not score absent symptoms, habits, palpation, history, or unavailable views as zero.
 8. Final summary: summarize only the actual image findings, their site, supported differential(s), unreported history that matters, and specific follow-up. Make no claims beyond the image and provided context.
 
-Use concise, plain clinical language. Avoid repeated boilerplate and generic lists; report actual case-specific evidence. Do not claim patient history was assessed if no history was supplied.
+Use concise, plain clinical language. Keep every string field brief (one short sentence) and each array to 1-2 short items so the JSON stays compact and fast. Avoid repeated boilerplate and generic lists; report actual case-specific evidence. Do not claim patient history was assessed if no history was supplied.
 
 Return exactly one JSON object, without markdown or extra fields. Required fields and types:
 - Strings: imageRejectionReason, classification, categoryName, clinicalImpression, clinicalCaseDescription, clinicalObservation, anatomicalSignificance, clinicalSignificance, imageQuality, urgency, urgencyLabel, anatomicalSite, scoreExplanation, riskFactorCorrelation, summaryNarrative.
@@ -198,6 +198,9 @@ export function getOralScreeningErrorMessage(error) {
   const status = Number(error?.status || 0);
   if (code === 'UNSUITABLE_ORAL_IMAGE' || status === 422 || code === 'INVALID_REPORT') {
     return "We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.";
+  }
+  if (code === 'AI_TIMEOUT' || status === 504) {
+    return 'AI screening took longer than 5 seconds. Please try again.';
   }
   if (code === 'AI_RATE_LIMITED' || status === 429) {
     return 'AI screening is temporarily busy due to high demand. Please wait a moment and try again.';

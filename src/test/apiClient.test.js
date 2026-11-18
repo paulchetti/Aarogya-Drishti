@@ -32,4 +32,26 @@ describe('clinical API session gate', () => {
     ).resolves.toMatchObject({ blocked: true });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('aborts and returns 504 AI_TIMEOUT when timeoutMs is exceeded', async () => {
+    setSessionVerificationStatus('verified', 'doctor-1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url, opts) => new Promise((_resolve, reject) => {
+        opts?.signal?.addEventListener('abort', () => {
+          const err = new Error('The operation was aborted.');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }))
+    );
+
+    const res = await apiRequest('/ai/chat', { method: 'POST', body: { prompt: 'hello' }, timeoutMs: 25 });
+    expect(res).toMatchObject({
+      ok: false,
+      status: 504,
+      timedOut: true,
+      data: { code: 'AI_TIMEOUT' },
+    });
+  });
 });

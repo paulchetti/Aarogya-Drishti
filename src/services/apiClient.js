@@ -89,7 +89,7 @@ export function clearAuthToken() {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body = null, headers = {} } = {}) {
+export async function apiRequest(path, { method = 'GET', body = null, headers = {}, timeoutMs = 0 } = {}) {
   const cleanPath = path.startsWith('/api') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
   const demoDataRequest =
     sessionVerification.status === 'demo' &&
@@ -120,12 +120,27 @@ export async function apiRequest(path, { method = 'GET', body = null, headers = 
     finalHeaders['Content-Type'] = 'application/json';
   }
 
+  let controller = null;
+  let timerId = null;
+  let didTimeout = false;
+  if (timeoutMs > 0 && typeof AbortController !== 'undefined') {
+    controller = new AbortController();
+    timerId = setTimeout(() => {
+      didTimeout = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
   try {
-    const response = await fetch(url, {
+    const fetchOptions = {
       method,
       headers: finalHeaders,
       body: body !== null ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
-    });
+    };
+    if (controller) {
+      fetchOptions.signal = controller.signal;
+    }
+    const response = await fetch(url, fetchOptions);
 
     const contentType = response.headers.get('content-type') || '';
     const data = contentType.includes('application/json') ? await response.json() : null;
@@ -141,6 +156,20 @@ export async function apiRequest(path, { method = 'GET', body = null, headers = 
       networkOffline: false,
     };
   } catch (err) {
+    if (didTimeout || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+      return {
+        ok: false,
+        status: 504,
+        data: {
+          success: false,
+          code: 'AI_TIMEOUT',
+          message: 'The request timed out. Please try again.',
+        },
+        timedOut: true,
+        networkOffline: false,
+        errorMessage: 'The request timed out.',
+      };
+    }
     return {
       ok: false,
       status: 0,
@@ -148,5 +177,7 @@ export async function apiRequest(path, { method = 'GET', body = null, headers = 
       networkOffline: true,
       errorMessage: err.message,
     };
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
   }
 }

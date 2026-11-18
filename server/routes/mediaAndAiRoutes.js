@@ -84,20 +84,27 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  // Prefer fast multimodal Flash-Lite first (higher free-tier quota and ~11s latency),
-  // falling back to Gemini 3.8 Flash and Gemini 3.5 Flash.
+  // Keep total analysis under 5 seconds: use fastest multimodal Flash-Lite with
+  // MINIMAL thinking first, falling back within the remaining 4.7s server deadline.
   const modelsToTry = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
-    'gemini-3.5-flash',
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
+    { name: 'gemini-3.5-flash', thinkingLevel: 'LOW' },
   ];
+  const deadlineAt = Date.now() + 4_700;
   let lastError = null;
   let rateLimitedCount = 0;
-  for (const model of modelsToTry) {
+  let timedOut = false;
+  for (const { name: model, thinkingLevel } of modelsToTry) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs < 500) {
+      timedOut = true;
+      break;
+    }
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 30_000);
+      const tid = setTimeout(() => ctrl.abort(), remainingMs);
       let response;
       try {
         response = await fetch(endpoint, {
@@ -117,8 +124,9 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
               temperature: 0.15,
               topK: 32,
               topP: 0.9,
-              maxOutputTokens: 4096,
+              maxOutputTokens: 1600,
               responseMimeType: 'application/json',
+              thinkingConfig: { thinkingLevel },
             },
           }),
         });
@@ -170,6 +178,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
 
       return res.json({ success: true, result });
     } catch (error) {
+      if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
       lastError = error;
       console.error(`[AI oral screening] Model ${model} failed:`, error.message);
     }
@@ -180,6 +189,14 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       success: false,
       code: 'AI_RATE_LIMITED',
       message: 'AI screening is temporarily busy due to high demand. Please wait a moment and retry.',
+    });
+  }
+
+  if (timedOut) {
+    return res.status(504).json({
+      success: false,
+      code: 'AI_TIMEOUT',
+      message: 'AI screening took longer than 5 seconds. Please try again.',
     });
   }
 
@@ -249,12 +266,12 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
   const systemInstruction = `You are Drishti, the conversational assistant for the Aarogya Drishti healthcare application in Alluri Sitharama Raju district, Andhra Pradesh. ${roleContext} ${patientSummary}
 Respond to the user's specific question rather than repeating a general introduction. Use the recent conversation for follow-up questions and resolve references such as "it" or "that patient" from context. Give concise, practical, step-by-step app guidance when asked about workflows. Relevant app workflows include ANM patient enrollment/directory/follow-ups and video consultation, PHC screening and referrals, specialist consultations, and citizen registration. Do not claim to see live records, dashboards, availability, or actions unless that information is explicitly provided in this conversation. If a portal detail is unclear, say so and ask one focused question.
 For health questions, provide general information only: do not diagnose from text, prescribe medicines or dosages, or present the AI as a substitute for clinical evaluation. Recommend a qualified clinician; advise prompt in-person assessment for a non-healing oral lesion lasting 2 weeks or urgent symptoms.
-Reply in ${responseLanguage}. Be clear, empathetic, and directly answer the latest question.`;
+Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer the latest question in under 100 words unless brief steps are needed.`;
 
   const historyRows = Array.isArray(chatHistory) && chatHistory.length
-    ? chatHistory.slice(-12)
+    ? chatHistory.slice(-6)
     : db.prepare(
-        'SELECT role, text FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at DESC LIMIT 12'
+        'SELECT role, text FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at DESC LIMIT 6'
       ).all(uid, patientId).reverse();
   const safeHistory = historyRows
     .map((item) => {
@@ -264,7 +281,7 @@ Reply in ${responseLanguage}. Be clear, empathetic, and directly answer the late
         : item.role === 'user' || item.sender === 'user'
           ? 'user'
           : '';
-      const text = item.text.trim().slice(0, 2000);
+      const text = item.text.trim().slice(0, 600);
       return role && text ? { role, parts: [{ text }] } : null;
     })
     .filter(Boolean);
@@ -279,26 +296,31 @@ Reply in ${responseLanguage}. Be clear, empathetic, and directly answer the late
   }
 
   const modelsToTry = [
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-3.8-flash',
-    'gemini-3.5-flash-lite',
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
   ];
+  const deadlineAt = Date.now() + 4_700;
   let lastUpstreamError = '';
 
-  for (const model of modelsToTry) {
+  for (const { name: model, thinkingLevel } of modelsToTry) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs < 500) {
+      lastUpstreamError = lastUpstreamError || 'request exceeded 5-second limit';
+      break;
+    }
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(remainingMs),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents,
           generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 1200,
+            temperature: 0.4,
+            maxOutputTokens: 360,
+            thinkingConfig: { thinkingLevel },
           },
         }),
       });
@@ -310,7 +332,10 @@ Reply in ${responseLanguage}. Be clear, empathetic, and directly answer the late
         continue;
       }
       const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawText =
+        parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
+        parts[0]?.text;
       if (!rawText?.trim()) {
         lastUpstreamError = `${model} returned an empty response`;
         continue;
