@@ -6,15 +6,6 @@ import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
 import { Camera, Sparkles, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-const ANATOMICAL_SITES = [
-  { en: 'Buccal Mucosa (Cheek)', te: 'బుక్కల్ మ్యూకోసా (బుగ్గ లోపల)' },
-  { en: 'Lateral Tongue', te: 'నాలుక ప్రక్క అంచులు' },
-  { en: 'Gingiva / Gums', te: 'చిగుళ్ళు (గమ్స్)' },
-  { en: 'Hard & Soft Palate', te: 'అంగిలి (తాలవ్యము)' },
-  { en: 'Floor of Mouth', te: 'నోటి నేల (నాలుక కింద)' },
-  { en: 'Labial Mucosa / Lower Lip', te: 'క్రింది పెదవి లోపలి భాగం' },
-];
-
 export function buildInlinePatientScreeningFields({
   site = '',
   image = null,
@@ -131,10 +122,8 @@ export default function InlineOralScreeningSection({
   const isMobile =
     typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  const [selectedSite, setSelectedSite] = useState('');
   const [capturedImage, setCapturedImage] = useState(null);
   const [isSampleImage, setIsSampleImage] = useState(false);
-  const [oralImageConfirmed, setOralImageConfirmed] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
@@ -182,22 +171,20 @@ export default function InlineOralScreeningSection({
   useEffect(() => {
     if (onScreeningChange) {
       onScreeningChange({
-        site: selectedSite,
+        site: geminiResult?.anatomicalSite || 'Oral Cavity',
         image: capturedImage,
         isSampleImage,
         aiResult: geminiResult,
       });
     }
-  }, [selectedSite, capturedImage, isSampleImage, geminiResult]);
+  }, [capturedImage, isSampleImage, geminiResult]);
 
   // Reset section cleanly when parent form clears after submit
   useEffect(() => {
     if (resetKey === 0) return;
     stopCamera();
-    setSelectedSite('');
     setCapturedImage(null);
     setIsSampleImage(false);
-    setOralImageConfirmed(false);
     setDarkCaptureWarning(false);
     setAnalysisError(null);
     setGeminiResult(null);
@@ -348,7 +335,6 @@ export default function InlineOralScreeningSection({
 
     setCapturedImage(canvas.toDataURL('image/jpeg', 0.95));
     setIsSampleImage(false);
-    setOralImageConfirmed(false);
     setDarkCaptureWarning(isTooDark);
     setGeminiResult(null);
     setAnalysisError(null);
@@ -367,7 +353,6 @@ export default function InlineOralScreeningSection({
     reader.onload = (event) => {
       setCapturedImage(event.target.result);
       setIsSampleImage(false);
-      setOralImageConfirmed(false);
       setDarkCaptureWarning(false);
       setGeminiResult(null);
       setAnalysisError(null);
@@ -379,11 +364,9 @@ export default function InlineOralScreeningSection({
     reader.readAsDataURL(file);
   };
 
-  const handleLoadSample = (sampleFilename, siteName = '') => {
-    if (siteName) setSelectedSite(siteName);
+  const handleLoadSample = (sampleFilename) => {
     setCapturedImage(`/samples/${sampleFilename}`);
     setIsSampleImage(true);
-    setOralImageConfirmed(true);
     setDarkCaptureWarning(false);
     setGeminiResult(null);
     setAnalysisError(null);
@@ -394,7 +377,6 @@ export default function InlineOralScreeningSection({
   const handleClearOrRetake = (reopenCamera = false) => {
     setCapturedImage(null);
     setIsSampleImage(false);
-    setOralImageConfirmed(false);
     setDarkCaptureWarning(false);
     setGeminiResult(null);
     setAnalysisError(null);
@@ -408,33 +390,19 @@ export default function InlineOralScreeningSection({
 
   const handleRunAnalysis = async () => {
     if (!capturedImage) return;
-    if (!selectedSite) {
-      setAnalysisError('Select the oral area shown in the photograph before requesting screening.');
-      return;
-    }
-    if (!oralImageConfirmed && !isSampleImage) {
-      setAnalysisError(
-        'Confirm that this is a close-up photograph of the inside of the mouth. A face or selfie cannot be screened.'
-      );
-      return;
-    }
 
     setAnalyzing(true);
     setAnalysisError(null);
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, {
-        site: selectedSite,
         habits: habitsSummary || 'Not reported',
       });
       if (!isValidOralScreeningReport(result)) {
         throw new Error('The screening service returned an incomplete report. Please retry.');
       }
       setGeminiResult(result);
-    } catch (err) {
-      setAnalysisError(
-        err?.message ||
-          'Live image analysis could not be completed. Please retry or arrange a clinician examination.'
-      );
+    } catch {
+      setAnalysisError("We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.");
     } finally {
       setAnalyzing(false);
     }
@@ -522,7 +490,7 @@ export default function InlineOralScreeningSection({
           lineHeight: 1.45,
         }}
       >
-        <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the selected mouth area. A face, selfie, teeth-only photo, or unclear image will be rejected and cannot be used to estimate cancer risk.
+        <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the mouth. The AI will identify the visible area; a face, selfie, teeth-only photo, or unclear image cannot be used for screening.
       </div>
 
       {!photoConsentGranted && capturedImage && !isSampleImage && (
@@ -542,73 +510,32 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {/* Anatomical Site Selector */}
-      <div style={{ marginBottom: '12px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '6px',
-            marginBottom: '6px',
-          }}
-        >
-          <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155' }}>
-            {language === 'te'
-              ? 'పరీక్షించే నోటి భాగాన్ని ఎంచుకోండి:'
-              : 'Select Oral Cavity Anatomical Site:'}
-          </label>
-          {availableDevices.length > 1 && cameraActive && !capturedImage && (
-            <select
-              value={selectedDeviceId}
-              onChange={(e) => {
-                setSelectedDeviceId(e.target.value);
-                startCamera(e.target.value);
-              }}
-              style={{
-                padding: '3px 8px',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                fontSize: '11px',
-                background: '#ffffff',
-                color: '#0f172a',
-              }}
-            >
-              {availableDevices.map((d, idx) => (
-                <option key={d.deviceId || idx} value={d.deviceId}>
-                  {d.label || `Camera ${idx + 1}`}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {ANATOMICAL_SITES.map((siteObj) => {
-            const active = selectedSite === siteObj.en;
-            return (
-              <button
-                key={siteObj.en}
-                type="button"
-                onClick={() => setSelectedSite(siteObj.en)}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '8px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  border: active ? '1.5px solid #0d9488' : '1px solid #cbd5e1',
-                  background: active ? '#ccfbf1' : '#ffffff',
-                  color: active ? '#0f766e' : '#475569',
-                  cursor: 'pointer',
-                }}
-              >
-                {language === 'te' ? siteObj.te : siteObj.en}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {availableDevices.length > 1 && cameraActive && !capturedImage && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', fontSize: '11px', color: '#475569' }}>
+          Camera:
+          <select
+            value={selectedDeviceId}
+            onChange={(e) => {
+              setSelectedDeviceId(e.target.value);
+              startCamera(e.target.value);
+            }}
+            style={{
+              padding: '3px 8px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              fontSize: '11px',
+              background: '#ffffff',
+              color: '#0f172a',
+            }}
+          >
+            {availableDevices.map((d, idx) => (
+              <option key={d.deviceId || idx} value={d.deviceId}>
+                {d.label || `Camera ${idx + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {/* Action Controls Bar: Start Camera / Upload Photo */}
       {!capturedImage && !cameraActive && (
@@ -829,7 +756,7 @@ export default function InlineOralScreeningSection({
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={() => handleLoadSample('sample_buccal.jpg', 'Buccal Mucosa (Cheek)')}
+              onClick={() => handleLoadSample('sample_buccal.jpg')}
               style={{
                 background: '#e0f2fe',
                 color: '#0369a1',
@@ -845,7 +772,7 @@ export default function InlineOralScreeningSection({
             </button>
             <button
               type="button"
-              onClick={() => handleLoadSample('sample_tongue.jpg', 'Lateral Tongue')}
+              onClick={() => handleLoadSample('sample_tongue.jpg')}
               style={{
                 background: '#fef3c7',
                 color: '#b45309',
@@ -861,7 +788,7 @@ export default function InlineOralScreeningSection({
             </button>
             <button
               type="button"
-              onClick={() => handleLoadSample('sample_normal.jpg', 'Gingiva / Gums')}
+              onClick={() => handleLoadSample('sample_normal.jpg')}
               style={{
                 background: '#f0fdf4',
                 color: '#15803d',
@@ -938,7 +865,7 @@ export default function InlineOralScreeningSection({
                   fontWeight: 700,
                 }}
               >
-                {isSampleImage ? 'DEMO IMAGE' : `Site: ${selectedSite || 'Select site'}`}
+                {isSampleImage ? 'DEMO IMAGE' : 'Oral cavity image'}
               </span>
             </div>
 
@@ -947,30 +874,6 @@ export default function InlineOralScreeningSection({
                 <div style={{ fontSize: '11px', color: '#475569' }}>
                   <strong>Capture lighting:</strong> {qualityStats.lighting}
                 </div>
-              )}
-
-              {!isSampleImage && (
-                <label
-                  style={{
-                    fontSize: '11.5px',
-                    color: '#334155',
-                    display: 'flex',
-                    gap: '7px',
-                    alignItems: 'flex-start',
-                    lineHeight: 1.35,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={oralImageConfirmed}
-                    onChange={(e) => setOralImageConfirmed(e.target.checked)}
-                    style={{ marginTop: '2px' }}
-                  />
-                  <span>
-                    I confirm this is a close-up image of the inside of the mouth, not a face or selfie.
-                  </span>
-                </label>
               )}
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -998,7 +901,7 @@ export default function InlineOralScreeningSection({
                 <button
                   type="button"
                   onClick={handleRunAnalysis}
-                  disabled={analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed)}
+                  disabled={analyzing}
                   style={{
                     padding: '7px 16px',
                     borderRadius: '8px',
@@ -1007,14 +910,8 @@ export default function InlineOralScreeningSection({
                     color: '#ffffff',
                     fontSize: '12px',
                     fontWeight: 800,
-                    cursor:
-                      analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed)
-                        ? 'not-allowed'
-                        : 'pointer',
-                    opacity:
-                      analyzing || !selectedSite || (!isSampleImage && !oralImageConfirmed)
-                        ? 0.55
-                        : 1,
+                    cursor: analyzing ? 'not-allowed' : 'pointer',
+                    opacity: analyzing ? 0.55 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
@@ -1032,12 +929,6 @@ export default function InlineOralScreeningSection({
                   </span>
                 </button>
               </div>
-
-              {!selectedSite && (
-                <div style={{ fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
-                  Select an oral cavity anatomical site above to run AI screening.
-                </div>
-              )}
 
               {!isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -1072,7 +963,7 @@ export default function InlineOralScreeningSection({
             fontSize: '11.5px',
           }}
         >
-          <strong>No report was generated.</strong> {analysisError}
+          {analysisError}
         </div>
       )}
 

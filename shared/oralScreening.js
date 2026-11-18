@@ -70,6 +70,7 @@ ${operatorContext}
 
 MANDATORY SAFETY AND EVIDENCE RULES:
 - Inspect the actual image first, before drafting. Every finding must be traceable to a visible feature in this exact image. Name the visible tissue and describe the actual observed location, colour, shape, surface, margins, and size only if they can genuinely be assessed. Do not fill the report with generic oral-cancer education or boilerplate.
+- Identify the anatomical mouth site from the image itself when possible. Any requested site in operator context is optional guidance only and must never override what is visible; if the site cannot be identified, state that it is unavailable from the image.
 - Never invent a lesion, location, size, boundary, colour, texture, symptom, duration, palpation finding, habit, demographic, or history. If a detail cannot be established, say "Unavailable from this image" or "Not reported"; do not treat missing data as normal.
 - Never declare cancer present or absent, provide cancer probability/confidence, or imply a histopathology result. Differentials are possibilities only, not diagnoses; never present them as diagnoses.
 - A photograph cannot assess persistence, pain, bleeding, induration, lymph nodes, swallowing, or microscopic disease. Explicitly identify these as requiring history or clinical examination.

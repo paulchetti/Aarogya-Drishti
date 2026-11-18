@@ -150,21 +150,19 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     // Fill required fields using Demo Case loader button
     await user.click(screen.getByRole('button', { name: /Load 46yo Demo Case/i }));
 
-    // Select anatomical site inside inline AI Oral Screening section
-    await user.click(screen.getByRole('button', { name: 'Buccal Mucosa (Cheek)' }));
-
     // Upload a real oral photo via hidden file input
     const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
     expect(fileInput).toBeTruthy();
     const fakePhoto = new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' });
     await user.upload(fileInput, fakePhoto);
 
-    // Confirm close-up oral image and run AI screening
-    const confirmBox = await screen.findByLabelText(/I confirm this is a close-up image of the inside of the mouth/i);
-    await user.click(confirmBox);
+    expect(screen.queryByLabelText(/I confirm this is a close-up image/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Select Oral Cavity Anatomical Site/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
 
     expect(mocks.analyzeOralLesionWithGemini).toHaveBeenCalledTimes(1);
+    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).toEqual({ habits: expect.any(String) });
+    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).not.toHaveProperty('site');
     expect(await screen.findByText(/Localized whitish mucosal change on buccal mucosa/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /1\. Clinical observation/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /8\. Final clinical summary/i })).toBeInTheDocument();
@@ -180,6 +178,21 @@ describe('Inline AI Oral Screening inside registration forms', () => {
       classification: 'OPMD_LOW_RISK',
       finding: 'suspicious_finding',
     });
+  });
+
+  it('shows a clear retry message when the image report cannot be generated', async () => {
+    const user = userEvent.setup();
+    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(new Error('No Gemini API key configured on server.'));
+    renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
+
+    const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
+    await user.upload(fileInput, new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("We couldn't generate a report for this image.");
+    expect(alert).toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
+    expect(alert).not.toHaveTextContent('Gemini API key');
   });
 
   it('never attaches sample demo images to patient registration records', () => {

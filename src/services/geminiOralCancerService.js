@@ -50,7 +50,7 @@ async function resolveImageDataUrl(input) {
  * Perform live AI-assisted visual screening using the supplied image.
  *
  * @param {string} imageBase64 - Base64 or DataURL of an oral-cavity image
- * @param {object} patientMeta - Optional operator-selected site and reported habits
+ * @param {object} patientMeta - Optional reported habits and legacy site context
  * @returns {Promise<object>} Validated image-screening report, not a diagnosis
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
@@ -424,9 +424,9 @@ Here is a step-by-step breakdown of how to accomplish all key clinical tasks:
 
 **1. Conducting an AI Oral Screening Test:**
 • **Step 1:** Open the **Patient Registration** form (**Register New Patient** / **My Details & Registration**) and scroll to its built-in **AI Oral Cavity Screening** section (or use the **📷 camera icon** at the bottom of this chat).
-• **Step 2:** Select the anatomical mouth site (Right/Left Buccal Mucosa, Lateral Tongue, Hard Palate, Floor of Mouth, or Gingiva).
-• **Step 3:** Use a bright torch or intraoral probe to capture a sharp, well-lit photo of the mucosal surface.
-• **Step 4:** Run AI Oral Screening to review image observations alongside clinician follow-up guidance, then submit the registration form to attach the photo to the patient record.
+• **Step 2:** Use a bright torch or intraoral probe to capture a sharp, well-lit close-up photo of the inside of the mouth.
+• **Step 3:** Run AI Oral Screening; the AI will identify the visible mouth area where possible and provide image observations alongside clinician follow-up guidance.
+• **Step 4:** Submit the registration form to attach the photo and screening result to the patient record.
 
 **2. Registering a Patient or Citizen:**
 • Click **"Register New Patient"** (PHC), **"Register New Person"** (ANM), or **"My Details & Registration"** (Citizen).

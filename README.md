@@ -1,4 +1,4 @@
-# Aarogya Drishti
+  # Aarogya Drishti
 
 A React and Express application for oral-health screening workflows, referrals, teleconsultation, longitudinal records, and health-program administration. The application is clinical decision support; it does not replace examination or diagnosis by a qualified clinician.
 
