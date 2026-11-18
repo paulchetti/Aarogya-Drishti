@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
 import mediaAndAiRoutes from './routes/mediaAndAiRoutes.js';
+import experimentalModelRoutes from './routes/experimentalModelRoutes.js';
 import callRoutes from './routes/callRoutes.js';
 import workflowRoutes from './routes/workflowRoutes.js';
 
@@ -109,6 +110,7 @@ export function createApp() {
   app.use('/api/auth/forgot-password', authRateLimit);
   app.use('/api/auth/citizen', authRateLimit);
   app.use('/api/ai', aiRateLimit);
+  app.use('/api/research/oral-model', createRateLimiter({ windowMs: 60_000, max: 20, keyPrefix: 'research-model' }));
 
   app.get('/api/health', (req, res) => {
     try {
@@ -133,6 +135,7 @@ export function createApp() {
   app.use('/api', adminRoutes);
   app.use('/api', clinicalRoutes);
   app.use('/api', mediaAndAiRoutes);
+  app.use('/api', experimentalModelRoutes);
   app.use('/api', callRoutes);
   app.use('/api', workflowRoutes);
 

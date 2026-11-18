@@ -10,6 +10,22 @@ const router = express.Router();
 const ALLOWED_RASTER_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
 const SAFE_SERVE_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 
+async function requestLocalOralModel({ imageBase64, patientContext }) {
+  const modelUrl = String(process.env.LOCAL_MODEL_URL || '').replace(/\/$/, '');
+  if (!modelUrl) throw new Error('LOCAL_MODEL_URL is not configured.');
+  const response = await fetch(`${modelUrl}/v1/oral-screening:analyze`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(12_000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64, patientContext }),
+  });
+  if (!response.ok) throw new Error(`Local model returned HTTP ${response.status}.`);
+  const payload = await response.json();
+  const result = normalizeOralScreeningReport(payload?.result);
+  if (!result) throw new Error('Local model returned an invalid screening report.');
+  return result;
+}
+
 /* ==========================================================================
    ORAL IMAGE & MEDIA FILE STORAGE (/api/media)
    ========================================================================== */
@@ -225,6 +241,27 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
   const imageMatch = imageBase64.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
   if (!imageMatch || Buffer.from(imageMatch[2], 'base64').length === 0) {
     return res.status(400).json({ success: false, message: 'Provide a valid JPEG, PNG, or WebP image.' });
+  }
+
+  const provider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
+  if (!['gemini', 'local', 'hybrid'].includes(provider)) {
+    return res.status(500).json({ success: false, message: 'AI_PROVIDER must be gemini, local, or hybrid.' });
+  }
+  if (provider === 'local' || provider === 'hybrid') {
+    try {
+      const result = await requestLocalOralModel({ imageBase64, patientContext: context });
+      if (!result.isOralCavityImage) {
+        return res.status(422).json({ success: false, code: 'UNSUITABLE_ORAL_IMAGE', message: result.imageRejectionReason });
+      }
+      result.modelUsed = 'Local oral-screening model';
+      result.timestamp = new Date().toISOString();
+      return res.json({ success: true, result });
+    } catch (error) {
+      if (provider === 'local') {
+        return res.status(502).json({ success: false, message: `Local image analysis could not be completed: ${error.message}` });
+      }
+      console.warn(`[AI oral screening] Local model unavailable; using Gemini fallback: ${error.message}`);
+    }
   }
 
   if (!serverKey || !String(serverKey).trim()) {

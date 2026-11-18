@@ -60,6 +60,10 @@ The backend serves the compiled frontend from `dist/` when a production build ex
 
 Without a Gemini key, AI-assisted image analysis reports an error rather than synthesizing a screening result.
 
+### Experimental dataset-model integration
+
+`POST /api/research/oral-model/analyze` is an opt-in adapter for a separately hosted experimental model. It only accepts an image and returns opaque research predictions with a mandatory **not for clinical use** disclaimer. It neither writes a patient record nor supplies a classification, risk score, referral, or production screening result. Enable it only with `EXPERIMENTAL_MODEL_ENABLED=true` and an HTTPS `EXPERIMENTAL_MODEL_URL` (localhost HTTP is accepted for development). Validate any trained model on a held-out, consented, de-identified dataset with clinical oversight before considering a production clinical workflow.
+
 ## Authentication API
 
 All routes below are mounted under `/api`. These examples describe request shapes only; they are not intended to submit clinical data.

@@ -1,0 +1,9 @@
+torch>=2.2,<2.7
+torchvision>=0.17,<0.22
+pillow>=10.0
+pandas>=2.2
+scikit-learn>=1.4
+onnx>=1.16
+onnxruntime>=1.18
+fastapi>=0.115
+uvicorn[standard]>=0.30

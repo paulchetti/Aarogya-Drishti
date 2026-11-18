@@ -9,5 +9,8 @@ server/data/*.sqlite*
 server/uploads/*
 !server/uploads/.gitkeep
 !server/data/.gitkeep
+data/oral-screening/raw/
+data/oral-screening/processed/
+ml/artifacts/
 npm-debug.log*
 

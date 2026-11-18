@@ -20,6 +20,11 @@ server/data/*.sqlite*
 server/uploads/*
 !server/uploads/.gitkeep
 
+# De-identified training data and trained weights are local/restricted assets.
+data/oral-screening/raw/
+data/oral-screening/processed/
+ml/artifacts/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
