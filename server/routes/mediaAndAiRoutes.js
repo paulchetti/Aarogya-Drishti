@@ -240,6 +240,123 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
+  // Prioritize fastest multimodal Flash-Lite with MINIMAL thinking + strict responseSchema
+  // (~3.3s typical response), with generous timeout so valid reports never abort prematurely.
+  const modelsToTry = [
+    { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
+    { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
+    { name: 'gemini-3.5-flash', thinkingLevel: 'LOW' },
+  ];
+  const deadlineAt = Date.now() + 22_000;
+  let lastError = null;
+  let rateLimitedCount = 0;
+  let timedOut = false;
+  for (const { name: model, thinkingLevel } of modelsToTry) {
+    const remainingMs = Math.min(15_000, deadlineAt - Date.now());
+    if (remainingMs < 1_000) {
+      timedOut = true;
+      break;
+    }
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), remainingMs);
+      let response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: clinicalSystemPrompt },
+                  { inline_data: { mime_type: imageMatch[1].toLowerCase(), data: rawBase64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.15,
+              topK: 32,
+              topP: 0.9,
+              maxOutputTokens: 2400,
+              responseMimeType: 'application/json',
+              responseSchema: ORAL_SCREENING_RESPONSE_SCHEMA,
+              thinkingConfig: { thinkingLevel },
+            },
+          }),
+        });
+      } finally {
+        clearTimeout(tid);
+      }
+
+      if (!response.ok) {
+        if (response.status === 429) rateLimitedCount += 1;
+        lastError = new Error(`Gemini request failed with status ${response.status}.`);
+        console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
+        continue;
+      }
+      const data = await response.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawText =
+        parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
+        parts[0]?.text;
+      if (!rawText) {
+        lastError = new Error('Gemini returned an empty screening report.');
+        continue;
+      }
+
+      let cleaned = rawText.trim().replace(/^```json\s*/i, '').replace(/```\s*$/i, '').replace(/^```\s*/i, '');
+      const parsed = reconcileGeminiReport(JSON.parse(cleaned));
+      const result = normalizeOralScreeningReport(parsed);
+      if (!result) {
+        throw new Error('Gemini returned an incomplete or invalid screening report.');
+      }
+      if (!result.isOralCavityImage) {
+        return res.status(422).json({
+          success: false,
+          code: 'UNSUITABLE_ORAL_IMAGE',
+          message: result.imageRejectionReason || 'No clear oral-cavity image was detected. Open your mouth and retake a well-lit, close-up image of the selected area.',
+        });
+      }
+      result.modelUsed = `${model} (Server Proxy)`;
+      result.timestamp = new Date().toISOString();
+
+      writeAuditEvent({
+        actor: req.auth.user?.name || 'Clinician',
+        role: req.auth.user?.roleLabel || 'Clinician',
+        event: `AI Oral Image Screening Executed (${result.classification})`,
+        resource: `${model} • ${context.site || result.anatomicalSite || 'Oral Mucosa'}`,
+        ip: getClientIp(req),
+        status: 'AI SCANNED',
+        statusClass: 'normal',
+      });
+
+      return res.json({ success: true, result });
+    } catch (error) {
+      if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
+      lastError = error;
+      console.error(`[AI oral screening] Model ${model} failed:`, error.message);
+    }
+  }
+
+  if (rateLimitedCount === modelsToTry.length) {
+    return res.status(429).json({
+      success: false,
+      code: 'AI_RATE_LIMITED',
+      message: 'AI screening is temporarily busy due to high demand. Please wait a moment and retry.',
+    });
+  }
+
+  if (timedOut) {
+    return res.status(504).json({
+      success: false,
+      code: 'AI_TIMEOUT',
+      message: 'AI screening timed out while waiting for the server. Please try again.',
+    });
+  }
+
   return res.status(502).json({
     success: false,
     code: 'AI_UNAVAILABLE',
