@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
 import OralScreeningReport from '../common/OralScreeningReport';
-import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
+import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
 import { saveScreeningAssessment } from '../../services/referralRoutingService';
@@ -256,6 +256,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     setCapturedImage(dataUrl);
     setIsSampleImage(false);
     setDarkCaptureWarning(isTooDark);
+    setGeminiResult(null);
+    setAnalysisError(null);
     stopCamera();
   };
 
@@ -273,6 +275,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
         setCapturedImage(event.target.result);
         setIsSampleImage(false);
         setDarkCaptureWarning(false);
+        setGeminiResult(null);
+        setAnalysisError(null);
         setQualityStats({
           lighting: 'Not assessed',
           blur: 'Not assessed',
@@ -292,6 +296,8 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     setCapturedImage(`/samples/${sampleFilename}`);
     setIsSampleImage(true);
     setDarkCaptureWarning(false);
+    setGeminiResult(null);
+    setAnalysisError(null);
     setQualityStats({
       lighting: 'Not assessed',
       blur: 'Not assessed',
@@ -322,12 +328,14 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, patientMeta);
       if (!isValidOralScreeningReport(result)) {
-        throw new Error('The screening service returned an incomplete report. Please retry.');
+        const err = new Error('The screening service returned an incomplete report. Please retry.');
+        err.code = 'INVALID_REPORT';
+        throw err;
       }
       setGeminiResult(result);
       setStep(2);
-    } catch {
-      setAnalysisError("We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.");
+    } catch (error) {
+      setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
       setAnalyzing(false);
     }
@@ -1105,7 +1113,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   )}
                 </div>
               </div>
-              {analysisError && (
+              {!analyzing && analysisError && (
                 <div
                   role="alert"
                   style={{

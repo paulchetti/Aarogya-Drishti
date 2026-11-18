@@ -186,6 +186,29 @@ describe('oral image screening report validation', () => {
     });
   });
 
+  it('accepts an empty or null imageRejectionReason on a valid oral-cavity report and normalizes it to None', () => {
+    const withEmptyReason = { ...baseReport, imageRejectionReason: '' };
+    const withNullReason = { ...baseReport, imageRejectionReason: null };
+    expect(isValidOralScreeningReport(withEmptyReason)).toBe(true);
+    expect(normalizeOralScreeningReport(withEmptyReason)).toMatchObject({
+      isOralCavityImage: true,
+      imageRejectionReason: 'None',
+    });
+    expect(normalizeOralScreeningReport(withNullReason)).toMatchObject({
+      isOralCavityImage: true,
+      imageRejectionReason: 'None',
+    });
+
+    expect(isValidOralScreeningReport({
+      ...baseReport,
+      isOralCavityImage: false,
+      classification: 'INDETERMINATE',
+      imageQuality: 'INADEQUATE',
+      urgency: 'MODERATE',
+      imageRejectionReason: '',
+    })).toBe(false);
+  });
+
   it('rejects a selfie or non-oral image unless it is explicitly indeterminate and inadequate', () => {
     const selfieReport = {
       ...baseReport,

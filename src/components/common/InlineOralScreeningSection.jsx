@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
 import OralScreeningReport from './OralScreeningReport';
-import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
+import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
 import { Camera, Sparkles, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
@@ -393,16 +393,19 @@ export default function InlineOralScreeningSection({
 
     setAnalyzing(true);
     setAnalysisError(null);
+    setGeminiResult(null);
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, {
         habits: habitsSummary || 'Not reported',
       });
       if (!isValidOralScreeningReport(result)) {
-        throw new Error('The screening service returned an incomplete report. Please retry.');
+        const err = new Error('The screening service returned an incomplete report. Please retry.');
+        err.code = 'INVALID_REPORT';
+        throw err;
       }
       setGeminiResult(result);
-    } catch {
-      setAnalysisError("We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.");
+    } catch (error) {
+      setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
       setAnalyzing(false);
     }
@@ -950,7 +953,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {analysisError && (
+      {!analyzing && analysisError && (
         <div
           role="alert"
           style={{

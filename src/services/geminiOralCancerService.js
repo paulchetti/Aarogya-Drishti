@@ -74,15 +74,30 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
   if (proxyRes.ok && proxyRes.data?.success && proxyRes.data.result) {
     const report = normalizeOralScreeningReport(proxyRes.data.result);
     if (!report) {
-      throw new Error('The screening service returned an incomplete report. Please retry or request a clinician review.');
+      const err = new Error('The screening service returned an incomplete report. Please retry or request a clinician review.');
+      err.code = 'INVALID_REPORT';
+      throw err;
     }
     return { ...report, modelUsed: proxyRes.data.result.modelUsed, timestamp: proxyRes.data.result.timestamp };
   }
-  throw new Error(
+  const err = new Error(
     proxyRes.data?.message ||
       proxyRes.errorMessage ||
       'Live image analysis is unavailable. Configure GEMINI_API_KEY on the server and retry.'
   );
+  err.status = proxyRes.status || 0;
+  err.code =
+    proxyRes.data?.code ||
+    (proxyRes.networkOffline
+      ? 'NETWORK_OFFLINE'
+      : proxyRes.status === 401 || proxyRes.status === 403
+        ? 'AUTH_REQUIRED'
+        : proxyRes.status === 422
+          ? 'UNSUITABLE_ORAL_IMAGE'
+          : proxyRes.status === 429
+            ? 'AI_RATE_LIMITED'
+            : 'AI_UNAVAILABLE');
+  throw err;
 }
 
 /**

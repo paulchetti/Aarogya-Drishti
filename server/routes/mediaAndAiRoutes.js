@@ -74,6 +74,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
   if (!serverKey || !String(serverKey).trim()) {
     return res.status(503).json({
       success: false,
+      code: 'AI_UNAVAILABLE',
       message: 'No Gemini API key configured on server.',
     });
   }
@@ -83,20 +84,20 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  // Gemini 2.0 Flash was shut down and 2.5 access is restricted for new
-  // projects. Prefer current multimodal Flash models, while retaining 2.5 as
-  // a compatibility fallback for established projects.
+  // Prefer fast multimodal Flash-Lite first (higher free-tier quota and ~11s latency),
+  // falling back to Gemini 3.8 Flash and Gemini 3.5 Flash.
   const modelsToTry = [
-    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
+    'gemini-3.8-flash',
+    'gemini-3.5-flash',
   ];
   let lastError = null;
+  let rateLimitedCount = 0;
   for (const model of modelsToTry) {
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 15_000);
+      const tid = setTimeout(() => ctrl.abort(), 30_000);
       let response;
       try {
         response = await fetch(endpoint, {
@@ -126,12 +127,16 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       }
 
       if (!response.ok) {
+        if (response.status === 429) rateLimitedCount += 1;
         lastError = new Error(`Gemini request failed with status ${response.status}.`);
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
         continue;
       }
       const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawText =
+        parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
+        parts[0]?.text;
       if (!rawText) {
         lastError = new Error('Gemini returned an empty screening report.');
         continue;
@@ -157,7 +162,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         actor: req.auth.user?.name || 'Clinician',
         role: req.auth.user?.roleLabel || 'Clinician',
         event: `AI Oral Image Screening Executed (${result.classification})`,
-        resource: `${model} • ${context.site || 'Oral Mucosa'}`,
+        resource: `${model} • ${context.site || result.anatomicalSite || 'Oral Mucosa'}`,
         ip: getClientIp(req),
         status: 'AI SCANNED',
         statusClass: 'normal',
@@ -170,8 +175,17 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     }
   }
 
+  if (rateLimitedCount === modelsToTry.length) {
+    return res.status(429).json({
+      success: false,
+      code: 'AI_RATE_LIMITED',
+      message: 'AI screening is temporarily busy due to high demand. Please wait a moment and retry.',
+    });
+  }
+
   return res.status(502).json({
     success: false,
+    code: 'AI_UNAVAILABLE',
     message: lastError
       ? 'Live image analysis could not be completed. Check the Gemini configuration and retry.'
       : 'The AI service returned no screening report. Please retry or arrange a clinician examination.',

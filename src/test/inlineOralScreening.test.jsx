@@ -180,19 +180,29 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     });
   });
 
-  it('shows a clear retry message when the image report cannot be generated', async () => {
+  it('shows the photo retry message only when analysis rejects the image, not on temporary service errors', async () => {
     const user = userEvent.setup();
-    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(new Error('No Gemini API key configured on server.'));
+    const unsuitableError = new Error('No clear oral-cavity image was detected.');
+    unsuitableError.code = 'UNSUITABLE_ORAL_IMAGE';
+    unsuitableError.status = 422;
+    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(unsuitableError);
     renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
 
     const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
     await user.upload(fileInput, new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' }));
     await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("We couldn't generate a report for this image.");
-    expect(alert).toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
-    expect(alert).not.toHaveTextContent('Gemini API key');
+    const photoAlert = await screen.findByRole('alert');
+    expect(photoAlert).toHaveTextContent("We couldn't generate a report for this image.");
+    expect(photoAlert).toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
+
+    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(new Error('No Gemini API key configured on server.'));
+    await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
+
+    const serviceAlert = await screen.findByRole('alert');
+    expect(serviceAlert).toHaveTextContent(/temporarily unavailable/i);
+    expect(serviceAlert).not.toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
+    expect(serviceAlert).not.toHaveTextContent('Gemini API key');
   });
 
   it('never attaches sample demo images to patient registration records', () => {

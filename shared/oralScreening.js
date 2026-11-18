@@ -21,7 +21,6 @@ const STRING_FIELDS = [
   'anatomicalSite',
   'riskFactorCorrelation',
   'summaryNarrative',
-  'imageRejectionReason',
   'scoreExplanation',
 ];
 const STRING_ARRAY_FIELDS = [
@@ -161,9 +160,15 @@ export function isValidOralScreeningReport(report) {
     report.imageQuality !== 'INADEQUATE' ||
     report.urgency !== 'MODERATE'
   )) return false;
+  const requiresRejectionReason = !report.isOralCavityImage || report.imageQuality === 'INADEQUATE';
+  const rejectionReasonValid = requiresRejectionReason
+    ? typeof report.imageRejectionReason === 'string' && Boolean(report.imageRejectionReason.trim())
+    : report.imageRejectionReason == null || typeof report.imageRejectionReason === 'string';
+  if (!rejectionReasonValid) return false;
   if (!STRING_FIELDS.every((field) => typeof report[field] === 'string' && report[field].trim())) return false;
   const reportText = [
     ...STRING_FIELDS.map((field) => report[field]),
+    ...(typeof report.imageRejectionReason === 'string' ? [report.imageRejectionReason] : []),
     ...STRING_ARRAY_FIELDS.flatMap((field) => Array.isArray(report[field]) ? report[field] : []),
     ...Object.values(report.screeningScore || {}).flatMap((value) => (
       value && typeof value === 'object'
@@ -181,5 +186,27 @@ export function isValidOralScreeningReport(report) {
 
 export function normalizeOralScreeningReport(report) {
   if (!isValidOralScreeningReport(report)) return null;
-  return Object.fromEntries(REPORT_FIELDS.map((field) => [field, report[field]]));
+  const normalized = Object.fromEntries(REPORT_FIELDS.map((field) => [field, report[field]]));
+  if (typeof normalized.imageRejectionReason !== 'string' || !normalized.imageRejectionReason.trim()) {
+    normalized.imageRejectionReason = 'None';
+  }
+  return normalized;
+}
+
+export function getOralScreeningErrorMessage(error) {
+  const code = error?.code || '';
+  const status = Number(error?.status || 0);
+  if (code === 'UNSUITABLE_ORAL_IMAGE' || status === 422 || code === 'INVALID_REPORT') {
+    return "We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.";
+  }
+  if (code === 'AI_RATE_LIMITED' || status === 429) {
+    return 'AI screening is temporarily busy due to high demand. Please wait a moment and try again.';
+  }
+  if (code === 'NETWORK_OFFLINE') {
+    return 'Unable to reach the screening server. Check your internet connection and try again.';
+  }
+  if (code === 'AUTH_REQUIRED' || status === 401 || status === 403) {
+    return 'Please sign in with a verified account to run live AI oral screening.';
+  }
+  return 'The AI screening service is temporarily unavailable. Please try again in a moment.';
 }
