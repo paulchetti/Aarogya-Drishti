@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { describePhotoDifferentials } from '../photoDifferentials.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,21 +95,19 @@ const ORAL_SCREENING_RESPONSE_SCHEMA = {
     },
     categoryName: { type: 'STRING' },
     clinicalImpression: { type: 'STRING' },
-    clinicalCaseDescription: { type: 'STRING' },
     clinicalObservation: { type: 'STRING' },
-    anatomicalSignificance: { type: 'STRING' },
     clinicalSignificance: { type: 'STRING' },
     imageQuality: { type: 'STRING', enum: ['ADEQUATE', 'LIMITED', 'INADEQUATE'] },
     urgency: { type: 'STRING', enum: ['ROUTINE', 'MODERATE', 'HIGH_PRIORITY', 'CRITICAL_URGENT'] },
     urgencyLabel: { type: 'STRING' },
     anatomicalSite: { type: 'STRING' },
     visualBiomarkers: { type: 'ARRAY', items: { type: 'STRING' } },
-    differentialConsiderations: { type: 'ARRAY', items: { type: 'STRING' } },
-    possibleConditions: { type: 'ARRAY', items: { type: 'STRING' } },
+    differentialConsiderations: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      interpretation: { type: 'STRING' }, finding: { type: 'STRING' },
+    }, required: ['interpretation', 'finding'] } },
     riskFactors: { type: 'ARRAY', items: { type: 'STRING' } },
     warningSigns: { type: 'ARRAY', items: { type: 'STRING' } },
     clinicalActionPlan: { type: 'ARRAY', items: { type: 'STRING' } },
-    scoreExplanation: { type: 'STRING' },
     riskFactorCorrelation: { type: 'STRING' },
     summaryNarrative: { type: 'STRING' },
     screeningScore: {
@@ -136,17 +135,23 @@ const ORAL_SCREENING_RESPONSE_SCHEMA = {
   },
   required: [
     'isOralCavityImage', 'imageRejectionReason', 'classification', 'categoryName',
-    'clinicalImpression', 'clinicalCaseDescription', 'clinicalObservation',
-    'anatomicalSignificance', 'clinicalSignificance', 'imageQuality', 'urgency',
+    'clinicalImpression', 'clinicalObservation',
+    'clinicalSignificance', 'imageQuality', 'urgency',
     'urgencyLabel', 'anatomicalSite', 'visualBiomarkers', 'differentialConsiderations',
-    'possibleConditions', 'riskFactors', 'warningSigns', 'clinicalActionPlan',
-    'scoreExplanation', 'riskFactorCorrelation', 'summaryNarrative', 'screeningScore',
+    'riskFactors', 'warningSigns', 'clinicalActionPlan',
+    'riskFactorCorrelation', 'summaryNarrative', 'screeningScore',
   ],
 };
 
 function reconcileGeminiReport(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const r = structuredClone(raw);
+  const differentials = describePhotoDifferentials(r.differentialConsiderations);
+  if (!differentials) return null;
+  r.differentialConsiderations = r.possibleConditions = differentials;
+  r.clinicalCaseDescription = r.clinicalObservation;
+  r.anatomicalSignificance = r.clinicalSignificance;
+  r.scoreExplanation = r.screeningScore?.explanation;
   if (!r.isOralCavityImage) {
     r.classification = 'INDETERMINATE';
     r.imageQuality = 'INADEQUATE';
@@ -169,8 +174,6 @@ function reconcileGeminiReport(raw) {
 
   const arrayFallbacks = {
     visualBiomarkers: 'No specific visible biomarker identified from this image.',
-    differentialConsiderations: 'No image-supported differential identified; clinician examination required.',
-    possibleConditions: 'No image-supported differential identified; clinician examination required.',
     riskFactors: 'Patient-specific risk exposure history was not reported.',
     warningSigns: 'Symptoms and persistence are unavailable from the photograph and require clinical history.',
     clinicalActionPlan: 'Arrange an in-person clinician examination for definitive assessment.',
@@ -330,6 +333,9 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       }
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          return res.status(502).json({ success: false, code: 'AI_UNAVAILABLE', message: 'Screening provider access was denied.' });
+        }
         if (response.status === 429) rateLimitedCount += 1;
         lastError = new Error(`Gemini request failed with status ${response.status}.`);
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);

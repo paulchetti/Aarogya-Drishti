@@ -149,7 +149,7 @@ describe('oral image screening report validation', () => {
 
   it('asks for all eight report sections without presenting differentials as diagnoses', () => {
     const prompt = buildOralScreeningPrompt({ site: 'Lateral tongue', habits: 'Areca nut' });
-    expect(prompt).toContain('clinicalCaseDescription');
+    expect(prompt).toContain('clinicalObservation');
     expect(prompt).toContain('differentialConsiderations');
     expect(prompt).toContain('screeningScore object');
     expect(prompt).toContain('FOLLOW THIS EXACT REPORT ORDER');

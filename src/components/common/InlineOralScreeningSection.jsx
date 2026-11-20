@@ -75,7 +75,14 @@ export default function InlineOralScreeningSection({
   const isMobile =
     typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  const [capturedImage, setCapturedImage] = useState(null);
+  const [capturedImage, updatePreview] = useState(null);
+  const photoVersion = useRef(0);
+  function setCapturedImage(image) {
+    photoVersion.current++;
+    setAnalyzing(false);
+    setGeminiResult(null);
+    updatePreview(image);
+  }
   const [isSampleImage, setIsSampleImage] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -357,6 +364,7 @@ export default function InlineOralScreeningSection({
 
   const handleRunAnalysis = async () => {
     if (!capturedImage) return;
+    const version = ++photoVersion.current;
 
     setAnalyzing(true);
     setAnalysisError(null);
@@ -365,6 +373,7 @@ export default function InlineOralScreeningSection({
       const result = await analyzeOralLesionWithGemini(capturedImage, {
         habits: [habitsSummary, ...checks].filter(Boolean).join('; ') || 'Not reported',
       });
+      if (version !== photoVersion.current) return;
       if (!isValidOralScreeningReport(result)) {
         const err = new Error('The screening service returned an incomplete report. Please retry.');
         err.code = 'INVALID_REPORT';
@@ -372,9 +381,9 @@ export default function InlineOralScreeningSection({
       }
       setGeminiResult(result);
     } catch (error) {
-      setAnalysisError(getOralScreeningErrorMessage(error));
+      if (version === photoVersion.current) setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
-      setAnalyzing(false);
+      if (version === photoVersion.current) setAnalyzing(false);
     }
   };
 

@@ -96,9 +96,10 @@ FOLLOW THIS EXACT REPORT ORDER:
 Use concise, plain clinical language. Keep every string field brief (one short sentence) and each array to 1-2 short items so the JSON stays compact and fast. Avoid repeated boilerplate and generic lists; report actual case-specific evidence. Do not claim patient history was assessed if no history was supplied.
 
 Return exactly one JSON object, without markdown or extra fields. Required fields and types:
-- Strings: imageRejectionReason, classification, categoryName, clinicalImpression, clinicalCaseDescription, clinicalObservation, anatomicalSignificance, clinicalSignificance, imageQuality, urgency, urgencyLabel, anatomicalSite, scoreExplanation, riskFactorCorrelation, summaryNarrative.
+- Strings: imageRejectionReason, classification, categoryName, clinicalImpression, clinicalObservation, clinicalSignificance, imageQuality, urgency, urgencyLabel, anatomicalSite, riskFactorCorrelation, summaryNarrative.
 - Booleans: isOralCavityImage.
-- Arrays of non-empty strings: visualBiomarkers, differentialConsiderations, possibleConditions, riskFactors, warningSigns, clinicalActionPlan. When nothing specific is supported, use a single concise entry saying it is unavailable or no image-supported finding is identified; do not make up findings.
+- differentialConsiderations: one or two objects. For each, give an interpretation and the finding supporting it (a specific visible feature and its location in this photograph). If no condition is supported, use an uncertain interpretation and describe what is actually visible or which detail is obscured. Never supply a routine list of conditions.
+- Arrays of non-empty strings: visualBiomarkers, riskFactors, warningSigns, clinicalActionPlan. When nothing specific is supported, explain the limitation briefly.
 - screeningScore object: lesionAppearance, colourAbnormality, surfaceTexture, anatomicalLocation, ulcerationOrGrowth, visibleWarningSigns are objects with score (integer or null) and rationale (string); totalScore is integer or null; riskClassification is a string; explanation is a string.
 - classification must be one of NORMAL, BENIGN, OPMD_LOW_RISK, OPMD_HIGH_RISK, SUSPICIOUS_MALIGNANCY, INDETERMINATE.
 - imageQuality must be ADEQUATE, LIMITED, or INADEQUATE. urgency must be ROUTINE, MODERATE, HIGH_PRIORITY, or CRITICAL_URGENT. An INDETERMINATE report must use MODERATE urgency; inadequate image quality requires INDETERMINATE classification.
