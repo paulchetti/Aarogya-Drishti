@@ -45,20 +45,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
 
   // Capture & Quality states
-  const [capturedImage, updatePreview] = useState(null);
-  const generation = useRef(0);
-  function setCapturedImage(image) {
-    generation.current++;
-    setGeminiResult(null);
-    setAnalyzing(false);
-    updatePreview(image);
-  }
-  useEffect(() => {
-    setCapturedImage(null);
-    setSelectedHabit('');
-    setStep(1);
-    return () => { generation.current++; };
-  }, [patient?.id, patient?.abhaId, isOpen]);
+  const [capturedImage, setCapturedImage] = useState(null);
   const [isSampleImage, setIsSampleImage] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [qualityStats, setQualityStats] = useState({
@@ -278,8 +265,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const handleFileUpload = (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
-      setCapturedImage(null);
-      const selection = generation.current;
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
         setAnalysisError('Upload a JPEG, PNG, or WebP image.');
         e.target.value = '';
@@ -287,7 +272,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
       }
       const reader = new FileReader();
       reader.onload = (event) => {
-        if (selection !== generation.current) return;
         setCapturedImage(event.target.result);
         setIsSampleImage(false);
         setDarkCaptureWarning(false);
@@ -301,7 +285,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
         });
         stopCamera();
       };
-      reader.onerror = () => selection === generation.current && setAnalysisError('The selected image could not be read. Please choose another image.');
+      reader.onerror = () => setAnalysisError('The selected image could not be read. Please choose another image.');
       reader.readAsDataURL(file);
     }
   };
@@ -336,8 +320,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
   const handleStartAnalysis = async () => {
     if (!capturedImage) return;
 
-    const request = ++generation.current;
-    setGeminiResult(null);
     setAnalyzing(true);
     setAnalysisError(null);
 
@@ -345,7 +327,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
 
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, patientMeta);
-      if (request !== generation.current) return;
       if (!isValidOralScreeningReport(result)) {
         const err = new Error('The screening service returned an incomplete report. Please retry.');
         err.code = 'INVALID_REPORT';
@@ -354,9 +335,9 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
       setGeminiResult(result);
       setStep(2);
     } catch (error) {
-      if (request === generation.current) setAnalysisError(getOralScreeningErrorMessage(error));
+      setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
-      if (request === generation.current) setAnalyzing(false);
+      setAnalyzing(false);
     }
   };
 
@@ -584,7 +565,6 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                   </label>
                   <select
                     value={selectedHabit}
-                    disabled={analyzing}
                     onChange={(e) => setSelectedHabit(e.target.value)}
                     style={{
                       width: '100%',
@@ -1472,7 +1452,7 @@ export default function ScreeningModal({ isOpen = true, onClose, onComplete, pat
                             <section><h3>5. Warning signs</h3><ul>${htmlList(geminiResult?.warningSigns)}</ul></section>
                             <section><h3>6. Recommended examination and next steps</h3><ol>${htmlList(geminiResult?.clinicalActionPlan)}</ol></section>
                             <section><h3>7. Illustrative image-assessment score</h3>
-                              <p><strong>Total:</strong> ${screeningScore?.totalScore ?? 'Unavailable'}${screeningScore?.totalScore === null || screeningScore?.totalScore === undefined ? '' : '/10'} — ${escapeHtml(screeningScore?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : screeningScore?.riskClassification || 'Unavailable')}</p>
+                              <p><strong>${screeningScore?.riskClassification === 'UNAVAILABLE' && screeningScore.totalScore !== null ? 'Partial total' : 'Total'}:</strong> ${screeningScore?.totalScore ?? 'Unavailable'}${screeningScore?.totalScore === null || screeningScore?.totalScore === undefined ? '' : '/10'} — ${escapeHtml(screeningScore?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : screeningScore?.riskClassification || 'Unavailable')}</p>
                               <ul>${scoreRows}</ul>
                               <p>${escapeHtml(screeningScore?.explanation || geminiResult?.scoreExplanation)}</p>
                               <p>This illustrative score is not a validated risk prediction or diagnostic test. Missing information is not scored as normal, and a low score cannot rule out cancer.</p>

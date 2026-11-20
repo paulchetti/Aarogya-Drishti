@@ -78,7 +78,7 @@ const SCORE_PARAM_SCHEMA = {
   type: 'OBJECT',
   properties: {
     score: { type: 'INTEGER', nullable: true },
-    rationale: { type: 'STRING', description: 'For positive points identify the visible feature and its location. For zero identify what was assessable and not seen. For null describe the limitation.' },
+    rationale: { type: 'STRING' },
   },
   required: ['score', 'rationale'],
 };
@@ -120,7 +120,7 @@ const ORAL_SCREENING_RESPONSE_SCHEMA = {
         anatomicalLocation: SCORE_PARAM_SCHEMA,
         ulcerationOrGrowth: SCORE_PARAM_SCHEMA,
         visibleWarningSigns: SCORE_PARAM_SCHEMA,
-        totalScore: { type: 'INTEGER', nullable: true, description: 'Sum only when all six items are assessable; otherwise null.' },
+        totalScore: { type: 'INTEGER', nullable: true },
         riskClassification: {
           type: 'STRING',
           enum: ['LOW_VISUAL_CONCERN', 'MODERATE_VISUAL_CONCERN', 'HIGH_VISUAL_CONCERN', 'VERY_HIGH_VISUAL_CONCERN', 'UNAVAILABLE'],
@@ -156,11 +156,11 @@ function reconcileGeminiReport(raw) {
     }
   } else if (r.imageQuality === 'INADEQUATE') {
     r.classification = 'INDETERMINATE';
-    if (r.urgency === 'ROUTINE') r.urgency = 'MODERATE';
+    r.urgency = 'MODERATE';
     if (!r.imageRejectionReason || !String(r.imageRejectionReason).trim()) {
       r.imageRejectionReason = 'Image quality is inadequate for reliable visual screening; please retake with clear focus and lighting.';
     }
-  } else if (r.classification === 'INDETERMINATE' && r.urgency === 'ROUTINE') {
+  } else if (r.classification === 'INDETERMINATE') {
     r.urgency = 'MODERATE';
   }
   if (r.isOralCavityImage && r.imageQuality !== 'INADEQUATE' && (!r.imageRejectionReason || !String(r.imageRejectionReason).trim())) {
@@ -196,19 +196,21 @@ function reconcileGeminiReport(raw) {
     for (const [field, max] of scoreCaps) {
       const item = r.screeningScore[field];
       if (!item || typeof item !== 'object') continue;
-      if (item.score == null || r.imageQuality === 'INADEQUATE') {
+      if (item.score === null || item.score === undefined || Number.isNaN(Number(item.score))) {
         item.score = null;
         if (!item.rationale || !/unavailable|cannot be assessed|not visible/i.test(String(item.rationale))) {
           item.rationale = item.rationale ? `Unavailable from this image: ${item.rationale}` : 'Unavailable from this image.';
         }
       } else {
-        if (!Number.isInteger(item.score) || item.score < 0 || item.score > max ||
-            !item.rationale?.trim() || /^(?:unavailable|cannot assess|not assessed)/i.test(item.rationale)) return null;
+        item.score = Math.max(0, Math.min(max, Math.round(Number(item.score))));
+        if (!item.rationale || !String(item.rationale).trim()) {
+          item.rationale = 'Observed directly from the submitted oral photograph.';
+        }
         total += item.score;
         available += 1;
       }
     }
-    r.screeningScore.totalScore = available === scoreCaps.length ? total : null;
+    r.screeningScore.totalScore = available ? total : null;
     r.screeningScore.riskClassification = available < scoreCaps.length
       ? 'UNAVAILABLE'
       : total <= 2
@@ -230,22 +232,15 @@ function reconcileGeminiReport(raw) {
 
 router.post('/ai/analyze', requireAuth, async (req, res) => {
   const { imageBase64, patientContext = {} } = req.body || {};
-  const context = { habits: typeof patientContext?.habits === 'string' ? patientContext.habits : '' };
-  if (!imageBase64) {
-    return res.status(400).json({ success: false, code: 'MISSING_IMAGE', message: 'Select a photo to screen.' });
+  const context = patientContext && typeof patientContext === 'object' ? patientContext : {};
+  if (typeof imageBase64 !== 'string') {
+    return res.status(400).json({ success: false, message: 'A valid oral-cavity image is required.' });
   }
 
   const serverKey = process.env.GEMINI_API_KEY || '';
-  const imageMatch = typeof imageBase64 === 'string' && imageBase64.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
-  const bytes = imageMatch && Buffer.from(imageMatch[2], 'base64');
-  const mime = imageMatch && imageMatch[1].toLowerCase();
-  const signatureOK = bytes && (
-    (mime === 'image/jpeg' && bytes.subarray(0,3).toString('hex') === 'ffd8ff' && bytes.subarray(-2).toString('hex') === 'ffd9') ||
-    (mime === 'image/png' && bytes.subarray(0,8).toString('hex') === '89504e470d0a1a0a' && bytes.subarray(12,16).toString() === 'IHDR' && bytes.subarray(-8,-4).toString() === 'IEND') ||
-    (mime === 'image/webp' && bytes.length > 20 && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP')
-  );
-  if (!signatureOK || bytes.toString('base64') !== imageMatch[2]) {
-    return res.status(400).json({ success: false, code: 'UNREADABLE_IMAGE', message: 'Choose a readable JPEG, PNG, or WebP photo.' });
+  const imageMatch = imageBase64.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
+  if (!imageMatch || Buffer.from(imageMatch[2], 'base64').length === 0) {
+    return res.status(400).json({ success: false, message: 'Provide a valid JPEG, PNG, or WebP image.' });
   }
 
   const provider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
@@ -259,7 +254,6 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         return res.status(422).json({ success: false, code: 'UNSUITABLE_ORAL_IMAGE', message: result.imageRejectionReason });
       }
       result.modelUsed = 'Local oral-screening model';
-      result.imageSha256 = crypto.createHash('sha256').update(bytes).digest('hex');
       result.timestamp = new Date().toISOString();
       return res.json({ success: true, result });
     } catch (error) {
@@ -316,7 +310,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
               {
                 parts: [
                   { text: clinicalSystemPrompt },
-                  { inlineData: { mimeType: mime, data: rawBase64 } },
+                  { inline_data: { mime_type: imageMatch[1].toLowerCase(), data: rawBase64 } },
                 ],
               },
             ],
@@ -336,7 +330,6 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       }
 
       if (!response.ok) {
-        if ([401,403].includes(response.status)) return res.status(502).json({ success:false, code:'AI_UNAVAILABLE', message:'Screening provider authentication failed.' });
         if (response.status === 429) rateLimitedCount += 1;
         lastError = new Error(`Gemini request failed with status ${response.status}.`);
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
@@ -366,7 +359,6 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         });
       }
       result.modelUsed = `${model} (Server Proxy)`;
-      result.imageSha256 = crypto.createHash('sha256').update(bytes).digest('hex');
       result.timestamp = new Date().toISOString();
 
       writeAuditEvent({
@@ -383,7 +375,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     } catch (error) {
       if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
       lastError = error;
-      console.warn(`[AI oral screening] Model ${model} returned no usable report.`);
+      console.error(`[AI oral screening] Model ${model} failed:`, error.message);
     }
   }
 

@@ -75,20 +75,7 @@ export default function InlineOralScreeningSection({
   const isMobile =
     typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  const [capturedImage, updatePreview] = useState(null);
-  const generation = useRef(0);
-  useEffect(() => {
-    generation.current++;
-    setGeminiResult(null);
-    setAnalyzing(false);
-  }, [habitsSummary]);
-  function setCapturedImage(image) {
-    generation.current++;
-    setGeminiResult(null);
-    setAnalyzing(false);
-    updatePreview(image);
-  }
-  useEffect(() => () => { generation.current++; }, [resetKey]);
+  const [capturedImage, setCapturedImage] = useState(null);
   const [isSampleImage, setIsSampleImage] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -312,8 +299,6 @@ export default function InlineOralScreeningSection({
   const handleFileUpload = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    setCapturedImage(null);
-    const selection = generation.current;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setAnalysisError('Upload a JPEG, PNG, or WebP image.');
       e.target.value = '';
@@ -321,7 +306,6 @@ export default function InlineOralScreeningSection({
     }
     const reader = new FileReader();
     reader.onload = (event) => {
-      if (selection !== generation.current) return;
       setCapturedImage(event.target.result);
       setIsSampleImage(false);
       setDarkCaptureWarning(false);
@@ -330,7 +314,8 @@ export default function InlineOralScreeningSection({
       setQualityStats({ lighting: 'Not assessed', brightness: null });
       stopCamera();
     };
-    reader.onerror = () => selection === generation.current && setAnalysisError('The selected image could not be read. Please choose another image.');
+    reader.onerror = () =>
+      setAnalysisError('The selected image could not be read. Please choose another image.');
     reader.readAsDataURL(file);
   };
 
@@ -373,8 +358,6 @@ export default function InlineOralScreeningSection({
   const handleRunAnalysis = async () => {
     if (!capturedImage) return;
 
-    const request = ++generation.current;
-    setGeminiResult(null);
     setAnalyzing(true);
     setAnalysisError(null);
     setGeminiResult(null);
@@ -382,7 +365,6 @@ export default function InlineOralScreeningSection({
       const result = await analyzeOralLesionWithGemini(capturedImage, {
         habits: [habitsSummary, ...checks].filter(Boolean).join('; ') || 'Not reported',
       });
-      if (request !== generation.current) return;
       if (!isValidOralScreeningReport(result)) {
         const err = new Error('The screening service returned an incomplete report. Please retry.');
         err.code = 'INVALID_REPORT';
@@ -390,9 +372,9 @@ export default function InlineOralScreeningSection({
       }
       setGeminiResult(result);
     } catch (error) {
-      if (request === generation.current) setAnalysisError(getOralScreeningErrorMessage(error));
+      setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
-      if (request === generation.current) setAnalyzing(false);
+      setAnalyzing(false);
     }
   };
 
