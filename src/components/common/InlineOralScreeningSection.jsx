@@ -937,7 +937,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {geminiResult && <SynopticReport report={geminiResult} />}
+      {geminiResult && <SynopticReport report={geminiResult}>{historyChecks}</SynopticReport>}
     </div>
   );
 }

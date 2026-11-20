@@ -43,8 +43,7 @@
 .oral-grid>div {background:white;border:1px solid #c4d1df;border-radius:9px;padding:12px}
 .oral-grid svg {color:#037b72}
 .oral-grid strong {margin-left:auto;border-radius:6px;background:#e4f3ef;padding:6px 10px}
-.oral-differentials {margin-top:12px;padding:10px 12px;background:#e9f6f2;border-radius:8px}
-.oral-differentials h4 {background:transparent;padding:0}
-.oral-differentials p {margin:0;line-height:1.5}
+.oral-rubric .oral-checks {margin-top:auto;background:#e9f6f2;border:0;font-size:12px}
+.oral-rubric .oral-checks legend {float:left;font-weight:bold;margin:6px}
 .oral-synoptic footer {border-color:#ffbb83;color:#883900}
-@media(max-width:760px){.oral-columns{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}}
+@media(max-width:760px){.oral-columns{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}.oral-rubric .oral-checks{margin-top:12px}}
