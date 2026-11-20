@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -141,6 +141,61 @@ describe('Inline AI Oral Screening inside registration forms', () => {
 
     renderWithLang(<PatientModal isOpen={true} onClose={vi.fn()} onSave={vi.fn()} currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
     expect(screen.getByText(/4\. AI Oral Cavity Screening/i)).toBeInTheDocument();
+  });
+
+  it('delivers the selected bytes to Gemini and ignores the earlier delayed report', async () => {
+    vi.doMock('../../server/db.js', () => ({ db: { prepare: () => ({ all: () => [] }) }, writeAuditEvent: vi.fn() }));
+    vi.doMock('../../server/authMiddleware.js', () => ({ requireAuth: vi.fn(), getClientIp: () => '', persistImageIfDataUrl: vi.fn() }));
+    const { default: router } = await import('../../server/routes/mediaAndAiRoutes.js');
+    const route = router.stack.find(layer => layer.route?.path === '/ai/analyze').route.stack.at(-1).handle;
+    const transport = await import('../services/apiClient.js');
+    const bridge = vi.spyOn(transport, 'apiRequest').mockImplementation(async (_, {body}) => {
+      const res = {statusCode:200, status(code){ this.statusCode = code; return this; }, json(data){return {ok:this.statusCode === 200,status:this.statusCode,data};}};
+      return route({ body, auth:{user:{}} }, res);
+    });
+    const service = await vi.importActual('../services/geminiOralCancerService.js');
+    mocks.analyzeOralLesionWithGemini.mockImplementation(service.analyzeOralLesionWithGemini);
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGP8zwAFTDAGAwATKQED8NgHhAAAAABJRU5ErkJggg==';
+    const webp = 'UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoDAAIAAUAmJaACdLoB+AADsAD+6SIf+8+fufP3Pn/Rn/+U/fI4/kcf/KBAAA==';
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const requests = [];
+    vi.stubEnv('GEMINI_API_KEY', 'synthetic');
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    vi.stubGlobal('fetch', vi.fn(async (_, options) => {
+      const parts = JSON.parse(options.body).contents[0].parts;
+      requests.push(parts);
+      const first = parts[1].inlineData.data === png;
+      if (first) await pending;
+      const report = {...validReport, anatomicalSite:first ? 'Fixture A' : 'Fixture B'};
+      return {ok:true,json:async () => ({candidates:[{content:{parts:[{text:JSON.stringify(report)}]}}]})};
+    }));
+    try {
+      await expect(bridge('/ai/analyze', {body:{}})).resolves.toMatchObject({status:400,data:{code:'MISSING_IMAGE'}});
+      await expect(bridge('/ai/analyze', {body:{imageBase64:'data:image/jpeg;base64,' + png}})).resolves.toMatchObject({status:400,data:{code:'UNREADABLE_IMAGE'}});
+      const user = userEvent.setup();
+      renderWithLang(<PatientIntakeView currentUser={{name:'Test'}}/>);
+      async function selectAndRun(data, type) {
+        const input = document.querySelector('input[type=file][accept*="image/jpeg"]');
+        await user.upload(input, new File([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))], 'hidden-dataset-label', {type}));
+        await user.click(await screen.findByRole('button',{name:/Run AI Oral Screening/i}));
+      }
+      await selectAndRun(png,'image/png');
+      await waitFor(() => expect(requests).toHaveLength(1));
+      await user.click(screen.getByRole('button',{name:/Clear .*Retake Photo/i}));
+      await selectAndRun(webp,'image/webp');
+      await screen.findByText('Fixture B');
+      expect(requests.map(parts => parts[1].inlineData)).toEqual([{mimeType:'image/png',data:png},{mimeType:'image/webp',data:webp}]);
+      expect(requests[1][0].text).toContain('"reportedHabits":"Not reported"');
+      expect(JSON.stringify(requests[1])).not.toContain('hidden-dataset-label');
+      await act(async () => { release(); await mocks.analyzeOralLesionWithGemini.mock.results[0].value; });
+      expect(screen.queryByText('Fixture A')).toBeNull();
+      expect(screen.getByText('Fixture B')).toBeInTheDocument();
+      fetch.mockResolvedValue({ok:false,status:401});
+      await user.click(screen.getByRole('button',{name:/Run AI Oral Screening/i}));
+      await screen.findByRole('alert');
+      expect(screen.queryByText('Fixture B')).toBeNull();
+    } finally { release(); bridge.mockRestore(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
 
   it('runs inline AI screening and saves real uploaded oral photo and AI assessment on registration submit', async () => {

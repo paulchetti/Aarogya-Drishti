@@ -141,6 +141,8 @@ describe('oral image screening report validation', () => {
       riskClassification: 'UNAVAILABLE',
     };
     expect(isValidOralScreeningReport({ ...baseReport, screeningScore: partialScore })).toBe(true);
+    expect(normalizeOralScreeningReport({ ...baseReport, screeningScore: partialScore }).screeningScore.totalScore).toBeNull();
+    expect(isValidOralScreeningReport({ ...baseReport, screeningScore: { ...partialScore, totalScore: null } })).toBe(true);
     expect(isValidOralScreeningReport({
       ...baseReport,
       screeningScore: { ...partialScore, riskClassification: 'MODERATE_VISUAL_CONCERN' },

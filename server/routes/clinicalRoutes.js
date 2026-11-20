@@ -1,4 +1,5 @@
 import express from 'express';
+import { createHash } from 'node:crypto';
 import {
   db,
   getAllPatientObjects,
@@ -19,6 +20,12 @@ import {
 import { normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
+
+function matchesScreenedPhoto(report, image) {
+  if (!report?.imageSha256) return true; // Legacy reports predate image binding.
+  const match = typeof image === 'string' && image.match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+=*)$/i);
+  return Boolean(match && createHash('sha256').update(Buffer.from(match[1], 'base64')).digest('hex') === report.imageSha256);
+}
 
 function actorSignature(auth) {
   const u = auth?.user;
@@ -110,6 +117,9 @@ router.post('/patients', requireAuth, (req, res) => {
   const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
+  if (form.aiAssessment?.imageSha256 && !(Array.isArray(form.oralPhotos) && form.oralPhotos.some(photo => matchesScreenedPhoto(form.aiAssessment, photo?.url || photo)))) {
+    return res.status(400).json({ success: false, message: 'Screen the selected photo again before saving.' });
+  }
   const storedPhotos = (Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map((ph) => {
     if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
     if (ph && typeof ph === 'object') {
@@ -222,7 +232,7 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
 
   const { site, image, aiResult, action = 'routine' } = req.body || {};
   const report = aiResult ? normalizeOralScreeningReport(aiResult) : null;
-  if (aiResult && !report) {
+  if (aiResult && (!report || !matchesScreenedPhoto(aiResult, image))) {
     return res.status(400).json({ success: false, message: 'A complete live image-screening report is required.' });
   }
   if (report) {

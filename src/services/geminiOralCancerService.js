@@ -46,59 +46,6 @@ async function resolveImageDataUrl(input) {
   return input;
 }
 
-// Downscale large camera/uploaded photos to <=640px JPEG so upload + Gemini Vision stays under 5s
-async function optimizeImageForAnalysis(dataUrl) {
-  if (
-    typeof dataUrl !== 'string' ||
-    dataUrl.length <= 90_000 ||
-    typeof document === 'undefined' ||
-    typeof Image === 'undefined'
-  ) {
-    return dataUrl;
-  }
-  return await new Promise((resolve) => {
-    let settled = false;
-    const finish = (val) => {
-      if (settled) return;
-      settled = true;
-      resolve(val);
-    };
-    const guard = setTimeout(() => finish(dataUrl), 400);
-    const img = new Image();
-    img.onload = () => {
-      clearTimeout(guard);
-      try {
-        const maxSide = 640;
-        const w = img.naturalWidth || img.width;
-        const h = img.naturalHeight || img.height;
-        if (!w || !h || (w <= maxSide && h <= maxSide)) {
-          finish(dataUrl);
-          return;
-        }
-        const scale = Math.min(maxSide / w, maxSide / h);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          finish(dataUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.78);
-        finish(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
-      } catch {
-        finish(dataUrl);
-      }
-    };
-    img.onerror = () => {
-      clearTimeout(guard);
-      finish(dataUrl);
-    };
-    img.src = dataUrl;
-  });
-}
-
 /**
  * Perform live AI-assisted visual screening using the supplied image.
  *
@@ -107,23 +54,34 @@ async function optimizeImageForAnalysis(dataUrl) {
  * @returns {Promise<object>} Validated image-screening report, not a diagnosis
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
-  const resolvedDataUrl = await resolveImageDataUrl(imageBase64);
+  if (!imageBase64) throw Object.assign(new Error('Select a photo to screen.'), {code:'MISSING_IMAGE'});
+  let resolvedDataUrl;
+  try { resolvedDataUrl = await resolveImageDataUrl(imageBase64); }
+  catch { throw Object.assign(new Error('Select a readable JPEG, PNG or WebP photo.'), {code:'UNREADABLE_IMAGE'}); }
   if (typeof resolvedDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(resolvedDataUrl)) {
-    throw new Error('Please provide a valid JPEG, PNG, or WebP oral-cavity image.');
+    throw Object.assign(new Error('Select a readable JPEG, PNG or WebP photo.'), {code:'UNREADABLE_IMAGE'});
   }
-  const normalizedDataUrl = await optimizeImageForAnalysis(resolvedDataUrl);
-  const mimeType = getMimeType(normalizedDataUrl);
-
-  const site = patientMeta.site || '';
+  const mimeType = getMimeType(resolvedDataUrl);
+  // Decode for readability without re-encoding the vision attachment.
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const binary = atob(cleanBase64(resolvedDataUrl));
+      const blob = new Blob([Uint8Array.from(binary, char => char.charCodeAt(0))], { type: mimeType });
+      const bitmap = await createImageBitmap(blob);
+      bitmap.close();
+    } catch {
+      throw Object.assign(new Error('The selected photo cannot be decoded. Choose another image.'), { code: 'UNREADABLE_IMAGE' });
+    }
+  }
   const habits = patientMeta.habits || '';
 
   const proxyRes = await apiRequest('/ai/analyze', {
     method: 'POST',
     timeoutMs: 25000,
     body: {
-      imageBase64: normalizedDataUrl,
+      imageBase64: resolvedDataUrl,
       mimeType,
-      patientContext: { site, habits },
+      patientContext: { habits },
     },
   });
   if (proxyRes.ok && proxyRes.data?.success && proxyRes.data.result) {

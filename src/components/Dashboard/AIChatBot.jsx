@@ -25,6 +25,8 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
   const [responseMode, setResponseMode] = useState('unknown');
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const photoRequest = useRef(0);
+  useEffect(() => () => { photoRequest.current++; }, [activePatient?.id, dashboardType]);
   const chatInFlightRef = useRef(false);
 
   // Draggable positioning state
@@ -546,8 +548,15 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
+    const request = ++photoRequest.current;
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (request !== photoRequest.current) return;
+      setIsTyping(false);
+      setMessages(prev => [...prev, {sender:'bot', text:'Choose a readable JPEG, PNG or WebP photo.'}]);
+    };
     reader.onload = async (event) => {
+      if (request !== photoRequest.current) return;
       const dataUrl = event.target.result;
 
       // Add user message with photo thumbnail
@@ -563,6 +572,7 @@ export default function AIChatBot({ dashboardType = 'phc_dashboard', activePatie
 
       try {
         const result = await analyzeOralLesionWithGemini(dataUrl, {});
+        if (request !== photoRequest.current) return;
         const score = result.screeningScore;
 
         const botMsgText = `**${result.categoryName || 'Oral Oncology Diagnostic Assessment'}**
@@ -591,7 +601,7 @@ ${(result.warningSigns || []).map((item) => `• ${item}`).join('\n')}
 ${(result.clinicalActionPlan || []).map((item, index) => `${index + 1}. ${item}`).join('\n')}
 
 **7. Illustrative image-assessment score**
-${score?.riskClassification === 'UNAVAILABLE' && score.totalScore !== null ? 'Partial total' : 'Total'}: ${score?.totalScore ?? 'Unavailable'} — ${score?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : score?.riskClassification || 'Unavailable'}
+Total: ${score?.totalScore ?? 'Unavailable'} — ${score?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : score?.riskClassification || 'Unavailable'}
 ${score ? Object.entries(score).filter(([key, value]) => value && typeof value === 'object' && 'score' in value)
     .map(([key, value]) => `• ${key}: ${value.score ?? 'Unavailable'} — ${value.rationale}`).join('\n') : ''}
 ${score?.explanation || result.scoreExplanation || 'This score is not a validated diagnostic test. A low score does not rule out cancer.'}
@@ -611,7 +621,7 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
 
         setMessages((prev) => [...prev, botMessage]);
       } catch (err) {
-        console.error('Photo analysis error in chat:', err);
+        if (request !== photoRequest.current) return;
         const errorMessage = {
           sender: 'bot',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -620,7 +630,7 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
         };
         setMessages((prev) => [...prev, errorMessage]);
       } finally {
-        setIsTyping(false);
+        if (request === photoRequest.current) setIsTyping(false);
       }
     };
     reader.readAsDataURL(file);

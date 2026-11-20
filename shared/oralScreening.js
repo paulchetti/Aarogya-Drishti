@@ -70,7 +70,10 @@ ${operatorContext}
 Clinical reference notes (general background only; apply only when supported by this case):
 ${references.map(row => `${row.title} (${row.source_url}): ${row.guidance}`).join('\n')}
 These references do not validate the illustrative scoring rubric. Never use a reference example as a patient finding.
-When a clinician may appropriately observe a lesion, include a 14-day reassessment and review for biopsy if it persists. Suspicious findings warrant prompt review without waiting for that interval.
+Ignore filenames and dataset labels. Unchecked means unreported. Missing history does not prevent image analysis.
+Describe the visible landmark, focus, lighting and framing. Separate discrete abnormalities from glare, blur or shadow. Locate and describe the evidence for each positive rubric score. If unclear, use null and explain what obscures the feature. If appropriate write "No discrete lesion identified in the photographed area." If a differential lacks support write "Cause uncertain from this photograph."
+NICE NG12 1.8.3: consider urgent dental assessment for a lip/oral lump or a suspicious discrete red or mixed red-white patch consistent with erythroplakia or erythroleukoplakia. Colour variation alone is insufficient; no minimum duration applies to the patch. Under 1.8.2, consider the local suspected cancer pathway for reported unexplained oral ulceration lasting more than three weeks or a persistent unexplained neck lump. More than two weeks does not establish more than three. Ask for duration if unknown. Under 1.8.4, the examining dentist assesses qualifying suspicious lumps or patches for onward pathway referral. Cite the relevant recommendation and case evidence in clinicalActionPlan. Preserve independently indicated history-based advice even when requesting a better view. Biopsy decisions belong to the examining clinician.
+PVL consensus: longitudinal evolution, distribution and histopathology matter. Do not suggest PVL from the colour of one photographed area.
 
 MANDATORY SAFETY AND EVIDENCE RULES:
 - Inspect the actual image first, before drafting. Every finding must be traceable to a visible feature in this exact image. Name the visible tissue and describe the actual observed location, colour, shape, surface, margins, and size only if they can genuinely be assessed. Do not fill the report with generic oral-cancer education or boilerplate.
@@ -90,7 +93,7 @@ FOLLOW THIS EXACT REPORT ORDER:
 4. Risk factors: report only risk exposures explicitly supplied in operator context. If none are supplied, state once that patient-specific exposure history was not provided. Do not list generic risk factors as if present in this patient.
 5. Warning signs: state only visible warning signs supported by the image. For symptoms or signs that require history/exam, state that they are unavailable from the photograph, without asserting they are present or absent.
 6. Next steps: tailor recommendations to the actual visible finding or image limitation. If the image is inadequate, request a better image; if a finding needs review, recommend clinician assessment. Do not state that an examination or referral has occurred.
-7. Illustrative image-assessment score: assign each parameter a score only when image-supported; otherwise score null and rationale "Unavailable from this image." Use weights: lesion appearance 0–2, colour abnormality 0–2, surface/texture 0–2, anatomical location 0–1, ulceration/abnormal growth 0–2, visible warning signs 0–1. Total is the sum of available parameter scores (or null when none are assessable). If any parameter is unavailable, set riskClassification to UNAVAILABLE rather than assigning a potentially falsely reassuring band. Only when all six parameters are assessable, map totals exactly: 0–2 LOW_VISUAL_CONCERN, 3–5 MODERATE_VISUAL_CONCERN, 6–8 HIGH_VISUAL_CONCERN, 9–10 VERY_HIGH_VISUAL_CONCERN. Explain which actual image findings support each score. This is illustrative only, not validated or diagnostic; low score never rules out cancer. Do not score absent symptoms, habits, palpation, history, or unavailable views as zero.
+7. Illustrative image-assessment score: assign each parameter a score only when image-supported; otherwise score null and rationale "Unavailable from this image." Use weights: lesion appearance 0–2, colour abnormality 0–2, surface/texture 0–2, anatomical location 0–1, ulceration/abnormal growth 0–2, visible warning signs 0–1. Total is null unless all six parameters are assessable. If any parameter is unavailable, set riskClassification to UNAVAILABLE rather than assigning a potentially falsely reassuring band. Only when all six parameters are assessable, map totals exactly: 0–2 LOW_VISUAL_CONCERN, 3–5 MODERATE_VISUAL_CONCERN, 6–8 HIGH_VISUAL_CONCERN, 9–10 VERY_HIGH_VISUAL_CONCERN. Explain which actual image findings support each score. This is illustrative only, not validated or diagnostic; low score never rules out cancer. Do not score absent symptoms, habits, palpation, history, or unavailable views as zero.
 8. Final summary: summarize only the actual image findings, their site, supported differential(s), unreported history that matters, and specific follow-up. Make no claims beyond the image and provided context.
 
 Use concise, plain clinical language. Keep every string field brief (one short sentence) and each array to 1-2 short items so the JSON stays compact and fast. Avoid repeated boilerplate and generic lists; report actual case-specific evidence. Do not claim patient history was assessed if no history was supplied.
@@ -101,8 +104,8 @@ Return exactly one JSON object, without markdown or extra fields. Required field
 - Arrays of non-empty strings: visualBiomarkers, differentialConsiderations, possibleConditions, riskFactors, warningSigns, clinicalActionPlan. When nothing specific is supported, use a single concise entry saying it is unavailable or no image-supported finding is identified; do not make up findings.
 - screeningScore object: lesionAppearance, colourAbnormality, surfaceTexture, anatomicalLocation, ulcerationOrGrowth, visibleWarningSigns are objects with score (integer or null) and rationale (string); totalScore is integer or null; riskClassification is a string; explanation is a string.
 - classification must be one of NORMAL, BENIGN, OPMD_LOW_RISK, OPMD_HIGH_RISK, SUSPICIOUS_MALIGNANCY, INDETERMINATE.
-- imageQuality must be ADEQUATE, LIMITED, or INADEQUATE. urgency must be ROUTINE, MODERATE, HIGH_PRIORITY, or CRITICAL_URGENT. An INDETERMINATE report must use MODERATE urgency; inadequate image quality requires INDETERMINATE classification.
-- Each score maximum: lesionAppearance 2, colourAbnormality 2, surfaceTexture 2, anatomicalLocation 1, ulcerationOrGrowth 2, visibleWarningSigns 1. totalScore must equal the sum of non-null scores. If any parameter is null, riskClassification must be UNAVAILABLE. Otherwise map totals 0–2 LOW_VISUAL_CONCERN, 3–5 MODERATE_VISUAL_CONCERN, 6–8 HIGH_VISUAL_CONCERN, 9–10 VERY_HIGH_VISUAL_CONCERN.
+- imageQuality must be ADEQUATE, LIMITED, or INADEQUATE. urgency must be ROUTINE, MODERATE, HIGH_PRIORITY, or CRITICAL_URGENT. An INDETERMINATE oral report requires at least MODERATE urgency; keep higher urgency supported by history; inadequate image quality requires INDETERMINATE classification.
+- Each score maximum: lesionAppearance 2, colourAbnormality 2, surfaceTexture 2, anatomicalLocation 1, ulcerationOrGrowth 2, visibleWarningSigns 1. totalScore must be null for an incomplete rubric, otherwise the sum. If any parameter is null, riskClassification must be UNAVAILABLE. Otherwise map totals 0–2 LOW_VISUAL_CONCERN, 3–5 MODERATE_VISUAL_CONCERN, 6–8 HIGH_VISUAL_CONCERN, 9–10 VERY_HIGH_VISUAL_CONCERN.
 
 Populate every field with the actual image analysis or the appropriate unavailable/indeterminate statement. Do not copy these field names, type descriptions, example values, or instructions into the report text.`;
 }
@@ -125,7 +128,7 @@ function isValidScreeningScore(score) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
     if (typeof item.rationale !== 'string' || !item.rationale.trim()) return false;
     if (item.score === null) {
-      if (!/unavailable|cannot be assessed|not visible/i.test(item.rationale)) return false;
+      if (!/unavailable|cannot (?:be assessed|assess)|not visible/i.test(item.rationale)) return false;
       continue;
     }
     if (!Number.isInteger(item.score) || item.score < 0 || item.score > maximum) return false;
@@ -133,7 +136,8 @@ function isValidScreeningScore(score) {
     available += 1;
   }
   const expectedTotal = available ? total : null;
-  if (score.totalScore !== expectedTotal) return false;
+  // Accept a historic partial subtotal on read. Normalization suppresses it.
+  if (score.totalScore !== expectedTotal && !(available < SCORE_PARAMETERS.length && score.totalScore === null)) return false;
   const expectedRisk = available < SCORE_PARAMETERS.length
     ? 'UNAVAILABLE'
     : expectedTotal <= 2
@@ -158,7 +162,7 @@ export function isValidOralScreeningReport(report) {
   if (!ORAL_SCREENING_CLASSIFICATIONS.includes(report.classification)) return false;
   if (!IMAGE_QUALITY_LEVELS.includes(report.imageQuality)) return false;
   if (!URGENCY_LEVELS.includes(report.urgency)) return false;
-  if (report.classification === 'INDETERMINATE' && report.urgency !== 'MODERATE') return false;
+  if (report.classification === 'INDETERMINATE' && report.urgency === 'ROUTINE') return false;
   if (report.imageQuality === 'INADEQUATE' && report.classification !== 'INDETERMINATE') return false;
   if (!report.isOralCavityImage && (
     report.classification !== 'INDETERMINATE' ||
@@ -192,16 +196,21 @@ export function isValidOralScreeningReport(report) {
 export function normalizeOralScreeningReport(report) {
   if (!isValidOralScreeningReport(report)) return null;
   const normalized = Object.fromEntries(REPORT_FIELDS.map((field) => [field, report[field]]));
+  if (/^[a-f0-9]{64}$/.test(report.imageSha256 || '')) normalized.imageSha256 = report.imageSha256;
   if (typeof normalized.imageRejectionReason !== 'string' || !normalized.imageRejectionReason.trim()) {
     normalized.imageRejectionReason = 'None';
   }
+  if (normalized.screeningScore.riskClassification === 'UNAVAILABLE') normalized.screeningScore = { ...normalized.screeningScore, totalScore:null };
   return normalized;
 }
 
 export function getOralScreeningErrorMessage(error) {
   const code = error?.code || '';
   const status = Number(error?.status || 0);
-  if (code === 'UNSUITABLE_ORAL_IMAGE' || status === 422 || code === 'INVALID_REPORT') {
+  if (code === 'MISSING_IMAGE') return 'Select a photo before running screening.';
+  if (code === 'UNREADABLE_IMAGE') return 'Choose another photo or re-export it as JPEG, PNG or WebP.';
+  if (code === 'INVALID_REPORT') return 'The screening service returned an incomplete report. Retry screening.';
+  if (code === 'UNSUITABLE_ORAL_IMAGE' || status === 422) {
     return "We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.";
   }
   if (code === 'AI_TIMEOUT' || status === 504) {

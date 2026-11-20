@@ -99,14 +99,14 @@ export default function OralScreeningReport({ report, isDemo = false }) {
         {score ? (
           <>
             <div style={{ marginBottom: '8px', fontWeight: 800 }}>
-              {score.riskClassification === 'UNAVAILABLE' && score.totalScore !== null ? 'Partial total' : 'Total'}: {score.totalScore === null ? 'Unavailable' : `${score.totalScore}/10`} — {RISK_LABELS[score.riskClassification] || 'Unavailable'}
+              Total: {score.riskClassification === 'UNAVAILABLE' || score.totalScore === null ? 'Unavailable' : `${score.totalScore}/10`} — {RISK_LABELS[score.riskClassification] || 'Unavailable'}
             </div>
             <div style={{ display: 'grid', gap: '6px' }}>
               {SCORE_ITEMS.map(([key, label]) => {
                 const item = score[key];
                 return (
                   <div key={key} style={{ padding: '7px 9px', borderRadius: '6px', background: '#f8fafc' }}>
-                    <strong>{label}: {item?.score === null || item?.score === undefined ? 'Unavailable' : item.score}</strong>
+                    <strong>{label}: {item?.score === null || item?.score === undefined ? 'Cannot assess' : item.score}</strong>
                     <div>{item?.rationale || 'Unavailable from this image.'}</div>
                   </div>
                 );

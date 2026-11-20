@@ -754,6 +754,14 @@ export default function PatientIntakeView({
             sectionNumber="4"
             habitsSummary={[
               formData.chewingTobacco && 'Tobacco Chewing',
+              formData.persistentUlcer && 'Reported oral ulcer >14 days',
+              formData.redPatch && 'Reported red patch',
+              formData.whitePatch && 'Reported white patch',
+              formData.trismus && 'Reported restricted mouth opening',
+              formData.burningSensation && 'Reported burning',
+              formData.bleedingOrGrowth && 'Reported pain / bleeding / growth (combined checkbox)',
+              formData.dysphagia && 'Reported swallowing difficulty',
+              formData.symptomDurationWeeks && `Reported symptom duration: ${formData.symptomDurationWeeks} weeks`,
               formData.reverseSmoking && 'Reverse Smoking (Adda Poga)',
               formData.arecaNut && 'Areca Nut / Betel Quid',
               formData.alcoholConsumption && 'Alcohol Consumption',
