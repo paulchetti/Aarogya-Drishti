@@ -17,3 +17,33 @@
 .oral-grid>div { background:#f4f8fa; padding:8px; border-radius:6px }
 .oral-synoptic footer { font-size:12px; background:#fff8ef }
 @media(max-width:760px){.oral-columns{grid-template-columns:1fr}}
+.oral-synoptic {font-family:Arial,sans-serif;color:#162239;margin-top:20px}
+.oral-synoptic header {align-items:center;padding:14px 22px;background:linear-gradient(110deg,#fff0cb,#fff8eb);border-color:#f49b27}
+.oral-synoptic header>div,.oral-synoptic h4,.oral-synoptic footer,.oral-grid>div {display:flex;align-items:center;gap:10px}
+.oral-synoptic svg {flex:none;width:22px;height:22px;color:#ed7300}
+.oral-synoptic header svg {width:32px;height:32px;color:inherit}
+.oral-synoptic header>div:first-child strong {text-transform:uppercase;font-size:clamp(15px,1.4vw,23px)}
+.oral-synoptic header[data-tier=MODERATE] strong {color:#bd4c00}
+.oral-synoptic header>div:nth-child(2) {border-inline-start:1px solid #ceab7e;padding-inline-start:18px}
+.oral-synoptic header b,.oral-synoptic header strong {font-size:18px}
+.oral-synoptic header b+strong {display:inline}
+.oral-synoptic header small {font-size:13px}
+.oral-quality {padding:7px 16px;border:1px solid currentColor;border-radius:10px;background:#fff6df;color:#875400;text-transform:uppercase}
+.oral-quality[data-quality=ADEQUATE] {background:#eaf8f3;color:#006d60}
+.oral-columns {grid-template-columns:minmax(0,45fr) minmax(0,54fr);gap:14px;margin-top:14px}
+.oral-synoptic article {padding:8px;margin-bottom:9px}
+.oral-synoptic h4 {text-transform:uppercase;background:#fff4e8;padding:6px 9px;border-radius:5px;font-size:15px}
+.oral-synoptic dl {gap:2px 8px}
+.oral-synoptic dt,.oral-synoptic dd {padding:4px 7px;border-bottom:1px solid #e0e5ec}
+.oral-synoptic dt {background:#f4f6f8}
+.oral-synoptic .oral-action h4 {background:#dcecff;color:#16478c}
+.oral-action li {font-weight:650;color:#124e94}
+.oral-rubric {display:flex;flex-direction:column}
+.oral-grid {gap:12px}
+.oral-grid>div {background:white;border:1px solid #c4d1df;border-radius:9px;padding:12px}
+.oral-grid svg {color:#037b72}
+.oral-grid strong {margin-left:auto;border-radius:6px;background:#e4f3ef;padding:6px 10px}
+.oral-rubric .oral-checks {margin-top:auto;background:#e9f6f2;border:0;font-size:12px}
+.oral-rubric .oral-checks legend {float:left;font-weight:bold;margin:6px}
+.oral-synoptic footer {border-color:#ffbb83;color:#883900}
+@media(max-width:760px){.oral-columns{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}.oral-rubric .oral-checks{margin-top:12px}}

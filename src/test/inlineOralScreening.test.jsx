@@ -165,7 +165,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).not.toHaveProperty('site');
     expect(await screen.findByRole('heading', { name: 'Synoptic lesion summary' })).toBeInTheDocument();
     expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Six-point visual rubric' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Auditable 6-point visual rubric' })).toBeInTheDocument();
 
     // Submit the registration form
     await user.click(screen.getByRole('button', { name: /Register & Auto-Route to PHC/i }));

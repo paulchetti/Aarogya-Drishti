@@ -343,6 +343,18 @@ export default function InlineOralScreeningSection({
     }
   };
 
+  const historyChecks = (
+    <fieldset disabled={analyzing} className="oral-checks">
+          <legend>Quick pre-scan checks</legend>
+          {['Tobacco', 'Gutka / areca / betel quid', 'Alcohol', 'Sharp tooth', 'Duration >2 weeks'].map(label =>
+            <label key={label}><input type="checkbox" checked={checks.includes(label)} onChange={event => {
+              setChecks(event.target.checked ? [...checks, label] : checks.filter(item => item !== label));
+              setGeminiResult(null);
+            }} /> {label}</label>)}
+          <small>Unchecked = unreported</small>
+        </fieldset>
+  );
+
   const handleRunAnalysis = async () => {
     if (!capturedImage) return;
 
@@ -781,17 +793,7 @@ export default function InlineOralScreeningSection({
       )}
 
       {/* Captured Photo Preview & Trigger Analysis */}
-      {capturedImage && (
-        <fieldset disabled={analyzing} className="oral-checks">
-          <legend>Pre-scan history · select reported factors</legend>
-          {['Tobacco', 'Gutka / areca / betel quid', 'Alcohol', 'Sharp tooth', 'Duration >2 weeks'].map(label =>
-            <label key={label}><input type="checkbox" checked={checks.includes(label)} onChange={event => {
-              setChecks(event.target.checked ? [...checks, label] : checks.filter(item => item !== label));
-              setGeminiResult(null);
-            }} /> {label}</label>)}
-          <small>Unchecked = unreported</small>
-        </fieldset>
-      )}
+      {capturedImage && !geminiResult && historyChecks}
       {capturedImage && (
         <div
           style={{
@@ -935,7 +937,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {geminiResult && <SynopticReport report={geminiResult} />}
+      {geminiResult && <SynopticReport report={geminiResult}>{historyChecks}</SynopticReport>}
     </div>
   );
 }
