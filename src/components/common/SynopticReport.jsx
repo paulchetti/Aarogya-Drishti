@@ -7,7 +7,8 @@ const icons = [CircleDot, Droplet, Layers, MapPin, Sun, AlertTriangle];
 
 const labels = ['Lesion appearance', 'Colour abnormality', 'Surface and texture', 'Anatomical location', 'Ulceration or growth', 'Visible warning signs'];
 
-export default function SynopticReport({ report, children }) {
+export default function SynopticReport({ report }) {
+  const differentials = [...new Set(report.possibleConditions?.length ? report.possibleConditions : report.differentialConsiderations || [])];
   const limited = report.imageQuality === 'INADEQUATE' || report.classification === 'INDETERMINATE';
   const urgent = ['HIGH_PRIORITY', 'CRITICAL_URGENT'].includes(report.urgency) ||
     ['SUSPICIOUS_MALIGNANCY', 'OPMD_HIGH_RISK'].includes(report.classification);
@@ -28,10 +29,12 @@ export default function SynopticReport({ report, children }) {
         <dt>Morphology</dt><dd>{report.clinicalObservation || report.clinicalCaseDescription}</dd>
         <dt>Red flags seen</dt><dd>{report.warningSigns?.join(' ')}</dd>
       </dl></article>
-      <article><h4><List/>Clinical differentials (not diagnoses)</h4>{list(report.possibleConditions || report.differentialConsiderations)}</article>
       <article className="oral-action"><h4><CalendarDays/>Actionable next steps</h4>{limited && <p>{report.imageRejectionReason === 'None' ? 'Clinician review required.' : report.imageRejectionReason}</p>}{list(report.clinicalActionPlan)}</article>
     </div><article className="oral-rubric"><h4><Award/>Auditable 6-point visual rubric</h4><div className="oral-grid">{SCORE_PARAMETERS.map(([key,max],i) => { const Icon = icons[i]; return (
-      <div key={key} title={limited ? undefined : score?.[key]?.rationale}><Icon/><b>{labels[i]}</b><strong>{limited || score?.[key]?.score == null ? 'Unavailable' : score[key].score + '/' + max}</strong></div>); })}</div>{children}</article></div>
+      <div key={key} title={limited ? undefined : score?.[key]?.rationale}><Icon/><b>{labels[i]}</b><strong>{limited || score?.[key]?.score == null ? 'Unavailable' : score[key].score + '/' + max}</strong></div>); })}</div>
+      <section className="oral-differentials"><h4><List/>Clinical differentials</h4>
+        <p>{differentials.join('; ') || 'Cause uncertain from this photograph.'}</p>
+      </section></article></div>
     <footer><Info/>Visual screening only — cannot assess induration (palpation), lesion chronicity, or cervical lymph nodes. Not a diagnostic test; biopsy is required for confirmation.</footer>
   </section>;
 }
