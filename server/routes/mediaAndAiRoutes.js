@@ -274,6 +274,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
 
   const rawBase64 = imageMatch[2];
   const clinicalSystemPrompt = buildOralScreeningPrompt({
+    references: db.prepare('SELECT title, source_url, guidance FROM oral_knowledge ORDER BY source_url').all(),
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });

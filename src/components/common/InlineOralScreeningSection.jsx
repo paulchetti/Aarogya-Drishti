@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
-import OralScreeningReport from './OralScreeningReport';
+import SynopticReport from './SynopticReport';
 import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { formatClinicianSignature } from '../../services/sessionService';
@@ -61,53 +61,6 @@ export function buildInlinePatientScreeningFields({
   };
 }
 
-function getBadgeStyle(classification) {
-  switch (classification) {
-    case 'SUSPICIOUS_MALIGNANCY':
-      return {
-        bg: '#fee2e2',
-        text: '#b91c1c',
-        border: '#f87171',
-        label: 'SUSPICIOUS VISUAL APPEARANCE — PROMPT CLINICIAN REVIEW',
-      };
-    case 'OPMD_HIGH_RISK':
-      return {
-        bg: '#ffedd5',
-        text: '#c2410c',
-        border: '#fb923c',
-        label: 'POTENTIALLY HIGH-RISK APPEARANCE — CLINICIAN REVIEW',
-      };
-    case 'OPMD_LOW_RISK':
-      return {
-        bg: '#fef3c7',
-        text: '#b45309',
-        border: '#fcd34d',
-        label: 'POSSIBLE ORAL MUCOSAL DISORDER — CLINICIAN REVIEW',
-      };
-    case 'BENIGN':
-      return {
-        bg: '#e0f2fe',
-        text: '#0369a1',
-        border: '#7dd3fc',
-        label: 'ℹ️ BENIGN ORAL LESION',
-      };
-    case 'NORMAL':
-      return {
-        bg: '#dcfce7',
-        text: '#15803d',
-        border: '#86efac',
-        label: 'NO ABNORMALITY VISIBLE IN THIS IMAGE',
-      };
-    case 'INDETERMINATE':
-    default:
-      return {
-        bg: '#e2e8f0',
-        text: '#334155',
-        border: '#94a3b8',
-        label: 'INDETERMINATE — CLINICIAN REVIEW NEEDED',
-      };
-  }
-}
 
 export default function InlineOralScreeningSection({
   sectionNumber = '4',
@@ -128,6 +81,8 @@ export default function InlineOralScreeningSection({
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [geminiResult, setGeminiResult] = useState(null);
+  const [checks, setChecks] = useState([]);
+  useEffect(() => { setChecks([]); }, [resetKey]);
   const [qualityStats, setQualityStats] = useState({
     lighting: 'Not assessed',
     brightness: null,
@@ -396,7 +351,7 @@ export default function InlineOralScreeningSection({
     setGeminiResult(null);
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, {
-        habits: habitsSummary || 'Not reported',
+        habits: [habitsSummary, ...checks].filter(Boolean).join('; ') || 'Not reported',
       });
       if (!isValidOralScreeningReport(result)) {
         const err = new Error('The screening service returned an incomplete report. Please retry.');
@@ -411,7 +366,6 @@ export default function InlineOralScreeningSection({
     }
   };
 
-  const badge = geminiResult ? getBadgeStyle(geminiResult.classification) : null;
   const sectionHeading =
     title ||
     (language === 'te'
@@ -828,6 +782,17 @@ export default function InlineOralScreeningSection({
 
       {/* Captured Photo Preview & Trigger Analysis */}
       {capturedImage && (
+        <fieldset disabled={analyzing} className="oral-checks">
+          <legend>Pre-scan history · select reported factors</legend>
+          {['Tobacco', 'Gutka / areca / betel quid', 'Alcohol', 'Sharp tooth', 'Duration >2 weeks'].map(label =>
+            <label key={label}><input type="checkbox" checked={checks.includes(label)} onChange={event => {
+              setChecks(event.target.checked ? [...checks, label] : checks.filter(item => item !== label));
+              setGeminiResult(null);
+            }} /> {label}</label>)}
+          <small>Unchecked = unreported</small>
+        </fieldset>
+      )}
+      {capturedImage && (
         <div
           style={{
             marginTop: '12px',
@@ -970,57 +935,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {/* Inline AI Screening Result */}
-      {geminiResult && (
-        <div style={{ marginTop: '12px' }}>
-          <div
-            role="note"
-            style={{
-              background: '#fff7ed',
-              border: '1px solid #fed7aa',
-              padding: '8px 11px',
-              borderRadius: '8px',
-              marginBottom: '10px',
-              fontSize: '11px',
-              color: '#9a3412',
-              lineHeight: 1.45,
-            }}
-          >
-            <strong>AI-assisted visual screening, not a diagnosis.</strong> This image cannot confirm or rule out cancer or replace an in-person clinician examination.
-          </div>
-
-          {badge && (
-            <div
-              style={{
-                background: badge.bg,
-                border: `1.5px solid ${badge.border}`,
-                color: badge.text,
-                borderRadius: '10px',
-                padding: '10px 12px',
-                marginBottom: '10px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
-              <div style={{ flex: 1, minWidth: '200px' }}>
-                <div style={{ fontSize: '11px', fontWeight: 800 }}>{badge.label}</div>
-                <div style={{ fontSize: '12.5px', fontWeight: 800, marginTop: '2px' }}>
-                  {geminiResult.clinicalImpression}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '10px', fontWeight: 700, opacity: 0.85 }}>IMAGE QUALITY</div>
-                <div style={{ fontSize: '12.5px', fontWeight: 900 }}>{geminiResult.imageQuality}</div>
-              </div>
-            </div>
-          )}
-
-          <OralScreeningReport report={geminiResult} isDemo={isSampleImage} />
-        </div>
-      )}
+      {geminiResult && <SynopticReport report={geminiResult} />}
     </div>
   );
 }

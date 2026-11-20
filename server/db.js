@@ -1,3 +1,4 @@
+import { initializeOralKnowledge } from './oralKnowledge.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
+initializeOralKnowledge(db);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
