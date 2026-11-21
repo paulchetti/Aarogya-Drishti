@@ -149,6 +149,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
 
     // Fill required fields using Demo Case loader button
     await user.click(screen.getByRole('button', { name: /Load 46yo Demo Case/i }));
+    await user.click(screen.getByRole('checkbox', {name:/I smoke beedis or cigarettes/i}));
 
     // Upload a real oral photo via hidden file input
     const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
@@ -163,7 +164,13 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(mocks.analyzeOralLesionWithGemini).toHaveBeenCalledTimes(1);
     expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).toEqual({ habits: expect.any(String) });
     expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).not.toHaveProperty('site');
-    expect(await screen.findByRole('heading', { name: 'Synoptic lesion summary' })).toBeInTheDocument();
+    const history = mocks.analyzeOralLesionWithGemini.mock.calls[0][1].habits;
+    expect(history).toContain('I smoke beedis or cigarettes');
+    expect(history).toContain('Reported symptom: A white patch');
+    expect(history).not.toContain('A red patch');
+    expect(await screen.findByRole('heading', { name: /SOAP · Oncology triage/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name:'Clinical parameters'})).toBeInTheDocument();
+    expect(screen.queryByText('Quick pre-scan checks')).toBeNull();
     expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Auditable 6-point visual rubric' })).toBeInTheDocument();
 

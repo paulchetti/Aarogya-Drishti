@@ -77,7 +77,14 @@ export default function InlineOralScreeningSection({
 
   const [capturedImage, updatePreview] = useState(null);
   const photoVersion = useRef(0);
+  useEffect(() => {
+    photoVersion.current++;
+    setGeminiResult(null);
+    setAnalyzing(false);
+  }, [habitsSummary]);
   function setCapturedImage(image) {
+    setLengthMm('');
+    setWidthMm('');
     photoVersion.current++;
     setAnalyzing(false);
     setGeminiResult(null);
@@ -88,8 +95,8 @@ export default function InlineOralScreeningSection({
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [geminiResult, setGeminiResult] = useState(null);
-  const [checks, setChecks] = useState([]);
-  useEffect(() => { setChecks([]); }, [resetKey]);
+  const [lengthMm,setLengthMm] = useState('');
+  const [widthMm,setWidthMm] = useState('');
   const [qualityStats, setQualityStats] = useState({
     lighting: 'Not assessed',
     brightness: null,
@@ -350,18 +357,6 @@ export default function InlineOralScreeningSection({
     }
   };
 
-  const historyChecks = (
-    <fieldset disabled={analyzing} className="oral-checks">
-          <legend>Quick pre-scan checks</legend>
-          {['Tobacco', 'Gutka / areca / betel quid', 'Alcohol', 'Sharp tooth', 'Duration >2 weeks'].map(label =>
-            <label key={label}><input type="checkbox" checked={checks.includes(label)} onChange={event => {
-              setChecks(event.target.checked ? [...checks, label] : checks.filter(item => item !== label));
-              setGeminiResult(null);
-            }} /> {label}</label>)}
-          <small>Unchecked = unreported</small>
-        </fieldset>
-  );
-
   const handleRunAnalysis = async () => {
     if (!capturedImage) return;
     const version = ++photoVersion.current;
@@ -371,7 +366,7 @@ export default function InlineOralScreeningSection({
     setGeminiResult(null);
     try {
       const result = await analyzeOralLesionWithGemini(capturedImage, {
-        habits: [habitsSummary, ...checks].filter(Boolean).join('; ') || 'Not reported',
+        habits: habitsSummary || 'Not reported',
       });
       if (version !== photoVersion.current) return;
       if (!isValidOralScreeningReport(result)) {
@@ -379,7 +374,8 @@ export default function InlineOralScreeningSection({
         err.code = 'INVALID_REPORT';
         throw err;
       }
-      setGeminiResult(result);
+      setGeminiResult({...result, reportedHistory: habitsSummary || 'History unreported',
+        ...(Number(lengthMm)>0 && Number(widthMm)>0 && { measuredDimensionsMm: [Number(lengthMm),Number(widthMm)] })});
     } catch (error) {
       if (version === photoVersion.current) setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
@@ -802,7 +798,12 @@ export default function InlineOralScreeningSection({
       )}
 
       {/* Captured Photo Preview & Trigger Analysis */}
-      {capturedImage && !geminiResult && historyChecks}
+      {capturedImage && !geminiResult && <fieldset className="oral-checks" disabled={analyzing}>
+        <legend>Clinician measurement (optional)</legend>
+        <label>Length (mm) <input type="number" min="0.01" step="any" value={lengthMm} onChange={e=>setLengthMm(e.target.value)}/></label>
+        <label>Width (mm) <input type="number" min="0.01" step="any" value={widthMm} onChange={e=>setWidthMm(e.target.value)}/></label>
+        <small>Enter both dimensions only if measured in person.</small>
+      </fieldset>}
       {capturedImage && (
         <div
           style={{
@@ -946,7 +947,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {geminiResult && <SynopticReport report={geminiResult}>{historyChecks}</SynopticReport>}
+      {geminiResult && <SynopticReport report={geminiResult}/>}
     </div>
   );
 }

@@ -101,6 +101,7 @@ const ORAL_SCREENING_RESPONSE_SCHEMA = {
     urgency: { type: 'STRING', enum: ['ROUTINE', 'MODERATE', 'HIGH_PRIORITY', 'CRITICAL_URGENT'] },
     urgencyLabel: { type: 'STRING' },
     anatomicalSite: { type: 'STRING' },
+    opmdMapping: { type: 'STRING' },
     visualBiomarkers: { type: 'ARRAY', items: { type: 'STRING' } },
     differentialConsiderations: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
       interpretation: { type: 'STRING' }, finding: { type: 'STRING' },
@@ -137,7 +138,7 @@ const ORAL_SCREENING_RESPONSE_SCHEMA = {
     'isOralCavityImage', 'imageRejectionReason', 'classification', 'categoryName',
     'clinicalImpression', 'clinicalObservation',
     'clinicalSignificance', 'imageQuality', 'urgency',
-    'urgencyLabel', 'anatomicalSite', 'visualBiomarkers', 'differentialConsiderations',
+    'urgencyLabel', 'anatomicalSite', 'opmdMapping', 'visualBiomarkers', 'differentialConsiderations',
     'riskFactors', 'warningSigns', 'clinicalActionPlan',
     'riskFactorCorrelation', 'summaryNarrative', 'screeningScore',
   ],

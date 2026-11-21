@@ -10,7 +10,7 @@ import {
   getSessionVerificationStatus,
 } from './apiClient.js';
 
-export const ITDA_PADERU_MANDALS = [
+const districtDirectory = [
   {
     mandal: 'G. Madugula',
     mandalTe: 'జి. మాడుగుల',
@@ -683,7 +683,28 @@ export const ITDA_PADERU_MANDALS = [
   },
 ];
 
-export const ASR_DISTRICT_MANDALS = ITDA_PADERU_MANDALS;
+export const ASR_DISTRICT_MANDALS = districtDirectory;
+const tribalPhcs = {
+  Ananthagiri: ['Ananthagiri', 'Bheemavaram', 'Lungaparthi', 'Pinakota'],
+  'Araku Valley': ['Gannela', 'Madagada', 'Sunkarametta'],
+  Chintapalle: ['Korukonda', 'Lambasingi', 'Lothugedda', 'Tajangi'],
+  Dumbriguda: ['Dumbriguda', 'Killoguda'],
+  'G. Madugula': ['Gemmili', 'G. Madugula'],
+  Hukumpeta: ['Hukumpeta', 'Uppa'],
+  Koyyuru: ['Downooru', 'Kantaram', 'Rajendrapalem', 'U. Cheedipalem'],
+  Munchingiputtu: ['Kilagada', 'Labburu'],
+  Paderu: ['Edulapalem', 'Minumuluru'],
+  PedaBayalu: ['Gomangi', 'Pedabayalu', 'Rudakota'],
+  'Gudem Kotha Veedhi': ['Darakonda', 'Gudem Kotha Veedhi', 'Jerrila', 'Pedavalasa', 'Raghavendra Nagar', 'Sapparla', 'Sileru'],
+};
+const legacyNames = { Chintapalle: 'Chintapalli', 'Gudem Kotha Veedhi': 'G.K. Veedhi', PedaBayalu: 'Pedabayalu' };
+export const ITDA_PADERU_MANDALS = Object.entries(tribalPhcs).map(([mandal, names]) => {
+  const record = districtDirectory.find(row => row.mandal === (legacyNames[mandal] || mandal));
+  const phcs = names.map(name => name.toLowerCase() === mandal.toLowerCase()
+    ? { ...record.phc, name: name + ' Primary Health Centre' }
+    : { id: 'PHC-' + name.toUpperCase().replace(/[^A-Z0-9]+/g, '-'), name: name + ' Primary Health Centre', nameTe: name });
+  return { ...record, mandal, phcs, phc: phcs.find(p => p.id === record.phc.id) || phcs[0] };
+});
 
 // Designated Tertiary Specialist Center for all ITDA Paderu referrals
 export const TERTIARY_SPECIALIST_CENTER = {
@@ -1366,12 +1387,12 @@ export function cachePatientRecordFromServer(patient) {
 }
 
 // Resolve designated ANM and PHC based on Mandal and Village (Module A)
-export function resolveGeoRouting(mandalName, villageName) {
+export function resolveGeoRouting(mandalName, villageName, phcId) {
   const mandalObj = ITDA_PADERU_MANDALS.find(
-    (m) => m.mandal.toLowerCase() === (mandalName || '').toLowerCase()
-  );
+    (m) => [m.mandal, legacyNames[m.mandal]].some(name => name && name.toLowerCase() === (mandalName || '').toLowerCase())
+  ) || districtDirectory.find(m => m.mandal === mandalName);
   if (!mandalObj) {
-    const defaultMandal = ITDA_PADERU_MANDALS[0];
+    const defaultMandal = ITDA_PADERU_MANDALS.find(m => m.mandal === 'G. Madugula');
     return {
       phc: defaultMandal.phc,
       anm: defaultMandal.villages[0].anm,
@@ -1385,7 +1406,7 @@ export function resolveGeoRouting(mandalName, villageName) {
     mandalObj.villages[0];
 
   return {
-    phc: mandalObj.phc,
+    phc: mandalObj.phcs?.find(p => p.id === phcId) || mandalObj.phc,
     anm: villageObj.anm,
     panchayat: villageObj.panchayat,
     tertiaryHospital: TERTIARY_SPECIALIST_CENTER,
@@ -1430,7 +1451,7 @@ export function registerPatient(patientFormData) {
 
   const nextSeq = 1000 + all.length + 1;
   const newId = `ADP-2026-${nextSeq}`;
-  const routing = resolveGeoRouting(patientFormData.mandal, patientFormData.village);
+  const routing = resolveGeoRouting(patientFormData.mandal, patientFormData.village, patientFormData.phcId);
 
   const newPatient = {
     id: newId,

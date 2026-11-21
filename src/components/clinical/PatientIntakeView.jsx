@@ -28,6 +28,22 @@ import InlineOralScreeningSection, {
   buildInlinePatientScreeningFields,
 } from '../common/InlineOralScreeningSection';
 
+const habitChoices = [
+  ['chewingTobacco','chewing_tobacco','I chew tobacco (gutka, khaini or paan with tobacco)','గుట్కా, ఖైనీ లేదా పొగాకు పాన్ నములుతాను'],
+  ['bidiSmoking','bidi_smoking','I smoke beedis or cigarettes','బీడీలు లేదా సిగరెట్లు తాగుతాను'],
+  ['reverseSmoking','reverse_smoking','I smoke a chutta with the lit end inside my mouth (adda poga)','చుట్ట కాలే వైపు నోట్లో పెట్టుకుని తాగుతాను (అడ్డ పొగ)'],
+  ['arecaNut','areca_nut','I chew vakka (supari), alone or in paan','వక్కను విడిగా లేదా పాన్‌లో నములుతాను'],
+  ['alcoholConsumption','alcohol','I drink alcohol','మద్యం తాగుతాను'],
+];
+const symptomChoices = [
+  ['persistentUlcer','persistent_ulcer','A mouth sore for more than two weeks','రెండు వారాలకు పైగా తగ్గని నోటి పుండు'],
+  ['whitePatch','white_patch','A white patch inside my cheek or on my tongue','బుగ్గ లోపల లేదా నాలుక మీద తెల్ల మచ్చ'],
+  ['redPatch','red_patch','A red patch in my mouth','నోట్లో ఎర్ర మచ్చ'],
+  ['trismus','trismus','It is hard to open my mouth wide','నోరు బాగా తెరవడం కష్టం'],
+  ['burningSensation','burning','My mouth burns when I eat spicy food','కారం తింటే నోరు మండుతుంది'],
+  ['bleedingOrGrowth','growth','Pain, bleeding or a lump in my mouth','నోట్లో నొప్పి, రక్తం రావడం లేదా గడ్డ'],
+];
+
 export default function PatientIntakeView({
   onStartTeleconsult,
   currentUser = null,
@@ -59,7 +75,7 @@ export default function PatientIntakeView({
     guardian: '',
     abhaId: '14-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.floor(1000 + Math.random() * 9000),
     mandal: 'G. Madugula',
-    village: 'G. Madugula',
+    village: '',
     // Exposure Habits
     chewingTobacco: false,
     chewingTobaccoYears: '',
@@ -97,18 +113,15 @@ export default function PatientIntakeView({
   }, []);
 
   // Compute live geo-routing preview based on chosen Mandal and Village
-  const routing = resolveGeoRouting(formData.mandal, formData.village);
-
-  const availableVillages =
-    ITDA_PADERU_MANDALS.find((m) => m.mandal === formData.mandal)?.villages || [];
+  const routing = resolveGeoRouting(formData.mandal, formData.village, formData.phcId);
 
   const handleMandalChange = (e) => {
     const newMandal = e.target.value;
-    const vList = ITDA_PADERU_MANDALS.find((m) => m.mandal === newMandal)?.villages || [];
     setFormData((prev) => ({
       ...prev,
       mandal: newMandal,
-      village: vList[0]?.village || '',
+      phcId: '',
+      village: '',
     }));
   };
 
@@ -120,6 +133,19 @@ export default function PatientIntakeView({
     }));
   };
 
+  const exposureHistory = habitChoices.filter(([key]) => formData[key]).map(([key,type,label,labelTe]) => ({
+    type,label,labelTe,active:true,
+    ...(key === 'chewingTobacco' && formData.chewingTobaccoFreq && {frequencyPerDay:formData.chewingTobaccoFreq}),
+    ...(formData[key+'Years'] && {durationYears:formData[key+'Years']}),
+  }));
+  const symptoms = symptomChoices.filter(([key]) => formData[key]).map(([,type,label,labelTe]) => ({
+    type,label,labelTe,...(formData.symptomDurationWeeks && {durationWeeks:formData.symptomDurationWeeks}),
+  }));
+  const reportedHistory = [
+    ...exposureHistory.map(h=>[h.label,h.durationYears && h.durationYears+' years',h.frequencyPerDay].filter(Boolean).join(', ')),
+    ...symptoms.map(s=>'Reported symptom: '+s.label+(s.durationWeeks ? ' ('+s.durationWeeks+' weeks)' : '')),
+  ].join('; ');
+
   const handleRegisterPatient = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.contact) {
@@ -128,122 +154,6 @@ export default function PatientIntakeView({
     }
     setFormError('');
     setIsSubmitting(true);
-
-    // Prepare structured exposure habits
-    const exposureHistory = [];
-    if (formData.chewingTobacco) {
-      exposureHistory.push({
-        type: 'chewing_tobacco',
-        label: 'Tobacco Chewing (Gutkha/Khaini)',
-        labelTe: 'పొగాకు నమలడం (గుట్కా/ఖైనీ)',
-        durationYears: formData.chewingTobaccoYears || 5,
-        frequencyPerDay: formData.chewingTobaccoFreq || '4-6 packets daily',
-        active: true,
-      });
-    }
-    if (formData.reverseSmoking) {
-      exposureHistory.push({
-        type: 'reverse_smoking',
-        label: 'Reverse Smoking (Adda Poga / Chutta)',
-        labelTe: 'రివర్స్ స్మోకింగ్ (అడ్డ పొగ / చుట్ట)',
-        durationYears: formData.reverseSmokingYears || 8,
-        active: true,
-      });
-    }
-    if (formData.arecaNut) {
-      exposureHistory.push({
-        type: 'areca_nut',
-        label: 'Areca Nut / Betel Quid without tobacco',
-        labelTe: 'వక్క / తమలపాకులు (OSMF కారణం)',
-        durationYears: 6,
-        active: true,
-      });
-    }
-    if (formData.bidiSmoking) {
-      exposureHistory.push({
-        type: 'bidi_smoking',
-        label: 'Bidi / Cigarette Smoking',
-        labelTe: 'బీడీ / సిగరెట్ తాగడం',
-        durationYears: 10,
-        active: true,
-      });
-    }
-    if (formData.alcoholConsumption) {
-      exposureHistory.push({
-        type: 'alcohol',
-        label: 'Alcohol Consumption (Synergistic Risk)',
-        labelTe: 'మద్యం సేవించడం',
-        durationYears: 5,
-        active: true,
-      });
-    }
-    if (formData.noHabits || exposureHistory.length === 0) {
-      exposureHistory.push({
-        type: 'none',
-        label: 'Non-User / No known habits',
-        labelTe: 'ఏ అలవాట్లు లేని వ్యక్తి',
-        active: false,
-      });
-    }
-
-    // Prepare symptoms
-    const symptoms = [];
-    if (formData.persistentUlcer) {
-      symptoms.push({
-        type: 'persistent_ulcer',
-        label: 'Persistent Ulcer > 14 Days',
-        labelTe: '14 రోజులకు పైగా తగ్గని పుండు',
-        durationWeeks: formData.symptomDurationWeeks || 3,
-      });
-    }
-    if (formData.whitePatch) {
-      symptoms.push({
-        type: 'white_patch',
-        label: 'White Patch (Leukoplakia)',
-        labelTe: 'తెల్లటి మచ్చ (ల్యూకోప్లాకియా)',
-        durationWeeks: formData.symptomDurationWeeks || 8,
-      });
-    }
-    if (formData.redPatch) {
-      symptoms.push({
-        type: 'red_patch',
-        label: 'Red Mucosal Patch (Erythroplakia)',
-        labelTe: 'ఎర్రటి మచ్చ (ఎరిత్రోప్లాకియా)',
-        durationWeeks: formData.symptomDurationWeeks || 4,
-      });
-    }
-    if (formData.trismus) {
-      symptoms.push({
-        type: 'trismus',
-        label: 'Restricted Mouth Opening (Trismus < 3 fingers)',
-        labelTe: 'నోరు తెరవలేకపోవడం (ట్రిస్మస్)',
-        durationWeeks: formData.symptomDurationWeeks || 12,
-      });
-    }
-    if (formData.burningSensation) {
-      symptoms.push({
-        type: 'burning',
-        label: 'Burning Sensation with Spices',
-        labelTe: 'కారంతో మంట మండే అనుభూతి',
-        durationWeeks: formData.symptomDurationWeeks || 6,
-      });
-    }
-    if (formData.bleedingOrGrowth) {
-      symptoms.push({
-        type: 'growth',
-        label: 'Unprovoked Bleeding or Growth',
-        labelTe: 'రక్తస్రావం లేదా గడ్డ / వాపు',
-        durationWeeks: formData.symptomDurationWeeks || 2,
-      });
-    }
-    if (formData.dysphagia) {
-      symptoms.push({
-        type: 'dysphagia',
-        label: 'Difficulty Swallowing (Dysphagia)',
-        labelTe: 'మింగడంలో ఇబ్బంది',
-        durationWeeks: formData.symptomDurationWeeks || 2,
-      });
-    }
 
     const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
       ...inlineScreening,
@@ -261,7 +171,8 @@ export default function PatientIntakeView({
         guardian: formData.guardian,
         abhaId: formData.abhaId,
         mandal: formData.mandal,
-        village: formData.village,
+        phcId: routing.phc.id,
+        village: formData.village.trim(),
         exposureHistory,
         symptoms,
         oralPhotos,
@@ -578,22 +489,23 @@ export default function PatientIntakeView({
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
                   {language === 'te' ? 'గ్రామం / నివాసం (Village / Habitation) *' : 'Village / Habitation *'}
                 </label>
-                <select
+                <input
+                  type="text" required pattern=".*\S.*" aria-label="Village / Habitation"
+                  placeholder={language === 'te' ? 'మీ గ్రామం పేరు నమోదు చేయండి' : 'Enter your village or habitation'}
                   name="village"
                   value={formData.village}
                   onChange={handleInputChange}
                   style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #f97316', fontSize: '13px', background: '#fff7ed', fontWeight: 700 }}
-                >
-                  {availableVillages.map((v) => (
-                    <option key={v.village} value={v.village}>
-                      {language === 'te' ? v.villageTe : v.village} ({v.panchayat})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </div>
 
             {/* Dynamic Geo-Routing Resolution Banner */}
+            <label style={{display:'block',marginTop:12}}>Primary Health Centre (PHC)
+              <select value={routing.phc.id} name="phcId" onChange={handleInputChange}>
+                {ITDA_PADERU_MANDALS.find(m => m.mandal === formData.mandal)?.phcs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
             <div
               style={{
                 marginTop: '16px',
@@ -615,7 +527,7 @@ export default function PatientIntakeView({
                   <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>
                     {language === 'te' ? routing.phc.nameTe : routing.phc.name}
                   </div>
-                  <small style={{ color: '#475569' }}>MO: {routing.phc.medicalOfficer}</small>
+                  {routing.phc.medicalOfficer && <small style={{ color: '#475569' }}>MO: {routing.phc.medicalOfficer}</small>}
                 </div>
               </div>
 
@@ -638,84 +550,17 @@ export default function PatientIntakeView({
           <div style={{ marginBottom: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', borderBottom: '2px solid #f1f5f9', paddingBottom: '8px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <AlertCircle size={20} color="#ea580c" />
-              <span>2. {language === 'te' ? 'ప్రమాదకర అలవాట్ల చరిత్ర (Exposure History - NOCR / ACS)' : 'High-Risk Habit History (Exposure - NOCR / ACS)'}</span>
+              <span>2. {language === 'te' ? 'మీకు ఏ అలవాట్లు ఉన్నాయి?' : 'Which of these do you use?'}</span>
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', background: formData.chewingTobacco ? '#ffedd5' : '#f8fafc', padding: '12px', borderRadius: '10px', border: `1.5px solid ${formData.chewingTobacco ? '#f97316' : '#e2e8f0'}`, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  name="chewingTobacco"
-                  checked={formData.chewingTobacco}
-                  onChange={handleInputChange}
-                  style={{ marginTop: '3px', accentColor: '#ea580c' }}
-                />
-                <div style={{ flex: 1 }}>
-                  <strong>{language === 'te' ? 'పొగాకు నమలడం (గుట్కా / ఖైనీ / పాన్)' : 'Tobacco Chewing (Gutkha/Khaini/Paan)'}</strong>
-                  {formData.chewingTobacco && (
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                      <input
-                        type="number"
-                        name="chewingTobaccoYears"
-                        placeholder="Years (e.g. 18)"
-                        value={formData.chewingTobaccoYears}
-                        onChange={handleInputChange}
-                        style={{ width: '50%', padding: '4px 8px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                      />
-                      <input
-                        type="text"
-                        name="chewingTobaccoFreq"
-                        placeholder="Packets/Day (e.g. 6)"
-                        value={formData.chewingTobaccoFreq}
-                        onChange={handleInputChange}
-                        style={{ width: '50%', padding: '4px 8px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', background: formData.reverseSmoking ? '#ffedd5' : '#f8fafc', padding: '12px', borderRadius: '10px', border: `1.5px solid ${formData.reverseSmoking ? '#f97316' : '#e2e8f0'}`, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  name="reverseSmoking"
-                  checked={formData.reverseSmoking}
-                  onChange={handleInputChange}
-                  style={{ marginTop: '3px', accentColor: '#ea580c' }}
-                />
-                <div style={{ flex: 1 }}>
-                  <strong>{language === 'te' ? 'రివర్స్ స్మోకింగ్ (అడ్డ పొగ / చుట్ట - గిరిజన ప్రాంతం)' : 'Reverse Smoking (Adda Poga / Chutta - Tribal Area)'}</strong>
-                  <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: '#64748b' }}>Palatal burn & high glandular dysplasia risk</p>
-                </div>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', background: formData.arecaNut ? '#ffedd5' : '#f8fafc', padding: '12px', borderRadius: '10px', border: `1.5px solid ${formData.arecaNut ? '#f97316' : '#e2e8f0'}`, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  name="arecaNut"
-                  checked={formData.arecaNut}
-                  onChange={handleInputChange}
-                  style={{ marginTop: '3px', accentColor: '#ea580c' }}
-                />
-                <div>
-                  <strong>{language === 'te' ? 'వక్క / తమలపాకులు (OSMF కారణం)' : 'Areca Nut / Betel Quid (OSMF Etiology)'}</strong>
-                  <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: '#64748b' }}>Submucous fibrosis & alkaloid toxicity</p>
-                </div>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', background: formData.alcoholConsumption ? '#ffedd5' : '#f8fafc', padding: '12px', borderRadius: '10px', border: `1.5px solid ${formData.alcoholConsumption ? '#f97316' : '#e2e8f0'}`, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  name="alcoholConsumption"
-                  checked={formData.alcoholConsumption}
-                  onChange={handleInputChange}
-                  style={{ marginTop: '3px', accentColor: '#ea580c' }}
-                />
-                <div>
-                  <strong>{language === 'te' ? 'మద్యం సేవించడం (పొగాకుతో కలిపి అధిక ప్రమాదం)' : 'Alcohol Consumption (Synergistic Risk)'}</strong>
-                  <p style={{ margin: '4px 0 0 0', fontSize: '11px', color: '#64748b' }}>Enhanced mucosal permeability</p>
-                </div>
-              </label>
+              {habitChoices.map(([key,,en,te]) => <div key={key} style={{padding:12,border:'1px solid #e2e8f0',borderRadius:10,background:formData[key]?'#ffedd5':'#f8fafc'}}>
+                <label><input type="checkbox" name={key} checked={Boolean(formData[key])} onChange={handleInputChange}/> {language==='te'?te:en}</label>
+                {key==='chewingTobacco' && formData[key] && <div>
+                  <label>{language==='te'?'ఎన్ని సంవత్సరాలు?':'How many years?'} <input type="number" min="0" name="chewingTobaccoYears" value={formData.chewingTobaccoYears} onChange={handleInputChange}/></label>
+                  <label>{language==='te'?'రోజుకు ఎంత?':'How much per day?'} <input name="chewingTobaccoFreq" value={formData.chewingTobaccoFreq} onChange={handleInputChange}/></label>
+                </div>}
+              </div>)}
             </div>
           </div>
 
@@ -723,18 +568,11 @@ export default function PatientIntakeView({
           <div style={{ marginBottom: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', borderBottom: '2px solid #f1f5f9', paddingBottom: '8px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Stethoscope size={20} color="#0d9488" />
-              <span>3. {language === 'te' ? 'నోటి లక్షణాలు (Symptoms Under Assessment)' : 'Oral Symptoms Under Assessment'}</span>
+              <span>3. {language === 'te' ? 'మీ నోట్లో ఏమైనా ఇబ్బందులు ఉన్నాయా?' : 'What have you noticed in your mouth?'}</span>
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
-              {[
-                { name: 'persistentUlcer', label: language === 'te' ? '14 రోజులకు పైగా తగ్గని పుండు' : 'Persistent Mouth Ulcer (> 14 Days)' },
-                { name: 'whitePatch', label: language === 'te' ? 'బుగ్గపై తెల్లటి మచ్చ (ల్యూకోప్లాకియా)' : 'White Patch on Cheek / Tongue (Leukoplakia)' },
-                { name: 'redPatch', label: language === 'te' ? 'ఎర్రటి మచ్చ (ఎరిత్రోప్లాకియా - హై రిస్క్)' : 'Red Mucosal Patch (Erythroplakia - High Risk)' },
-                { name: 'trismus', label: language === 'te' ? 'నోరు తెరవలేకపోవడం (ట్రిస్మస్ < 3 వేళ్ళు)' : 'Restricted Mouth Opening (Trismus < 3 fingers)' },
-                { name: 'burningSensation', label: language === 'te' ? 'కారంతో తీవ్ర మంట (Burning Sensation)' : 'Intense Burning with Spices' },
-                { name: 'bleedingOrGrowth', label: language === 'te' ? 'రక్తస్రావం లేదా గడ్డ / వాపు' : 'Local Pain / Bleeding / Visible Growth' },
-              ].map((item) => (
+              {symptomChoices.map(([name,,en,te]) => ({name,label:language==='te'?te:en})).map((item) => (
                 <label key={item.name} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: formData[item.name] ? '#ccfbf1' : '#f8fafc', padding: '10px 14px', borderRadius: '8px', border: `1.5px solid ${formData[item.name] ? '#0d9488' : '#e2e8f0'}`, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -752,14 +590,7 @@ export default function PatientIntakeView({
           {/* Section 4: Inline AI Oral Cavity Screening */}
           <InlineOralScreeningSection
             sectionNumber="4"
-            habitsSummary={[
-              formData.chewingTobacco && 'Tobacco Chewing',
-              formData.reverseSmoking && 'Reverse Smoking (Adda Poga)',
-              formData.arecaNut && 'Areca Nut / Betel Quid',
-              formData.alcoholConsumption && 'Alcohol Consumption',
-            ]
-              .filter(Boolean)
-              .join(', ')}
+            habitsSummary={reportedHistory}
             photoConsentGranted={formData.photoConsent}
             resetKey={screeningResetKey}
             onScreeningChange={setInlineScreening}

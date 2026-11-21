@@ -106,7 +106,7 @@ router.post('/patients', requireAuth, (req, res) => {
   const uniqueTag = globalThis.crypto.randomUUID().slice(0, 6).toUpperCase();
   const requestedId = !isCitizen && form.id && typeof form.id === 'string' && !getPatientObjectById(form.id) ? form.id : null;
   const newId = requestedId || `ADP-2026-${uniqueTag}`;
-  const routing = resolveGeoRouting(form.mandal, form.village);
+  const routing = resolveGeoRouting(form.mandal, form.village, form.phcId || form.assignedPhc?.id);
   const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
