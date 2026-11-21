@@ -24,18 +24,18 @@ export default function SynopticReport({ report }) {
     </header>
     <div className="oral-columns"><div>
       <article><h4><MapPin/>Clinical parameters</h4><dl>
-        <dt>Approximate lesion dimensions</dt><dd>{report.measuredDimensionsMm ? report.measuredDimensionsMm.join(' × ')+' mm (clinician measurement)' : 'Unmeasured · no calibrated scale supplied.'}</dd>
+        <dt>Approximate lesion dimensions</dt><dd>{report.measuredDimensionsMm ? report.measuredDimensionsMm.join(' × ')+' mm (clinician measurement)' : 'Unmeasured (photo has no verified scale).'}</dd>
         <dt>Anatomical sub-site</dt><dd>{report.anatomicalSite}</dd>
         <dt>OPMD mapping</dt><dd>{limited ? 'Indeterminate on this view.' : report.opmdMapping || 'Mapping unavailable for this report.'}</dd>
       </dl></article>
       <article><h4><List/>Clinical differentials (not diagnoses)</h4>{list(report.possibleConditions || report.differentialConsiderations)}</article>
     </div><article className="oral-rubric"><h4><Award/>Auditable 6-point visual rubric</h4><div className="oral-grid">{SCORE_PARAMETERS.map(([key,max],i) => { const Icon = icons[i]; return (
       <div key={key} title={limited ? undefined : score?.[key]?.rationale}><Icon/><b>{labels[i]}</b><strong>{limited || score?.[key]?.score == null ? 'Unavailable' : score[key].score + '/' + max}</strong></div>); })}</div>
-      <section style={{marginTop:14}}><h4><FileText/>SOAP · Oncology triage</h4><dl>
-        <dt>S · Subjective</dt><dd>{report.reportedHistory || 'History unreported'}</dd>
-        <dt>O · Objective</dt><dd>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</dd>
-        <dt>A · Assessment</dt><dd>{report.clinicalImpression} {report.warningSigns?.join(' ')}</dd>
-        <dt>P · Plan</dt><dd>{list(report.clinicalActionPlan)}</dd>
+      <section style={{marginTop:14}}><h4><FileText/>Oncology Triage</h4><dl>
+        <dt>Subjective</dt><dd>{report.reportedHistory || 'History unreported'}</dd>
+        <dt>Objective</dt><dd>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</dd>
+        <dt>Assessment</dt><dd>{report.clinicalImpression} {report.warningSigns?.join(' ')}</dd>
+        <dt>Plan</dt><dd>{list(report.clinicalActionPlan)}</dd>
       </dl></section></article></div>
     <footer><Info/>Visual screening only — cannot assess induration (palpation), lesion chronicity, or cervical lymph nodes. Not a diagnostic test; biopsy is required for confirmation.</footer>
   </section>;

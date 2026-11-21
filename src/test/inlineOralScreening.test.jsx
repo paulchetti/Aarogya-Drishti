@@ -168,7 +168,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(history).toContain('I smoke beedis or cigarettes');
     expect(history).toContain('Reported symptom: A white patch');
     expect(history).not.toContain('A red patch');
-    expect(await screen.findByRole('heading', { name: /SOAP · Oncology triage/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Oncology Triage/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', {name:'Clinical parameters'})).toBeInTheDocument();
     expect(screen.queryByText('Quick pre-scan checks')).toBeNull();
     expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();

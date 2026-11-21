@@ -83,8 +83,6 @@ export default function InlineOralScreeningSection({
     setAnalyzing(false);
   }, [habitsSummary]);
   function setCapturedImage(image) {
-    setLengthMm('');
-    setWidthMm('');
     photoVersion.current++;
     setAnalyzing(false);
     setGeminiResult(null);
@@ -95,8 +93,6 @@ export default function InlineOralScreeningSection({
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [geminiResult, setGeminiResult] = useState(null);
-  const [lengthMm,setLengthMm] = useState('');
-  const [widthMm,setWidthMm] = useState('');
   const [qualityStats, setQualityStats] = useState({
     lighting: 'Not assessed',
     brightness: null,
@@ -374,8 +370,7 @@ export default function InlineOralScreeningSection({
         err.code = 'INVALID_REPORT';
         throw err;
       }
-      setGeminiResult({...result, reportedHistory: habitsSummary || 'History unreported',
-        ...(Number(lengthMm)>0 && Number(widthMm)>0 && { measuredDimensionsMm: [Number(lengthMm),Number(widthMm)] })});
+      setGeminiResult({ ...result, reportedHistory: habitsSummary || 'History unreported' });
     } catch (error) {
       if (version === photoVersion.current) setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
@@ -798,12 +793,6 @@ export default function InlineOralScreeningSection({
       )}
 
       {/* Captured Photo Preview & Trigger Analysis */}
-      {capturedImage && !geminiResult && <fieldset className="oral-checks" disabled={analyzing}>
-        <legend>Clinician measurement (optional)</legend>
-        <label>Length (mm) <input type="number" min="0.01" step="any" value={lengthMm} onChange={e=>setLengthMm(e.target.value)}/></label>
-        <label>Width (mm) <input type="number" min="0.01" step="any" value={widthMm} onChange={e=>setWidthMm(e.target.value)}/></label>
-        <small>Enter both dimensions only if measured in person.</small>
-      </fieldset>}
       {capturedImage && (
         <div
           style={{
