@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
+import ProfilePhotoUploader from '../common/ProfilePhotoUploader';
 import './anmPortal.css';
 import {
   UserPlus,
@@ -126,9 +127,7 @@ export default function ANMPortalLayout({
   const workerRegId = user?.regId || 'AP-GNM-94182';
   const workerMandal = user?.mandal || 'G. Madugula';
   const workerFacility = user?.facility || `${workerMandal} Sub-Centre`;
-  const workerAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80';
+  const [workerAvatar, setWorkerAvatar] = useState(user?.avatar || '');
 
   const handleStartTeleconsult = (pt) => {
     setTeleconsultPatient(pt);
@@ -295,7 +294,7 @@ export default function ANMPortalLayout({
               <div className="patient-profile-capsule">
                 <div className="patient-capsule-pic-wrap">
                   <img
-                    src={workerAvatar}
+                    src={workerAvatar || '/logo.png'}
                     alt={workerName}
                     className="patient-capsule-pic"
                   />
@@ -307,6 +306,7 @@ export default function ANMPortalLayout({
                   </span>
                 </div>
               </div>
+              <ProfilePhotoUploader compact onUpdated={setWorkerAvatar} />
 
               {/* One-touch Telugu Switcher */}
               <button

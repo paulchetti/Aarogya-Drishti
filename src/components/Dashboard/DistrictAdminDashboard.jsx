@@ -70,9 +70,7 @@ export default function DistrictAdminDashboard({
   const adminRegId = user?.regId || 'APMC-EXEC-2004';
   const adminFacility = user?.facility || 'District Collectorate & DMHO Office, ASR';
   const adminMandal = user?.mandal || 'Paderu';
-  const adminAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80';
+  const adminAvatar = user?.avatar || '';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 

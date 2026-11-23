@@ -41,9 +41,7 @@ export default function PHCDashboard({
   const clinicianRegId = user?.regId || 'APMC-2018-84920';
   const clinicianFacility = user?.facility || 'G. Madugula Primary Health Centre';
   const clinicianMandal = user?.mandal || 'G. Madugula';
-  const clinicianAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
+  const clinicianAvatar = user?.avatar || '';
 
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);

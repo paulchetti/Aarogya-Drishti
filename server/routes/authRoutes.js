@@ -267,6 +267,21 @@ router.post('/auth/change-password', requireAuth, (req, res) => {
   return res.json({ success: true, message: 'Password updated securely with SHA-256!' });
 });
 
+router.put('/auth/profile/avatar', requireAuth, (req, res) => {
+  const avatar = String(req.body?.avatar || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) || avatar.length > 1_400_000) {
+    return res.status(400).json({ success: false, message: 'Upload a JPG, PNG, or WebP profile image smaller than 1 MB.' });
+  }
+  const userId = String(req.auth.user?.id || '');
+  if (req.auth.userType === 'citizen') {
+    db.prepare('UPDATE citizens SET avatar = ? WHERE id = ?').run(avatar, userId);
+  } else {
+    db.prepare('UPDATE employees SET avatar = ? WHERE id = ?').run(avatar, userId);
+  }
+  writeAuditEvent({ actor: req.auth.user?.name || 'User', role: req.auth.user?.role || req.auth.userType, event: 'Updated Profile Photo', resource: userId, ip: getClientIp(req) });
+  return res.json({ success: true, avatar });
+});
+
 router.post('/auth/forgot-password/request', (req, res) => {
   const { identifier = '' } = req.body || {};
   const q = String(identifier).trim().toLowerCase();

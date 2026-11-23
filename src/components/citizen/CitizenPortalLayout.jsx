@@ -20,6 +20,7 @@ import PatientProfileView from '../clinical/PatientProfileView';
 import AIChatBot from '../Dashboard/AIChatBot';
 import { useLanguage } from '../../context/LanguageContext';
 import { findMatchingPatientRecords } from '../../services/citizenAuthService';
+import ProfilePhotoUploader from '../common/ProfilePhotoUploader';
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
 import {
   fetchIncomingCallInvites,
@@ -107,9 +108,7 @@ export default function CitizenPortalLayout({
   const patientName = user?.name || (language === 'te' ? 'పౌరుడు' : 'Citizen Patient');
   const patientMandal = matchedPatient?.mandal || user?.mandal || 'Paderu';
   const patientAbha = matchedPatient?.abhaId || user?.abhaId || 'ABHA Pending';
-  const patientAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
+  const [patientAvatar, setPatientAvatar] = useState(user?.avatar || '');
 
   const handleStartTeleconsult = (pt) => {
     setTeleconsultPatient(pt || matchedPatient);
@@ -308,7 +307,7 @@ export default function CitizenPortalLayout({
               <div className="patient-profile-capsule">
                 <div className="patient-capsule-pic-wrap">
                   <img
-                    src={patientAvatar}
+                    src={patientAvatar || '/logo.png'}
                     alt={patientName}
                     className="patient-capsule-pic"
                   />
@@ -320,6 +319,7 @@ export default function CitizenPortalLayout({
                   </span>
                 </div>
               </div>
+              <ProfilePhotoUploader compact onUpdated={setPatientAvatar} />
 
               {/* One-touch Telugu Switcher */}
               <button

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { db, DB_PATH } from './db.js';
+import { db, sqlite, DB_PATH } from './db.js';
+import { getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence } from './supabasePersistence.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
@@ -119,7 +120,8 @@ export function createApp() {
       return res.json({
         ok: true,
         service: 'aarogya-drishti-api',
-        dbEngine: 'node:sqlite',
+        dbEngine: getSupabasePersistenceStatus().enabled ? 'SQLite + Supabase persistent backup' : 'node:sqlite',
+        persistence: getSupabasePersistenceStatus(),
         employeesCount: empCnt,
         patientsCount: ptCnt,
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
@@ -181,9 +183,21 @@ export function createApp() {
 const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isDirectExecution) {
   const PORT = parseInt(process.env.PORT || '4000', 10);
-  const app = createApp();
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Aarogya Drishti API] Listening on http://0.0.0.0:${PORT} (DB: ${DB_PATH})`);
-  });
+  try {
+    await initializeSupabasePersistence(sqlite);
+    const app = createApp();
+    const server = app.listen(PORT, '0.0.0.0', () => {
+      console.log(`[Aarogya Drishti API] Listening on http://0.0.0.0:${PORT} (DB: ${DB_PATH})`);
+    });
+    const shutdown = async () => {
+      await flushSupabasePersistence(sqlite);
+      server.close(() => process.exit(0));
+    };
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+  } catch (error) {
+    console.error('[Server] Refusing to start without configured Supabase persistence:', error.message);
+    process.exit(1);
+  }
 }
 

@@ -13,6 +13,7 @@ import {
   INITIAL_AUDIT_EVENTS,
 } from './seedData.js';
 import { getPhcAnmDemoEmployees } from './phcAnmDemoAccounts.js';
+import { createPersistenceAwareDb } from './supabasePersistence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,7 +25,9 @@ export const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, 'uplo
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-export const db = new DatabaseSync(DB_PATH);
+const sqlite = new DatabaseSync(DB_PATH);
+export const db = createPersistenceAwareDb(sqlite);
+export { sqlite };
 initializeOralKnowledge(db);
 
 db.exec(`
@@ -429,6 +432,10 @@ try {
 } catch {
   // Existing databases already have this direct-message recipient column.
 }
+
+// Replace earlier external stock-photo defaults. Users choose their own avatar instead.
+db.exec("UPDATE employees SET avatar = '' WHERE avatar LIKE 'https://images.unsplash.com/%'");
+db.exec("UPDATE citizens SET avatar = '' WHERE avatar LIKE 'https://images.unsplash.com/%'");
 
 function seedIfEmpty() {
   const diagnosticSeedAccounts = [...getSeedEmployees(), ...getPhcAnmDemoEmployees()];

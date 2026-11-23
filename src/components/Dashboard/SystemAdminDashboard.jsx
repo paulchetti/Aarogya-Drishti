@@ -83,9 +83,7 @@ export default function SystemAdminDashboard({
   const sysAdminRegId = user?.regId || 'ITDA-SYS-001';
   const sysAdminFacility = user?.facility || 'ITDA Cyber Command Center, Paderu HQ';
   const sysAdminMandal = user?.mandal || 'Paderu';
-  const sysAdminAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80';
+  const sysAdminAvatar = user?.avatar || '';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 

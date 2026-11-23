@@ -9,12 +9,13 @@ import {
   fetchNotifications,
   markNotificationsRead,
 } from '../../services/workflowService';
+import ProfilePhotoUploader from '../common/ProfilePhotoUploader';
 
 export default function DashboardNavbar({
   dashboardTitle = 'PHC Dashboard',
   userName = 'Dr. Sandeep Kumar',
   userRole = 'PHC Medical Officer',
-  userAvatar = 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=120&q=80',
+  userAvatar = '',
   userRegId = '',
   userMandal = '',
   userFacility = '',
@@ -30,6 +31,7 @@ export default function DashboardNavbar({
   const [callInvites, setCallInvites] = useState([]);
   const [systemNotifs, setSystemNotifs] = useState([]);
   const [unreadSysCount, setUnreadSysCount] = useState(0);
+  const [profileAvatar, setProfileAvatar] = useState(userAvatar);
   const profileMenuRef = useRef(null);
   const notifMenuRef = useRef(null);
   const { language, toggleLanguage, t, isOffline, fontSize, setFontSize } = useLanguage();
@@ -406,11 +408,11 @@ export default function DashboardNavbar({
           >
             <div className="doctor-avatar-wrap">
               <img
-                src={userAvatar}
+                src={profileAvatar || '/logo.png'}
                 alt={userName}
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = "https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=120&q=80";
+                  e.target.src = '/logo.png';
                 }}
               />
             </div>
@@ -451,6 +453,10 @@ export default function DashboardNavbar({
                     {userMandal && <div>📍 Mandal: <strong>{userMandal}</strong></div>}
                   </div>
                 )}
+              </div>
+
+              <div style={{ padding: '8px 16px', borderBottom: '1px solid #f1f5f9' }}>
+                <ProfilePhotoUploader onUpdated={setProfileAvatar} />
               </div>
 
               {onChangePassword && (

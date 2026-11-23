@@ -86,9 +86,7 @@ export default function SpecialistDashboard({
   const specialistRegId = user?.regId || 'APMC-2012-68492';
   const specialistFacility = user?.facility || 'Area Hospital Paderu (Tertiary Hub)';
   const specialistMandal = user?.mandal || 'Paderu';
-  const specialistAvatar =
-    user?.avatar ||
-    'https://images.unsplash.com/photo-1594824813583-36603a110a11?auto=format&fit=crop&w=120&q=80';
+  const specialistAvatar = user?.avatar || '';
   const [activeNav, setActiveNav] = useState('Dashboard');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
