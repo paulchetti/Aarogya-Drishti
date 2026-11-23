@@ -40,6 +40,50 @@ export function normalizePhoneLast10(phone = '') {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+function normalizedLocation(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/primary\s+health\s+centre|primary\s+health\s+center|sub-?centre|sub-?center/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function patientFacility(patient) {
+  return patient?.assignedPhc?.name || patient?.assignedPhc?.facility || patient?.phcName || patient?.facility || '';
+}
+
+// Facility-level clinical-record policy. Legacy records without a facility are
+// deliberately hidden from PHC/ANM users rather than exposing a whole mandal.
+export function canAccessPatientRecord(auth, patient) {
+  if (!auth || !patient) return false;
+  if (auth.userType === 'citizen') {
+    return new Set((auth.user?.matchedPatientRecords || []).map((record) => record.id)).has(patient.id);
+  }
+
+  const designation = String(auth.designation || auth.session?.designation || auth.user?.designation || '').toLowerCase();
+  if (['specialist', 'district_admin', 'system_admin'].includes(designation)) return true;
+  if (!['phc_officer', 'anm'].includes(designation)) return false;
+
+  const assignedFacility = normalizedLocation(patientFacility(patient));
+  const workerFacility = normalizedLocation(auth.user?.facility);
+  const assignedMandal = normalizedLocation(patient.mandal);
+  const workerMandal = normalizedLocation(auth.user?.mandal);
+  return Boolean(assignedFacility && workerFacility && assignedMandal && workerMandal &&
+    assignedFacility === workerFacility && assignedMandal === workerMandal);
+}
+
+export function filterPatientRecordsForAuth(auth, patients = []) {
+  return patients.filter((patient) => canAccessPatientRecord(auth, patient));
+}
+
+export function enforcePatientRecordAccess(req, res, patient) {
+  if (canAccessPatientRecord(req.auth, patient)) return true;
+  res.status(403).json({
+    success: false,
+    message: 'Access denied. PHC and ANM users may only access records assigned to their own PHC.',
+  });
+  return false;
+}
+
 export function hydrateCitizenProfile(citizenObj) {
   if (!citizenObj) return null;
   const normPhone = normalizePhoneLast10(citizenObj.phone);

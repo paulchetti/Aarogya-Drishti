@@ -11,6 +11,9 @@ import {
   getClientIp,
   requireAuth,
   persistImageIfDataUrl,
+  canAccessPatientRecord,
+  filterPatientRecordsForAuth,
+  enforcePatientRecordAccess,
 } from '../authMiddleware.js';
 import {
   resolveGeoRouting,
@@ -59,6 +62,16 @@ function enforceRoles(req, res, allowedRoles = STAFF_ROLES) {
   return true;
 }
 
+// This runs before every /patients/:id route below. It protects reads and all
+// patient-changing actions alike, even if a future endpoint is added later.
+router.use('/patients/:id', requireAuth, (req, res, next) => {
+  const patient = getPatientObjectById(req.params.id);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient record not found' });
+  if (!enforcePatientRecordAccess(req, res, patient)) return;
+  req.patientRecord = patient;
+  return next();
+});
+
 router.get('/patients', requireAuth, (req, res) => {
   const all = getAllPatientObjects();
   const query = String(req.query.q || '').trim().toLowerCase();
@@ -81,6 +94,8 @@ router.get('/patients', requireAuth, (req, res) => {
         .map((r) => r.patient_id)
     );
     baseList = all.filter((p) => orderedIds.has(p.id));
+  } else if (['phc_officer', 'anm'].includes(role)) {
+    baseList = filterPatientRecordsForAuth(req.auth, all);
   }
   const filtered = query
     ? baseList.filter((p) => [p.id, p.name, p.abhaId, p.contact, p.phone].some((value) => String(value || '').toLowerCase().includes(query)))
@@ -91,9 +106,7 @@ router.get('/patients', requireAuth, (req, res) => {
 router.get('/patients/:id', requireAuth, (req, res) => {
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient record not found' });
-  if (req.auth.userType === 'citizen' && !getCitizenMatchedIds(req).has(patient.id)) {
-    return res.status(403).json({ success: false, message: 'Access denied to other patients records.' });
-  }
+  if (!enforcePatientRecordAccess(req, res, patient)) return;
   return res.json({ success: true, patient });
 });
 
@@ -107,6 +120,12 @@ router.post('/patients', requireAuth, (req, res) => {
   const requestedId = !isCitizen && form.id && typeof form.id === 'string' && !getPatientObjectById(form.id) ? form.id : null;
   const newId = requestedId || `ADP-2026-${uniqueTag}`;
   const routing = resolveGeoRouting(form.mandal, form.village, form.phcId || form.assignedPhc?.id);
+  if (!isCitizen && ['phc_officer', 'anm'].includes(callerDesignation(req))) {
+    const proposedPatient = { mandal: form.mandal || 'G. Madugula', assignedPhc: routing.phc };
+    if (!canAccessPatientRecord(req.auth, proposedPatient)) {
+      return res.status(403).json({ success: false, message: 'PHC and ANM users may only register patients assigned to their own PHC.' });
+    }
+  }
   const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
