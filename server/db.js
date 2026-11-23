@@ -12,6 +12,7 @@ import {
   INITIAL_EDGE_NODES,
   INITIAL_AUDIT_EVENTS,
 } from './seedData.js';
+import { getPhcAnmDemoEmployees } from './phcAnmDemoAccounts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -397,6 +398,7 @@ db.exec(`
     sender_id TEXT NOT NULL DEFAULT '',
     sender_name TEXT NOT NULL,
     sender_role TEXT NOT NULL,
+    recipient_id TEXT NOT NULL DEFAULT '',
     recipient_role TEXT NOT NULL DEFAULT 'all',
     recipient_name TEXT NOT NULL DEFAULT '',
     message TEXT NOT NULL,
@@ -422,8 +424,14 @@ for (const sql of labOrderMigrations) {
   }
 }
 
+try {
+  db.exec("ALTER TABLE clinical_chat_messages ADD COLUMN recipient_id TEXT NOT NULL DEFAULT ''");
+} catch {
+  // Existing databases already have this direct-message recipient column.
+}
+
 function seedIfEmpty() {
-  const diagnosticSeedAccounts = getSeedEmployees();
+  const diagnosticSeedAccounts = [...getSeedEmployees(), ...getPhcAnmDemoEmployees()];
   const empCount = db.prepare('SELECT COUNT(*) AS cnt FROM employees').get().cnt;
   if (empCount === 0) {
     const insertEmp = db.prepare(`
@@ -451,7 +459,7 @@ function seedIfEmpty() {
       status, avatar, created_at, last_login
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  for (const employee of diagnosticSeedAccounts.filter((item) => item.id === 'EMP-LAB-001')) {
+  for (const employee of diagnosticSeedAccounts) {
     insertDiagnosticEmployee.run(
       employee.id, employee.designation, employee.role, employee.specialty || null, employee.name, employee.username, employee.passwordHash,
       employee.mustChangePassword ? 1 : 0, employee.mandal, employee.facility, employee.regId, employee.phone, employee.email,

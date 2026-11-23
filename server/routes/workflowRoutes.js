@@ -1827,7 +1827,14 @@ router.put('/workflow/settings', requireAuth, (req, res) => {
 router.get('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
   const channel = String(req.query.channel || '').trim();
   const patientId = String(req.query.patientId || '').trim();
+  const viewerId = String(req.auth.user?.id || '');
+  const viewerRole = callerDesignation(req.auth);
   let rows = db.prepare('SELECT * FROM clinical_chat_messages ORDER BY created_at ASC').all();
+  rows = rows.filter((r) =>
+    r.sender_id === viewerId ||
+    r.recipient_id === viewerId ||
+    (!r.recipient_id && r.recipient_role === viewerRole)
+  );
   if (channel) rows = rows.filter((r) => r.channel === channel);
   if (patientId) rows = rows.filter((r) => r.patient_id === patientId);
 
@@ -1841,6 +1848,7 @@ router.get('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
       senderId: r.sender_id,
       senderName: r.sender_name,
       senderRole: r.sender_role,
+      recipientId: r.recipient_id,
       recipientRole: r.recipient_role,
       recipientName: r.recipient_name,
       message: r.message,
@@ -1854,6 +1862,7 @@ router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
     channel = 'phc_doctor',
     patientId = '',
     patientName = '',
+    recipientId = '',
     recipientRole = 'all',
     recipientName = '',
     message = '',
@@ -1867,6 +1876,15 @@ router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
     return res.status(400).json({ success: false, message: 'Message must be 2,000 characters or fewer.' });
   }
 
+  const cleanRecipientId = String(recipientId || '').trim();
+  if (!cleanRecipientId) {
+    return res.status(400).json({ success: false, message: 'Select one recipient before sending a direct message.' });
+  }
+  const recipient = db.prepare("SELECT id, name, designation FROM employees WHERE id = ? AND status = 'Active'").get(cleanRecipientId);
+  if (!recipient) {
+    return res.status(404).json({ success: false, message: 'The selected recipient is unavailable.' });
+  }
+
   const id = genShortId('CHAT-2026');
   const now = new Date().toISOString();
   const senderId = String(req.auth.user?.id || '');
@@ -1874,8 +1892,8 @@ router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
   const senderRole = callerDesignation(req.auth) || 'phc_officer';
 
   db.prepare(`
-    INSERT INTO clinical_chat_messages (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_role, recipient_name, message, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO clinical_chat_messages (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_id, recipient_role, recipient_name, message, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     channel,
@@ -1884,20 +1902,16 @@ router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
     senderId,
     senderName,
     senderRole,
-    recipientRole,
-    recipientName,
+    recipient.id,
+    recipient.designation || recipientRole,
+    recipient.name,
     cleanMessage,
     now
   );
 
-  const notifyRole =
-    recipientRole && recipientRole !== 'all'
-      ? recipientRole
-      : senderRole === 'phc_officer'
-      ? 'specialist'
-      : 'phc_officer';
   pushNotification({
-    recipientRole: notifyRole,
+    recipientRole: recipient.designation || recipientRole,
+    recipientUserId: recipient.id,
     title: `New Chat Message from ${senderName}`,
     message: `${patientName ? `[${patientName}] ` : ''}${cleanMessage.slice(0, 120)}`,
     category: 'chat',
@@ -1915,8 +1929,9 @@ router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
       senderId,
       senderName,
       senderRole,
-      recipientRole,
-      recipientName,
+      recipientId: recipient.id,
+      recipientRole: recipient.designation || recipientRole,
+      recipientName: recipient.name,
       message: cleanMessage,
       createdAt: now,
     },

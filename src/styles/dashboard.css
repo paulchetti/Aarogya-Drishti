@@ -1353,51 +1353,263 @@ html, body {
 .dash-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(4px);
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+  background: rgba(32, 42, 51, 0.52);
+  backdrop-filter: blur(5px);
+  /* Render above the sticky dashboard navigation while an option page is open. */
+  z-index: 1000;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 12px 28px;
 }
 
 .dash-modal {
-  background: #ffffff;
-  border-radius: 18px;
-  width: min(560px, 100%);
-  max-height: 90vh;
+  align-self: stretch;
+  background: linear-gradient(135deg, #edf7fc 0%, #f8fbfd 58%, #fff8f3 100%);
+  border: 1px solid #dce8f2;
+  border-radius: 30px;
+  width: min(1440px, 100%) !important;
+  max-width: min(1440px, 100%) !important;
+  max-height: none;
   overflow-y: auto;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
-  padding: 22px;
+  box-shadow: 0 28px 80px rgba(37, 54, 74, 0.22), 0 3px 12px rgba(37, 54, 74, 0.08);
+  padding: 24px;
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-behavior: smooth;
 }
 
 .dash-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #e2e8f0;
-  padding-bottom: 12px;
-  margin-bottom: 18px;
+  border: 1px solid #e4edf5 !important;
+  border-bottom: 1px solid #e4edf5 !important;
+  border-radius: 20px;
+  padding: 19px 24px;
+  margin-bottom: 24px;
+  background: #ffffff;
+  box-shadow: 0 9px 24px rgba(29, 67, 93, 0.06);
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
 .dash-modal-header h2 {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 17px;
-  color: #0f172a;
+  font-size: 1.35rem;
+  color: #202a33;
+}
+
+/* Large dashboard option panels use the same full workspace structure as
+   Patient Intake: a pale canvas with separate white content surfaces. */
+.dash-modal > :not(.dash-modal-header) {
+  border: 1px solid #e4edf5;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 9px 24px rgba(29, 67, 93, 0.05);
 }
 
 .close-modal-btn {
-  background: #f1f5f9;
-  border: none;
-  width: 30px;
-  height: 30px;
+  background: #f4f7fa;
+  border: 1px solid #edf0f2;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   cursor: pointer;
   font-size: 15px;
   display: grid;
   place-items: center;
-  color: #64748b;
+  color: #718096;
+}
+
+/* Page header pattern copied from the Patient Intake workspace: a real back
+   action at the left and the option-page title centered in a white top bar. */
+.dash-modal-header {
+  min-height: 76px;
+  justify-content: center;
+}
+
+.dash-modal-header > div:first-child {
+  position: absolute;
+  left: 50%;
+  max-width: min(62%, 760px);
+  transform: translateX(-50%);
+  display: block !important;
+  text-align: center;
+}
+
+.dash-modal-header > div:first-child > div:first-child {
+  display: none !important;
+}
+
+.dash-modal-header > div:first-child > div:last-child p {
+  display: none;
+}
+
+.dash-modal-header > div:first-child h2 {
+  color: #102a4c !important;
+  font-size: 1.35rem !important;
+  line-height: 1.25;
+}
+
+.dash-modal-header > .close-modal-btn {
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  width: auto;
+  height: 44px;
+  padding: 0 20px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 24px;
+  background: linear-gradient(100deg, #f58a4b, #ed6d2c);
+  box-shadow: 0 9px 18px rgba(244, 119, 50, 0.22);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dash-modal-header > .close-modal-btn::after {
+  color: #ffffff;
+  content: '\2190  Back to Dashboard';
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+@media (max-width: 760px) {
+  .dash-modal-header {
+    min-height: 110px;
+    align-items: flex-end;
+  }
+
+  .dash-modal-header > div:first-child {
+    bottom: 15px;
+    max-width: calc(100% - 32px);
+    width: 100%;
+  }
+
+  .dash-modal-header > .close-modal-btn {
+    left: 16px;
+    top: 16px;
+    transform: none;
+    height: 36px;
+    padding: 0 14px;
+  }
+}
+
+.dash-modal input,
+.dash-modal select,
+.dash-modal textarea {
+  border-color: #dfe7ec;
+  border-radius: 10px;
+  background: #fcfdfd;
+}
+
+.dash-modal input:focus,
+.dash-modal select:focus,
+.dash-modal textarea:focus {
+  border-color: #f5a477;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(244, 119, 50, 0.08);
+}
+
+/* Specialist review console: Citizen Portal registration-form visual language.
+   This is intentionally scoped so ordinary dashboard pages keep their own layout. */
+.citizen-review-console {
+  overflow: auto;
+}
+
+.citizen-review-console .citizen-review-header {
+  padding: 20px 24px 16px;
+  margin: 0;
+  border-bottom-color: #e4edf5 !important;
+  background: #ffffff;
+}
+
+.citizen-review-console .citizen-review-header h2 {
+  color: #202a33 !important;
+  font-size: 1.25rem !important;
+  letter-spacing: -0.3px;
+}
+
+.citizen-review-console .citizen-review-tabs {
+  padding: 16px 24px !important;
+  background: #fcfdfd !important;
+  border-bottom-color: #e4edf5 !important;
+}
+
+.citizen-review-console .citizen-review-tabs > div {
+  gap: 10px !important;
+}
+
+.citizen-review-console .citizen-review-tab {
+  min-height: 58px;
+  flex: 1;
+  justify-content: center;
+  border: 1px solid #edf0f2 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  color: #4b5660 !important;
+  box-shadow: none !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.citizen-review-console .citizen-review-tab:hover {
+  transform: translateY(-2px);
+  border-color: #f5a477 !important;
+  box-shadow: 0 7px 16px rgba(244, 119, 50, 0.12) !important;
+}
+
+.citizen-review-console .citizen-review-tab.active {
+  border-color: #ed6d2c !important;
+  background: linear-gradient(100deg, #f58a4b, #ed6d2c) !important;
+  color: #ffffff !important;
+  box-shadow: 0 9px 18px rgba(244, 119, 50, 0.22) !important;
+}
+
+.citizen-review-console .citizen-review-body {
+  padding: 24px !important;
+  background: #ffffff;
+}
+
+.citizen-review-console .close-modal-btn {
+  width: 34px;
+  height: 34px;
+  background: #f4f7fa;
+  border: 1px solid #edf0f2;
+}
+
+@media (max-width: 760px) {
+  .dash-modal-backdrop {
+    padding: 0;
+  }
+
+  .dash-modal {
+    border-radius: 0;
+    padding: 14px;
+  }
+  .citizen-review-console .citizen-review-header,
+  .citizen-review-console .citizen-review-tabs,
+  .citizen-review-console .citizen-review-body {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+
+  .citizen-review-console .citizen-review-tabs > div {
+    overflow-x: auto;
+  }
+
+  .citizen-review-console .citizen-review-tab {
+    min-width: 148px;
+    flex: 0 0 148px;
+  }
 }
 
 /* ===================================================

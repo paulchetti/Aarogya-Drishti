@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { MessageSquare, Send, RefreshCw, X, User } from 'lucide-react';
 import { fetchClinicalChat, sendClinicalChatMessage } from '../../services/workflowService';
 import { getAllPatients } from '../../services/referralRoutingService';
+import { fetchCallDirectory } from '../../services/videoCallService';
 
 const ROLE_LABELS = {
   phc_officer: 'PHC Medical Officer',
@@ -33,7 +34,9 @@ export default function ClinicalChatModal({
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [patientId, setPatientId] = useState('');
-  const [recipientRole, setRecipientRole] = useState(defaultRecipientRole);
+  const [contacts, setContacts] = useState([]);
+  const [recipientQuery, setRecipientQuery] = useState('');
+  const [selectedRecipient, setSelectedRecipient] = useState(null);
   const [channelFilter, setChannelFilter] = useState('all');
   const bottomRef = useRef(null);
 
@@ -61,6 +64,11 @@ export default function ClinicalChatModal({
   }, [isOpen, embedded]);
 
   useEffect(() => {
+    if (!embedded && !isOpen) return;
+    fetchCallDirectory('').then((list) => setContacts((list || []).filter((person) => person.userType === 'employee')));
+  }, [isOpen, embedded]);
+
+  useEffect(() => {
     if (bottomRef.current && typeof bottomRef.current.scrollIntoView === 'function') {
       bottomRef.current.scrollIntoView({ behavior: 'smooth' });
     }
@@ -72,12 +80,17 @@ export default function ClinicalChatModal({
     event.preventDefault();
     const clean = draft.trim();
     if (!clean) return;
+    if (!selectedRecipient) {
+      setError('Search for and select one clinician before sending a direct message.');
+      return;
+    }
 
     setSending(true);
     setError('');
     const matchedPt = patientList.find((p) => p.id === patientId);
+    const recipientRole = String(selectedRecipient.designation || '').toLowerCase();
     const channel =
-      recipientRole === 'diagnostic_center' || callerRole.includes('diagnostic')
+      recipientRole === 'diagnostic_center' || recipientRole === 'diagnostic_centre' || callerRole.includes('diagnostic')
         ? 'diagnostic_chat'
         : 'phc_doctor';
 
@@ -85,8 +98,9 @@ export default function ClinicalChatModal({
       channel,
       patientId,
       patientName: matchedPt?.name || '',
+      recipientId: selectedRecipient.id,
       recipientRole,
-      recipientName: ROLE_LABELS[recipientRole] || 'Care Team',
+      recipientName: selectedRecipient.name,
       message: clean,
     });
     setSending(false);
@@ -106,8 +120,21 @@ export default function ClinicalChatModal({
     if (channelFilter === 'phc_doctor' && m.channel !== 'phc_doctor') return false;
     if (channelFilter === 'diagnostic_chat' && m.channel !== 'diagnostic_chat') return false;
     if (patientId && m.patientId && m.patientId !== patientId) return false;
+    if (selectedRecipient) {
+      const isDirectConversation = m.senderId === selectedRecipient.id || m.recipientId === selectedRecipient.id;
+      const isLegacyConversation = !m.recipientId && (m.senderName === selectedRecipient.name || m.recipientName === selectedRecipient.name);
+      if (!isDirectConversation && !isLegacyConversation) return false;
+    }
     return true;
   });
+
+  const matchingContacts = contacts.filter((person) => {
+    const query = recipientQuery.trim().toLowerCase();
+    if (!query) return contacts.slice(0, 8).includes(person);
+    return [person.name, person.designation, person.role, person.facility]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query));
+  }).slice(0, 8);
 
   const chatBody = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: embedded ? '520px' : '64vh' }}>
@@ -127,19 +154,31 @@ export default function ClinicalChatModal({
           </select>
         </label>
 
-        <label style={{ display: 'grid', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>
-          Message To
-          <select
-            aria-label="Message To"
-            value={recipientRole}
-            onChange={(e) => setRecipientRole(e.target.value)}
-            style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.8rem' }}
-          >
-            <option value="all">PHC &amp; Doctor Team</option>
-            <option value="specialist">Specialist Doctor</option>
-            <option value="phc_officer">PHC Medical Officer</option>
-            <option value="diagnostic_center">Diagnostic Centre Staff</option>
-          </select>
+        <label style={{ display: 'grid', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#475569', position: 'relative' }}>
+          Message To — Search a person
+          <input
+            aria-label="Search recipient by name"
+            type="search"
+            placeholder="Search clinician name..."
+            value={selectedRecipient ? selectedRecipient.name : recipientQuery}
+            onChange={(e) => {
+              setSelectedRecipient(null);
+              setRecipientQuery(e.target.value);
+              setError('');
+            }}
+            style={{ padding: '6px 8px', borderRadius: '6px', border: `1px solid ${selectedRecipient ? '#14b8a6' : '#cbd5e1'}`, background: '#fff', fontSize: '0.8rem' }}
+          />
+          {!selectedRecipient && recipientQuery.trim() && (
+            <div style={{ position: 'absolute', zIndex: 10, top: '100%', left: 0, right: 0, maxHeight: '170px', overflowY: 'auto', background: '#fff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 8px 18px rgba(15,23,42,0.14)' }}>
+              {matchingContacts.length ? matchingContacts.map((person) => (
+                <button key={person.id} type="button" onClick={() => { setSelectedRecipient(person); setRecipientQuery(''); setError(''); }} style={{ width: '100%', padding: '8px 10px', border: 0, borderBottom: '1px solid #f1f5f9', background: '#fff', textAlign: 'left', cursor: 'pointer' }}>
+                  <strong style={{ display: 'block', fontSize: '0.8rem', color: '#0f172a' }}>{person.name}</strong>
+                  <span style={{ fontSize: '0.7rem', color: '#64748b' }}>{ROLE_LABELS[person.designation] || person.role} • {person.facility}</span>
+                </button>
+              )) : <span style={{ display: 'block', padding: '8px 10px', color: '#64748b', fontWeight: 500 }}>No clinician found.</span>}
+            </div>
+          )}
+          {selectedRecipient && <span style={{ color: '#0f766e', fontSize: '0.68rem' }}>Direct message to {selectedRecipient.name}</span>}
         </label>
 
         <label style={{ display: 'grid', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>
@@ -182,7 +221,7 @@ export default function ClinicalChatModal({
           </div>
         ) : visibleMessages.length === 0 ? (
           <div style={{ color: '#64748b', fontSize: '0.85rem', textAlign: 'center', marginTop: '24px' }}>
-            No chat messages yet. Start a conversation below between PHC and Doctors.
+            {selectedRecipient ? `No direct messages with ${selectedRecipient.name} yet.` : 'Search for a clinician to view or start a direct conversation.'}
           </div>
         ) : (
           visibleMessages.map((msg) => {
@@ -256,7 +295,7 @@ export default function ClinicalChatModal({
         <input
           type="text"
           aria-label="Chat message"
-          placeholder="Type a message for PHC Medical Officer, Doctor, or Diagnostic Staff..."
+          placeholder={selectedRecipient ? `Type a direct message to ${selectedRecipient.name}...` : 'Search and select a clinician first...'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={2000}
@@ -287,7 +326,7 @@ export default function ClinicalChatModal({
         </button>
         <button
           type="submit"
-          disabled={sending || !draft.trim()}
+          disabled={sending || !draft.trim() || !selectedRecipient}
           style={{
             padding: '10px 16px',
             borderRadius: '10px',
@@ -296,8 +335,8 @@ export default function ClinicalChatModal({
             color: '#ffffff',
             fontWeight: 800,
             fontSize: '0.84rem',
-            cursor: sending || !draft.trim() ? 'not-allowed' : 'pointer',
-            opacity: sending || !draft.trim() ? 0.6 : 1,
+            cursor: sending || !draft.trim() || !selectedRecipient ? 'not-allowed' : 'pointer',
+            opacity: sending || !draft.trim() || !selectedRecipient ? 0.6 : 1,
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',

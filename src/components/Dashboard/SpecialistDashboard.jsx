@@ -877,8 +877,8 @@ export default function SpecialistDashboard({
          ========================================================================= */}
       {selectedReviewCase && (
         <div className="dash-modal-backdrop" onClick={() => setSelectedReviewCase(null)}>
-          <div className="dash-modal" style={{ maxWidth: '900px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="dash-modal-header" style={{ borderBottom: '2px solid #ea580c' }}>
+          <div className="dash-modal citizen-review-console" style={{ maxWidth: '900px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="dash-modal-header citizen-review-header" style={{ borderBottom: '2px solid #ea580c' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div
                   style={{
@@ -937,7 +937,7 @@ export default function SpecialistDashboard({
             </div>
 
             {/* Modal Body Tabs */}
-            <div style={{ padding: '16px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+            <div className="citizen-review-tabs" style={{ padding: '16px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', gap: '8px' }}>
                 {[
                   { key: 'clinical', label: '1. Clinical Presentation & AI Vision', icon: <Eye size={14} /> },
@@ -949,6 +949,7 @@ export default function SpecialistDashboard({
                     key={tab.key}
                     type="button"
                     onClick={() => setReviewFormData((prev) => ({ ...prev, activeTab: tab.key }))}
+                    className={`citizen-review-tab ${reviewFormData.activeTab === tab.key ? 'active' : ''}`}
                     style={{
                       padding: '7px 14px',
                       borderRadius: '8px',
@@ -971,7 +972,7 @@ export default function SpecialistDashboard({
               </div>
             </div>
 
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px', maxHeight: '70vh', overflowY: 'auto' }}>
+            <div className="citizen-review-body" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px', maxHeight: '70vh', overflowY: 'auto' }}>
               {/* TAB 1: Clinical Presentation & AI Vision */}
               {reviewFormData.activeTab === 'clinical' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', gap: '16px' }}>

@@ -426,13 +426,14 @@ export async function sendClinicalChatMessage({
   channel = 'phc_doctor',
   patientId = '',
   patientName = '',
+  recipientId = '',
   recipientRole = 'all',
   recipientName = '',
   message = '',
 }) {
   const res = await apiRequest('/workflow/chat', {
     method: 'POST',
-    body: { channel, patientId, patientName, recipientRole, recipientName, message },
+    body: { channel, patientId, patientName, recipientId, recipientRole, recipientName, message },
   });
   if (res.ok && res.data?.success) return res.data;
   return {
