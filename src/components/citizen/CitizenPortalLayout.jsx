@@ -110,6 +110,12 @@ export default function CitizenPortalLayout({
   const patientAbha = matchedPatient?.abhaId || user?.abhaId || 'ABHA Pending';
   const [patientAvatar, setPatientAvatar] = useState(user?.avatar || '');
 
+  const handlePatientAvatarUpdated = async (avatar) => {
+    setPatientAvatar(avatar);
+    await syncPatientsFromServer();
+    setPatientSyncTick((value) => value + 1);
+  };
+
   const handleStartTeleconsult = (pt) => {
     setTeleconsultPatient(pt || matchedPatient);
     setActiveModule('teleconsult');
@@ -319,7 +325,7 @@ export default function CitizenPortalLayout({
                   </span>
                 </div>
               </div>
-              <ProfilePhotoUploader compact onUpdated={setPatientAvatar} />
+              <ProfilePhotoUploader compact onUpdated={handlePatientAvatarUpdated} />
 
               {/* One-touch Telugu Switcher */}
               <button

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { db, sqlite, DB_PATH } from './db.js';
+import { db, sqlite, DB_PATH, mirrorCitizenAvatarsToPatientRecords } from './db.js';
 import { getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence } from './supabasePersistence.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
@@ -185,6 +185,9 @@ if (isDirectExecution) {
   const PORT = parseInt(process.env.PORT || '4000', 10);
   try {
     await initializeSupabasePersistence(sqlite);
+    if (mirrorCitizenAvatarsToPatientRecords() > 0) {
+      await flushSupabasePersistence(sqlite);
+    }
     const app = createApp();
     const server = app.listen(PORT, '0.0.0.0', () => {
       console.log(`[Aarogya Drishti API] Listening on http://0.0.0.0:${PORT} (DB: ${DB_PATH})`);

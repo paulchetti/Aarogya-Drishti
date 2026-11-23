@@ -224,9 +224,7 @@ export default function PatientProfileView({
     phone: srcPatient.contact || srcPatient.phone || 'Not Recorded',
     avatar:
       srcPatient.avatar ||
-      (resolvedGender === 'Female'
-        ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80'
-        : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80'),
+      '/logo.png',
     assignedAnm: srcPatient.assignedAnm?.name || srcPatient.assignedAnm || 'Village ANM Facilitator',
     catchmentPhc: srcPatient.assignedPhc?.name || srcPatient.catchmentPhc || 'Primary Health Centre',
     tertiaryHospital: srcPatient.referral?.destinationHospital || 'Area Hospital Paderu (Oral Oncology Unit)',

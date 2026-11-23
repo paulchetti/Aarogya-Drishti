@@ -659,6 +659,34 @@ function seedWorkflowTablesIfEmpty() {
 seedIfEmpty();
 seedWorkflowTablesIfEmpty();
 
+// Backfill patient-record avatars from the linked citizen account. This keeps
+// existing profile uploads visible in clinical reports after deployment.
+export function mirrorCitizenAvatarsToPatientRecords() {
+  const citizens = db.prepare("SELECT phone, email, avatar FROM citizens WHERE avatar != ''").all();
+  if (!citizens.length) return 0;
+  const patients = db.prepare('SELECT id, data_json FROM patients').all();
+  const digits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
+  const update = db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?');
+  let updated = 0;
+  patients.forEach((row) => {
+    const patient = safeJsonParse(row.data_json, null);
+    if (!patient || patient.avatar) return;
+    const patientPhone = digits(patient.contact || patient.phone);
+    const patientEmail = String(patient.email || '').trim().toLowerCase();
+    const citizen = citizens.find((entry) =>
+      (patientPhone && digits(entry.phone) === patientPhone) ||
+      (patientEmail && String(entry.email || '').trim().toLowerCase() === patientEmail)
+    );
+    if (citizen?.avatar) {
+      update.run(JSON.stringify({ ...patient, avatar: citizen.avatar }), new Date().toISOString(), row.id);
+      updated += 1;
+    }
+  });
+  return updated;
+}
+
+mirrorCitizenAvatarsToPatientRecords();
+
 export function pushNotification({ recipientRole = 'all', recipientUserId = '', title, message, category = 'clinical', severity = 'info', linkTarget = '' }) {
   const id = `NOTIF-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const now = new Date().toISOString();

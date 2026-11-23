@@ -5,6 +5,8 @@ import {
   mapEmployeeRow,
   mapCitizenRow,
   writeAuditEvent,
+  getAllPatientObjects,
+  savePatientObject,
 } from '../db.js';
 import {
   getClientIp,
@@ -275,6 +277,19 @@ router.put('/auth/profile/avatar', requireAuth, (req, res) => {
   const userId = String(req.auth.user?.id || '');
   if (req.auth.userType === 'citizen') {
     db.prepare('UPDATE citizens SET avatar = ? WHERE id = ?').run(avatar, userId);
+    // A citizen profile is linked to the longitudinal patient record by the
+    // verified contact details. Mirror the selected photo so clinical reports
+    // show the patient's own picture rather than a stock avatar.
+    const citizen = db.prepare('SELECT phone, email FROM citizens WHERE id = ?').get(userId);
+    const phone = normalizePhoneLast10(citizen?.phone || '');
+    const email = String(citizen?.email || '').trim().toLowerCase();
+    getAllPatientObjects().forEach((patient) => {
+      const patientPhone = normalizePhoneLast10(patient.contact || patient.phone || '');
+      const patientEmail = String(patient.email || '').trim().toLowerCase();
+      if ((phone && patientPhone === phone) || (email && patientEmail === email)) {
+        savePatientObject({ ...patient, avatar });
+      }
+    });
   } else {
     db.prepare('UPDATE employees SET avatar = ? WHERE id = ?').run(avatar, userId);
   }
