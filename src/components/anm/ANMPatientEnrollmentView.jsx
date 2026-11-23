@@ -121,6 +121,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         guardian: formData.guardianName || 'Family Head',
         gender: formData.gender,
         age: parseInt(formData.age, 10),
+        dob: formData.dob,
         contact: formData.phone,
         aadhaar: formData.aadhaar || '',
         vulnerability: formData.vulnerability,

@@ -1332,6 +1332,15 @@ export async function syncPatientsFromServer() {
   return getAllPatients();
 }
 
+export async function findReturningPatient({ name, dob, village = '', contact = '' }) {
+  const res = await apiRequest('/patients/lookup', {
+    method: 'POST',
+    body: { name, dob, village, contact },
+  });
+  if (!res.ok || !res.data?.success) throw new Error(res.data?.message || 'Could not check for an existing registration.');
+  return res.data;
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     flushOfflineSyncQueue().catch((error) => {
@@ -1456,6 +1465,7 @@ export function registerPatient(patientFormData) {
   const newPatient = {
     id: newId,
     name: patientFormData.name || 'Citizen Patient',
+    dob: patientFormData.dob || patientFormData.dateOfBirth || '',
     nameTe: patientFormData.nameTe || patientFormData.name || 'పౌరుడు',
     ageSex: `${patientFormData.age || 40} / ${patientFormData.gender === 'Female' || patientFormData.sex === 'Female' ? 'F' : 'M'}`,
     age: parseInt(patientFormData.age || 40, 10),

@@ -62,6 +62,32 @@ function enforceRoles(req, res, allowedRoles = STAFF_ROLES) {
   return true;
 }
 
+// Exact name + DOB returning-registration check. An additional identifier is
+// required whenever more than one local record has the same name and DOB.
+router.post('/patients/lookup', requireAuth, (req, res) => {
+  const name = String(req.body?.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const dob = String(req.body?.dob || '').trim();
+  const village = String(req.body?.village || '').trim().toLowerCase();
+  const phone = String(req.body?.contact || '').replace(/\D/g, '').slice(-10);
+  if (!name || !dob) return res.status(400).json({ success: false, message: 'Enter the patient full name and date of birth.' });
+
+  let matches = getAllPatientObjects().filter((patient) => {
+    const patientName = String(patient.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return patientName === name && String(patient.dob || patient.dateOfBirth || '') === dob;
+  }).filter((patient) => canAccessPatientRecord(req.auth, patient));
+
+  if (matches.length > 1 && (village || phone)) {
+    matches = matches.filter((patient) => {
+      const villageMatch = village && String(patient.village || patient.habitation || '').trim().toLowerCase() === village;
+      const patientPhone = String(patient.contact || patient.phone || '').replace(/\D/g, '').slice(-10);
+      return villageMatch || (phone && patientPhone === phone);
+    });
+  }
+  if (matches.length === 1) return res.json({ success: true, found: true, patient: matches[0] });
+  if (matches.length > 1) return res.json({ success: true, found: false, needsVerification: true, message: 'More than one record matches. Enter the registered mobile number or village.' });
+  return res.json({ success: true, found: false, message: 'No existing registration was found.' });
+});
+
 // This runs before every /patients/:id route below. It protects reads and all
 // patient-changing actions alike, even if a future endpoint is added later.
 router.use('/patients/:id', requireAuth, (req, res, next) => {
@@ -168,6 +194,7 @@ router.post('/patients', requireAuth, (req, res) => {
   const newPatient = {
     id: newId,
     name: String(form.name || '').trim() || 'Citizen Patient',
+    dob: String(form.dob || form.dateOfBirth || '').trim(),
     nameTe: form.nameTe || form.name || 'పౌరుడు',
     ageSex: form.ageSex || `${safeAge} / ${form.gender === 'Female' || form.sex === 'Female' ? 'F' : 'M'}`,
     age: safeAge,

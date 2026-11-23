@@ -22,6 +22,7 @@ import {
   registerPatient,
   getAllPatients,
   syncPatientsFromServer,
+  findReturningPatient,
   TERTIARY_SPECIALIST_CENTER,
 } from '../../services/referralRoutingService';
 import InlineOralScreeningSection, {
@@ -58,6 +59,8 @@ export default function PatientIntakeView({
   const [toastMessage, setToastMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lookupMessage, setLookupMessage] = useState('');
+  const [isLookingUp, setIsLookingUp] = useState(false);
   const [inlineScreening, setInlineScreening] = useState({
     site: '',
     image: null,
@@ -70,6 +73,7 @@ export default function PatientIntakeView({
   const [formData, setFormData] = useState({
     name: '',
     age: '',
+    dob: '',
     sex: 'Male',
     contact: '',
     guardian: '',
@@ -133,6 +137,30 @@ export default function PatientIntakeView({
     }));
   };
 
+  const handleReturningPatientLookup = async () => {
+    if (!formData.name.trim() || !formData.dob) {
+      setFormError('Enter the patient full name and date of birth first.');
+      return;
+    }
+    setFormError('');
+    setLookupMessage('');
+    setIsLookingUp(true);
+    try {
+      const result = await findReturningPatient({ name: formData.name, dob: formData.dob, village: formData.village, contact: formData.contact });
+      if (result.found && result.patient) {
+        setSelectedPatientForCard(result.patient);
+        setShowForm(false);
+        setToastMessage(`Existing registration found for ${result.patient.name}. No new form is needed.`);
+      } else {
+        setLookupMessage(result.message || 'No existing registration was found. Continue with a new registration.');
+      }
+    } catch (err) {
+      setFormError(err?.message || 'Could not check for an existing registration.');
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
   const exposureHistory = habitChoices.filter(([key]) => formData[key]).map(([key,type,label,labelTe]) => ({
     type,label,labelTe,active:true,
     ...(key === 'chewingTobacco' && formData.chewingTobaccoFreq && {frequencyPerDay:formData.chewingTobaccoFreq}),
@@ -148,7 +176,7 @@ export default function PatientIntakeView({
 
   const handleRegisterPatient = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.contact) {
+    if (!formData.name || !formData.dob || !formData.contact) {
       setFormError(language === 'te' ? 'దయచేసి రోగి పేరు మరియు ఫోన్ నంబర్ నమోదు చేయండి' : 'Please fill in patient name and phone number.');
       return;
     }
@@ -166,6 +194,7 @@ export default function PatientIntakeView({
         name: formData.name,
         nameTe: formData.name,
         age: formData.age,
+        dob: formData.dob,
         sex: formData.sex,
         contact: formData.contact,
         guardian: formData.guardian,
@@ -209,6 +238,7 @@ export default function PatientIntakeView({
     setFormData({
       name: 'Appa Rao (G. Madugula Case)',
       age: '46',
+      dob: '1980-01-01',
       sex: 'Male',
       contact: '+91 98480 12345',
       guardian: 'Suramma (Wife)',
@@ -392,6 +422,11 @@ export default function PatientIntakeView({
               </div>
 
               <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>Date of Birth *</label>
+                <input type="date" name="dob" required value={formData.dob} onChange={handleInputChange} style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px' }} />
+              </div>
+
+              <div>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '6px' }}>
                   {language === 'te' ? 'వయస్సు / పుట్టిన తేదీ *' : 'Age / Date of Birth *'}
                 </label>
@@ -463,6 +498,14 @@ export default function PatientIntakeView({
                   style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: '#f8fafc' }}
                 />
               </div>
+            </div>
+
+            <div style={{ marginTop: '12px', padding: '11px 13px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span style={{ color: '#1e3a8a', fontSize: '12px', fontWeight: 700 }}>Returning patient? Enter full name and date of birth, then check before registering.</span>
+              <button type="button" onClick={handleReturningPatientLookup} disabled={isLookingUp} style={{ border: 'none', borderRadius: '7px', padding: '7px 11px', background: '#2563eb', color: '#fff', fontWeight: 800, cursor: isLookingUp ? 'wait' : 'pointer', fontSize: '12px' }}>
+                {isLookingUp ? 'Checking…' : 'Find Existing Registration'}
+              </button>
+              {lookupMessage && <span style={{ color: '#1e40af', fontSize: '12px', fontWeight: 600 }}>{lookupMessage}</span>}
             </div>
 
             {/* Geo Location Selectors */}
