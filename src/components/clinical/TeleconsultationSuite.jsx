@@ -1554,11 +1554,15 @@ export default function TeleconsultationSuite({
           <div className="telemed-header-left">
             <div className="telemed-brand">
               <div className="telemed-logo-badge">
-                <Stethoscope size={20} />
+                <img
+                  src="/logo.png"
+                  alt="Aarogya Drishti official logo"
+                  onError={(event) => { event.currentTarget.src = '/aarogya-logo.jpg'; }}
+                />
               </div>
               <div className="telemed-brand-text">
-                <span className="telemed-brand-name">Aarogya Drishti</span>
-                <span className="telemed-brand-tagline">Invite-Only Clinical Video Call</span>
+                <span className="telemed-brand-name">Aarogya <span>Drishti</span></span>
+                <span className="telemed-brand-tagline">Citizen Care Portal</span>
               </div>
             </div>
           </div>
@@ -1577,11 +1581,11 @@ export default function TeleconsultationSuite({
                 className="telemed-head-btn"
                 onClick={handleSafeEndCall}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
+                  background: '#eff6ff',
                   padding: '6px 12px',
                   fontSize: '12px',
                   fontWeight: 700,
-                  color: '#e2e8f0',
+                  color: '#1e3a5f',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -1878,11 +1882,15 @@ export default function TeleconsultationSuite({
         <div className="telemed-header-left">
           <div className="telemed-brand">
             <div className="telemed-logo-badge">
-              <Stethoscope size={20} />
+                <img
+                  src="/logo.png"
+                  alt="Aarogya Drishti official logo"
+                  onError={(event) => { event.currentTarget.src = '/aarogya-logo.jpg'; }}
+                />
             </div>
             <div className="telemed-brand-text">
-              <span className="telemed-brand-name">Aarogya Drishti</span>
-              <span className="telemed-brand-tagline">Early Care. Better Tomorrows.</span>
+                <span className="telemed-brand-name">Aarogya <span>Drishti</span></span>
+                <span className="telemed-brand-tagline">Citizen Care Portal</span>
             </div>
           </div>
 
