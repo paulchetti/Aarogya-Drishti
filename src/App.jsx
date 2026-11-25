@@ -866,7 +866,7 @@ export default function App() {
   // Default Landing Screen: Login / Citizen Gmail OTP Portal
   return (
     <main className="page-shell">
-      {mode !== 'login' && <Header />}
+      <Header />
 
       <AuthCard
         mode={mode}

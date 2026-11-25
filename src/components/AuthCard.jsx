@@ -2,7 +2,6 @@ import React from 'react';
 import RegisterForm from './RegisterForm';
 import LoginForm from './LoginForm';
 import WelcomePanel from './WelcomePanel';
-import { useLanguage } from '../context/LanguageContext';
 
 export default function AuthCard({
   mode,
@@ -15,15 +14,9 @@ export default function AuthCard({
   teleconsultNotice = '',
 }) {
   const isLogin = mode === 'login';
-  const { language, toggleLanguage } = useLanguage();
 
   return (
     <section className={`auth-card ${isLogin ? 'login-mode' : ''}`} id="authCard">
-      {isLogin && (
-        <button type="button" className="login-language-toggle" onClick={toggleLanguage}>
-          {language === 'te' ? 'తెలుగు | English' : 'English | తెలుగు'}
-        </button>
-      )}
       <div className="form-side">
         {isLogin ? (
           <LoginForm
