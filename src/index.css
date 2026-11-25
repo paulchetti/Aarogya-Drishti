@@ -641,18 +641,12 @@ h1 em {
 }
 .auth-card.login-mode .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
 .auth-card.login-mode .welcome-logo-container {
-  width: 270px;
-  height: 270px;
-  margin-bottom: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
+  width: 220px;
+  height: 220px;
+  padding: 8px;
+  border-color: #ffffff;
+  box-shadow: 0 12px 28px #0b3d9126;
 }
-.auth-card.login-mode .welcome-logo-container:hover { transform: none; box-shadow: none; }
-.auth-card.login-mode .welcome-brand-logo { border-radius: 0; }
 .auth-card.login-mode .panel-footer { color: #496a9f; }
 
 .auth-card.login-mode .employee-login-title { color: var(--ashoka-navy); }

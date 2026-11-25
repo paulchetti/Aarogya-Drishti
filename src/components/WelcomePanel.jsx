@@ -11,11 +11,30 @@ export default function WelcomePanel({ onSwitchMode }) {
 
       {/* Visible in register mode */}
       <div className="panel-content register-prompt">
-        <div className="welcome-logo-container">
+        <div
+          className="welcome-logo-container"
+          style={{
+            borderRadius: '50%',
+            border: '4px solid #f97316',
+            background: '#ffffff',
+            boxShadow: '0 10px 28px rgba(249, 115, 22, 0.45), 0 4px 14px rgba(0, 0, 0, 0.15)',
+            overflow: 'hidden',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
           <img
-            src="/aarogya-logo.jpg"
+            src="/logo.png"
             alt="Aarogya Drishti Logo"
             className="welcome-brand-logo"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              borderRadius: '50%',
+              display: 'block'
+            }}
           />
         </div>
         <span className="panel-kicker">
@@ -48,11 +67,30 @@ export default function WelcomePanel({ onSwitchMode }) {
 
       {/* Visible in login mode */}
       <div className="panel-content login-prompt">
-        <div className="welcome-logo-container">
+        <div
+          className="welcome-logo-container"
+          style={{
+            borderRadius: '50%',
+            border: '4px solid #f97316',
+            background: '#ffffff',
+            boxShadow: '0 10px 28px rgba(249, 115, 22, 0.45), 0 4px 14px rgba(0, 0, 0, 0.15)',
+            overflow: 'hidden',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
           <img
-            src="/aarogya-logo.jpg"
+            src="/logo.png"
             alt="Aarogya Drishti Logo"
             className="welcome-brand-logo"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              borderRadius: '50%',
+              display: 'block'
+            }}
           />
         </div>
         <span className="panel-kicker">
