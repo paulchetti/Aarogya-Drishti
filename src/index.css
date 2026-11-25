@@ -7,6 +7,9 @@
   --blue: #557de0;
   --blue-deep: #456bd0;
   --cream: #fffaf6;
+  --india-saffron: #ff9933;
+  --india-green: #138808;
+  --ashoka-navy: #0b3d91;
 }
 
 /* Accessibility Font Scale Classes */
@@ -600,7 +603,62 @@ h1 em {
 .auth-card.login-mode .welcome-side {
   grid-column: 1;
   grid-row: 1;
-  border-radius: 0 46% 46% 0 / 0 50% 50% 0;
+  color: var(--ashoka-navy);
+  background:
+    radial-gradient(circle at 50% 43%, transparent 0 128px, #0b3d9114 129px 130px, transparent 131px),
+    repeating-conic-gradient(from 0deg at 50% 43%, #0b3d9128 0deg 0.5deg, transparent 0.5deg 7.5deg),
+    linear-gradient(165deg, var(--india-saffron) 0 20%, #ffb45f 20.2% 25%, transparent 25.2% 100%),
+    linear-gradient(20deg, var(--india-green) 0 20%, #58b534 20.2% 25%, transparent 25.2% 100%),
+    #fffdfa;
+  border-radius: 0;
+}
+
+.auth-card.login-mode .welcome-side::before {
+  width: 620px;
+  height: 620px;
+  left: -155px;
+  top: -300px;
+  border-color: #ffffff80;
+}
+
+.auth-card.login-mode .welcome-side::after {
+  width: 560px;
+  height: 380px;
+  right: -250px;
+  bottom: -190px;
+  border-color: #ffffff80;
+}
+
+.auth-card.login-mode .orb { background: #0b3d9109; }
+.auth-card.login-mode .panel-kicker { color: #496a9f; }
+.auth-card.login-mode .panel-content h2 { color: var(--ashoka-navy); }
+.auth-card.login-mode .panel-content p { color: #46618a; }
+.auth-card.login-mode .outline-btn {
+  border: 2px solid var(--ashoka-navy);
+  color: var(--ashoka-navy);
+  background: #ffffffcc;
+  box-shadow: 0 6px 16px #0b3d9115;
+}
+.auth-card.login-mode .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
+.auth-card.login-mode .welcome-logo-container {
+  width: 220px;
+  height: 220px;
+  padding: 8px;
+  border-color: #ffffff;
+  box-shadow: 0 12px 28px #0b3d9126;
+}
+.auth-card.login-mode .panel-footer { color: #496a9f; }
+
+.auth-card.login-mode .employee-login-title { color: var(--ashoka-navy); }
+.auth-card.login-mode .employee-login-title span { color: var(--ashoka-navy); }
+.auth-card.login-mode .employee-login-header::after {
+  content: '';
+  display: block;
+  width: 112px;
+  height: 4px;
+  margin-top: 15px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--india-saffron) 0 46%, #fff 46% 54%, var(--india-green) 54% 100%);
 }
 
 .auth-card.login-mode .form-side {
@@ -1002,6 +1060,11 @@ h1 em {
     margin: 0 auto 6px auto;
     border-width: 3px;
     padding: 4px;
+  }
+  .auth-card.login-mode .welcome-logo-container {
+    width: 128px;
+    height: 128px;
+    padding: 5px;
   }
   .welcome-brand-logo {
     width: 100%;
