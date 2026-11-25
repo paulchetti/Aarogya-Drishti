@@ -624,7 +624,7 @@ export default function PatientIntakeView({
           <div style={{ marginBottom: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', borderBottom: '2px solid #f1f5f9', paddingBottom: '8px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <AlertCircle size={20} color="#ea580c" />
-              <span>2. {language === 'te' ? 'మీకు ఏ అలవాట్లు ఉన్నాయి?' : 'Which of these do you use?'}</span>
+              <span>{followUpOnly ? '1.' : '2.'} {language === 'te' ? 'మీకు ఏ అలవాట్లు ఉన్నాయి?' : 'Which of these do you use?'}</span>
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
@@ -642,7 +642,7 @@ export default function PatientIntakeView({
           <div style={{ marginBottom: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', borderBottom: '2px solid #f1f5f9', paddingBottom: '8px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Stethoscope size={20} color="#0d9488" />
-              <span>3. {language === 'te' ? 'మీ నోట్లో ఏమైనా ఇబ్బందులు ఉన్నాయా?' : 'What have you noticed in your mouth?'}</span>
+              <span>{followUpOnly ? '2.' : '3.'} {language === 'te' ? 'మీ నోట్లో ఏమైనా ఇబ్బందులు ఉన్నాయా?' : 'What have you noticed in your mouth?'}</span>
             </h3>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
@@ -663,7 +663,7 @@ export default function PatientIntakeView({
 
           {/* Section 4: Inline AI Oral Cavity Screening */}
           <InlineOralScreeningSection
-            sectionNumber="4"
+            sectionNumber={followUpOnly ? '3' : '4'}
             habitsSummary={reportedHistory}
             photoConsentGranted={formData.photoConsent}
             resetKey={screeningResetKey}
