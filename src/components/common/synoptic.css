@@ -55,6 +55,18 @@
 .oral-grid>div[data-severity=red] { border-color:#fca5a5; background:#fff5f5 }
 .oral-grid>div[data-severity=yellow] { border-color:#fde68a; background:#fffbeb }
 .oral-grid>div[data-severity=green] { border-color:#86efac; background:#f0fdf4 }
+.oral-indicator-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.oral-indicator-group { margin:0; padding:11px; border:1px solid #d6dfe8; border-radius:8px; background:#f8fafc }
+.oral-indicator-group[data-group=critical] { border-color:#fecaca; background:#fff7f7 }
+.oral-indicator-group[data-group=unknown] { border-color:#cbd5e1; background:#f8fafc }
+.oral-indicator-group h5 { margin:0 0 7px; font-size:13px }
+.oral-indicator-group p { margin:0; font-size:12px; color:#475569 }
+.oral-indicator-group ul { display:grid; gap:6px; padding:0; list-style:none }
+.oral-indicator-group li { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:650 }
+.oral-indicator-group .oral-severity-dot { width:12px; height:12px; margin:0 }
+.oral-indicator-group .oral-severity-dot[data-severity=red] { background:#dc2626 }
+.oral-indicator-group .oral-severity-dot[data-severity=yellow] { background:#eab308 }
+.oral-indicator-group .oral-severity-dot[data-severity=unknown] { background:#94a3b8 }
 .oral-severity-legend { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:14px; padding:10px 12px; border:1px solid #d6dfe8; border-radius:9px; background:#fff }
 .oral-severity-legend strong { font-size:13px }
 .oral-severity-legend span { display:flex; align-items:center; gap:6px; font-size:12px }
@@ -62,4 +74,4 @@
 .oral-rubric .oral-checks {margin-top:auto;background:#e9f6f2;border:0;font-size:12px}
 .oral-rubric .oral-checks legend {float:left;font-weight:bold;margin:6px}
 .oral-synoptic footer {border-color:#ffbb83;color:#883900}
-@media(max-width:760px){.oral-columns{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}.oral-rubric .oral-checks{margin-top:12px}}
+@media(max-width:760px){.oral-columns,.oral-indicator-groups{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}.oral-rubric .oral-checks{margin-top:12px}}

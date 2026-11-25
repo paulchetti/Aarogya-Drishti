@@ -172,7 +172,9 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(screen.getByRole('heading', {name:'Clinical parameters'})).toBeInTheDocument();
     expect(screen.queryByText('Quick pre-scan checks')).toBeNull();
     expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Auditable 6-point visual rubric' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Visual findings for referral' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Critical features present' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Not assessable from photo' })).toBeInTheDocument();
 
     // Submit the registration form
     await user.click(screen.getByRole('button', { name: /Register & Auto-Route to PHC/i }));

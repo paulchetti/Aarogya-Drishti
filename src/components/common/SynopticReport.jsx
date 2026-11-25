@@ -1,9 +1,8 @@
 import React from 'react';
 import { SCORE_PARAMETERS } from '../../../shared/oralScreening.js';
-import { AlertTriangle, CircleCheck, FileText, List, Award, CircleDot, Droplet, Layers, MapPin, Sun, Info } from 'lucide-react';
+import { AlertTriangle, CircleCheck, FileText, List, Award, MapPin, Info } from 'lucide-react';
 import './synoptic.css';
 
-const icons = [CircleDot, Droplet, Layers, MapPin, Sun, AlertTriangle];
 const labels = ['Lesion appearance', 'Colour abnormality', 'Surface and texture', 'Anatomical location', 'Ulceration or growth', 'Visible warning signs'];
 const severityLabel = { red: 'Critical', yellow: 'Needs clinician review', green: 'Routine review', unknown: 'Unable to assess' };
 
@@ -14,6 +13,16 @@ export default function SynopticReport({ report }) {
   const score = report.screeningScore;
   const overallSeverity = limited ? 'unknown' : urgent ? 'red' : report.urgency === 'ROUTINE' ? 'green' : 'yellow';
   const rubricSeverity = (value, maximum) => !limited && Number.isInteger(value) ? (value === 0 ? 'green' : value >= maximum ? 'red' : 'yellow') : 'unknown';
+  const visualIndicators = SCORE_PARAMETERS.map(([key, maximum], index) => ({
+    key,
+    label: labels[index],
+    severity: rubricSeverity(score?.[key]?.score, maximum),
+    rationale: score?.[key]?.rationale,
+  }));
+  const escalationIndicators = visualIndicators.filter(({ key, severity }) =>
+    key !== 'anatomicalLocation' && (severity === 'red' || severity === 'yellow')
+  );
+  const notAssessableIndicators = visualIndicators.filter(({ severity }) => severity === 'unknown');
   const list = (items) => <ul>{[...new Set(items || [])].map((item) => <li key={item}>{item}</li>)}</ul>;
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
@@ -29,10 +38,10 @@ export default function SynopticReport({ report }) {
         <dt>OPMD mapping</dt><dd>{limited ? 'Indeterminate on this view.' : report.opmdMapping || 'Mapping unavailable for this report.'}</dd>
       </dl></article>
       <article><h4><List />Clinical differentials (not diagnoses)</h4>{list(report.possibleConditions || report.differentialConsiderations)}</article>
-    </div><article className="oral-rubric"><h4><Award />Auditable 6-point visual rubric</h4><div className="oral-grid">{SCORE_PARAMETERS.map(([key, maximum], index) => {
-      const Icon = icons[index]; const severity = rubricSeverity(score?.[key]?.score, maximum);
-      return <div key={key} data-severity={severity} title={limited ? undefined : score?.[key]?.rationale}><Icon /><b>{labels[index]}</b><span className="oral-severity-dot" aria-label={`${labels[index]}: ${severityLabel[severity]}`} /></div>;
-    })}</div>
+    </div><article className="oral-rubric"><h4><Award />Visual findings for referral</h4><div className="oral-indicator-groups">
+      <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>No escalation-driving visual feature identified from this image.</p>}</section>
+      <section className="oral-indicator-group" data-group="unknown"><h5>Not assessable from photo</h5>{notAssessableIndicators.length ? <ul>{notAssessableIndicators.map(({ key, label, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity="unknown" aria-hidden="true" />{label}</li>)}</ul> : <p>All reportable visual features were assessed from this photo.</p>}</section>
+    </div>
       <section style={{ marginTop: 14 }}><h4><FileText />Oncology Triage</h4><dl>
         <dt>Subjective</dt><dd>{report.reportedHistory || 'History unreported'}</dd>
         <dt>Objective</dt><dd>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</dd>
