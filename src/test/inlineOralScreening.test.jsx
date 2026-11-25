@@ -133,6 +133,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     const u1 = renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. Test', designation: 'Medical Officer' }} />);
     expect(screen.getByText(/4\. AI Oral Cavity Screening/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open Camera to Capture/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Registered Patients Longitudinal Directory/i)).not.toBeInTheDocument();
     u1.unmount();
 
     const u2 = renderWithLang(<ANMPatientEnrollmentView currentUser={{ name: 'ANM Test', designation: 'ANM' }} />);

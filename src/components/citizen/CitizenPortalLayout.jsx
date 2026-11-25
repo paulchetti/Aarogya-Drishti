@@ -61,6 +61,7 @@ export default function CitizenPortalLayout({
   const liveMatched = findMatchingPatientRecords({ phone: user?.phone, email: user?.email });
   const matchedRecords = liveMatched.length ? liveMatched : (user?.matchedPatientRecords || []);
   const matchedPatient = matchedRecords[0] || user?.primaryPatientRecord || null;
+  const hasRegisteredPatientRecord = Boolean(matchedPatient?.id);
   const [teleconsultPatient, setTeleconsultPatient] = useState(matchedPatient);
   const [callInvites, setCallInvites] = useState([]);
 
@@ -495,13 +496,19 @@ export default function CitizenPortalLayout({
             {/* ROW 1: CARD 1 - Patient Intake & Registration */}
             <button type="button"
               className="patient-feature-card card-intake"
-              onClick={() => setActiveModule('intake')}
+              onClick={() => setActiveModule(hasRegisteredPatientRecord ? 'questionnaire' : 'intake')}
             >
               <div className="patient-card-icon-badge badge-orange">
-                <UserPlus size={24} strokeWidth={2.2} />
+                {hasRegisteredPatientRecord ? <Activity size={24} strokeWidth={2.2} /> : <UserPlus size={24} strokeWidth={2.2} />}
               </div>
               <div className="patient-card-text-group">
-                <div className="patient-card-title">
+                {hasRegisteredPatientRecord && (
+                  <>
+                    <div className="patient-card-title">Oral Screening &amp;<br />Symptom Update</div>
+                    <div className="patient-card-subtitle">Report new oral symptoms &amp; complete follow-up screening</div>
+                  </>
+                )}
+                <div className="patient-card-title" style={{ display: hasRegisteredPatientRecord ? 'none' : undefined }}>
                   {language === 'te' ? (
                     <>
                       నా వివరాలు &amp;<br />నమోదు
@@ -512,7 +519,7 @@ export default function CitizenPortalLayout({
                     </>
                   )}
                 </div>
-                <div className="patient-card-subtitle">
+                <div className="patient-card-subtitle" style={{ display: hasRegisteredPatientRecord ? 'none' : undefined }}>
                   {language === 'te' ? 'మీ వివరాలు నమోదు చేసుకోండి' : 'Register yourself & get health card'}
                 </div>
               </div>
@@ -734,6 +741,7 @@ export default function CitizenPortalLayout({
                 onStartTeleconsult={handleStartTeleconsult}
                 patient={matchedPatient}
                 currentUser={user}
+                oralFollowUp={hasRegisteredPatientRecord}
               />
             )}
 

@@ -17,7 +17,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { logNavigationContact } from '../../services/referralRoutingService';
+import { logNavigationContact, initiateSpecialistReferral } from '../../services/referralRoutingService';
 import {
   fetchEhrDocuments,
   uploadEhrDocument,
@@ -32,6 +32,7 @@ import {
 import { cachePatientRecordFromServer } from '../../services/referralRoutingService';
 import { resolveMediaUrl } from '../../services/apiClient';
 import OralScreeningReport from '../common/OralScreeningReport';
+import SynopticReport from '../common/SynopticReport';
 
 function getLocalDateValue() {
   const date = new Date();
@@ -90,7 +91,14 @@ export default function PatientProfileView({
   const [labOrderError, setLabOrderError] = useState('');
   const [isCreatingLabOrder, setIsCreatingLabOrder] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [showReferralForm, setShowReferralForm] = useState(false);
+  const [referralPriority, setReferralPriority] = useState('urgent');
+  const [referralRationale, setReferralRationale] = useState(patient?.aiAssessment?.clinicalImpression || 'Suspicious oral lesion requires specialist review and diagnostic biopsy consideration.');
+  const [referralError, setReferralError] = useState('');
+  const [isCreatingReferral, setIsCreatingReferral] = useState(false);
+  const [referralCreated, setReferralCreated] = useState(Boolean(patient?.referral));
   const uploadInputRef = useRef(null);
+  const oralScreeningReportRef = useRef(null);
 
   const srcPatient = patient || {};
   const resolvedId = srcPatient.id || '';
@@ -101,6 +109,7 @@ export default function PatientProfileView({
     setPatientAppointments(srcPatientAppointments(patient));
     setClinicalNotes(patient?.clinicalNotes || []);
     setPatientUpdateRequests(patient?.updateRequests || []);
+    setReferralCreated(Boolean(patient?.referral));
   }, [resolvedId, patient]);
 
   useEffect(() => {
@@ -182,6 +191,11 @@ export default function PatientProfileView({
   const primaryOralPhotoSite = typeof primaryOralPhoto === 'object'
     ? primaryOralPhoto?.site
     : '';
+  const screeningHistory = Array.isArray(srcPatient.screeningHistory) && srcPatient.screeningHistory.length
+    ? srcPatient.screeningHistory
+    : srcPatient.aiAssessment
+    ? [{ id: 'latest-screening', createdAt: srcPatient.registrationDate || '', report: srcPatient.aiAssessment }]
+    : [];
 
   const realDisordersItems = [
     { cat: 'Habits', tags: habitTags.length ? habitTags : ['No Tobacco Habit Logged'] },
@@ -278,6 +292,34 @@ export default function PatientProfileView({
     URL.revokeObjectURL(url);
     setActionBanner(`Downloaded clinical summary for ${p.name} (${p.id}).`);
     setTimeout(() => setActionBanner(''), 3500);
+  };
+
+  const handlePrintOralScreeningReport = () => {
+    if (!oralScreeningReportRef.current) return;
+    window.print();
+  };
+
+  const handleSpecialistReferral = async (event) => {
+    event.preventDefault();
+    setReferralError('');
+    setIsCreatingReferral(true);
+    const updatedPatient = initiateSpecialistReferral(p.id, {
+      priority: referralPriority,
+      clinicalRationale: referralRationale.trim() || 'Specialist review requested after PHC record review.',
+      referringDoctor: currentUser?.name || doctorName,
+      referringRegId: currentUser?.regId || 'APMC-VERIFIED',
+      indicatedProcedures: ['Specialist clinical examination', 'Incisional biopsy if clinically indicated', 'Histopathology'],
+    });
+    setIsCreatingReferral(false);
+    if (!updatedPatient) {
+      setReferralError('Referral could not be created. Please retry or check your access.');
+      return;
+    }
+    cachePatientRecordFromServer(updatedPatient);
+    setReferralCreated(true);
+    setShowReferralForm(false);
+    setActionBanner(`Specialist referral ${updatedPatient.referral?.referralId || ''} created for ${p.name}.`);
+    setTimeout(() => setActionBanner(''), 5000);
   };
 
   const handleSendSmsReminder = () => {
@@ -1571,6 +1613,27 @@ export default function PatientProfileView({
                   ) : (
                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.82rem' }}>No oral photographs have been submitted for this patient.</p>
                   )}
+                  {screeningHistory.length > 0 && (
+                    <section aria-labelledby="oral-screening-history-heading" style={{ marginTop: '14px' }}>
+                      <h4 id="oral-screening-history-heading" style={{ margin: '0 0 10px', color: '#1e3a8a', fontSize: '0.95rem' }}>
+                        Oral screening analysis history ({screeningHistory.length})
+                      </h4>
+                      <div style={{ display: 'grid', gap: '10px' }}>
+                        {screeningHistory.map((entry, index) => {
+                          const report = entry.report || entry.aiAssessment || entry;
+                          return (
+                            <details key={entry.id || `screening-${index}`} open={index === 0} style={{ border: '1px solid #dbeafe', borderRadius: '10px', background: '#f8fbff', padding: '10px' }}>
+                              <summary style={{ cursor: 'pointer', color: '#1e3a8a', fontSize: '0.85rem', fontWeight: 800 }}>
+                                Screening {screeningHistory.length - index} · {report.classification || 'Visual screening'}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleDateString()}` : ''}
+                              </summary>
+                              <SynopticReport report={report} />
+                            </details>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
                   {srcPatient.aiAssessment ? (
                     <div style={{ marginTop: '14px', padding: '12px', borderRadius: '9px', background: '#fff', border: '1px solid #e2e8f0' }}>
                       <strong style={{ color: '#0f172a', fontSize: '0.85rem' }}>AI-assisted visual screening — not a diagnosis</strong>
@@ -1584,6 +1647,54 @@ export default function PatientProfileView({
                         </ul>
                       )}
                       {srcPatient.aiAssessment.summaryNarrative && <p style={{ margin: '7px 0 0', color: '#475569', fontSize: '0.8rem', lineHeight: 1.5 }}>{srcPatient.aiAssessment.summaryNarrative}</p>}
+                      {!isCitizenView && !srcPatient.referral && !referralCreated && (
+                        <div style={{ marginTop: '12px' }}>
+                          <button
+                            type="button"
+                            className="pp-refer-specialist-btn"
+                            onClick={() => { setReferralError(''); setShowReferralForm((shown) => !shown); }}
+                          >
+                            Refer to specialist
+                          </button>
+                          {showReferralForm && (
+                            <form className="pp-referral-form" onSubmit={handleSpecialistReferral}>
+                              <label>
+                                Referral priority
+                                <select value={referralPriority} onChange={(event) => setReferralPriority(event.target.value)}>
+                                  <option value="urgent">Urgent (within 48–72 hours)</option>
+                                  <option value="routine">Routine specialist review</option>
+                                </select>
+                              </label>
+                              <label>
+                                Clinical rationale
+                                <textarea value={referralRationale} onChange={(event) => setReferralRationale(event.target.value)} rows={3} required />
+                              </label>
+                              {referralError && <p role="alert">{referralError}</p>}
+                              <div className="pp-referral-form-actions">
+                                <button type="button" onClick={() => setShowReferralForm(false)}>Cancel</button>
+                                <button type="submit" disabled={isCreatingReferral}>{isCreatingReferral ? 'Creating referral...' : 'Create specialist referral'}</button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      )}
+                      <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="pp-print-screening-report-btn"
+                          onClick={handlePrintOralScreeningReport}
+                        >
+                          <Printer size={14} />
+                          Print screening report
+                        </button>
+                      </div>
+                      <div ref={oralScreeningReportRef} className="pp-screening-report-print">
+                        <div className="pp-screening-report-print-header">
+                          <strong>Aarogya Drishti — Oral Screening Referral Report</strong>
+                          <span>{p.name} · Patient ID: {p.id || 'Not recorded'} · {new Date().toLocaleDateString()}</span>
+                        </div>
+                        <SynopticReport report={srcPatient.aiAssessment} />
+                      </div>
                       <OralScreeningReport report={srcPatient.aiAssessment} />
                       {srcPatient.aiAssessment.doctorAgreement?.status === 'pending_review' && (
                         <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Patient-submitted screening awaiting clinician review.</div>

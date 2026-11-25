@@ -1500,6 +1500,12 @@ export function registerPatient(patientFormData) {
     registeredDate: 'Today, Just now',
     oralPhotos: patientFormData.oralPhotos || [],
     aiAssessment: patientFormData.aiAssessment || null,
+    screeningHistory: patientFormData.aiAssessment ? [{
+      id: `SCR-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      report: patientFormData.aiAssessment,
+      photo: patientFormData.oralPhotos?.[0] || null,
+    }] : [],
     referral: null,
     teleconsult: null,
     investigations: [],
@@ -1728,6 +1734,7 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
   if (aiResult) {
     const classification = String(aiResult.classification || '').toUpperCase();
     target.aiAssessment = {
+      ...aiResult,
       finding: classification === 'INDETERMINATE'
         ? 'assessment_inconclusive'
         : classification === 'NORMAL' || classification === 'BENIGN'
@@ -1748,6 +1755,13 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
         notes: aiResult.summaryNarrative || '',
       },
     };
+    target.screeningHistory = target.screeningHistory || [];
+    target.screeningHistory.unshift({
+      id: `SCR-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      report: target.aiAssessment,
+      photo: image ? target.oralPhotos?.[0] || null : null,
+    });
   }
   target.timeline = target.timeline || [];
   target.timeline.unshift({

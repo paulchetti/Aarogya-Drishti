@@ -224,6 +224,12 @@ router.post('/patients', requireAuth, (req, res) => {
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
     aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
+    screeningHistory: (isCitizen ? citizenAssessment : form.aiAssessment) ? [{
+      id: `SCR-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      report: isCitizen ? citizenAssessment : form.aiAssessment,
+      photo: storedPhotos[0] || null,
+    }] : [],
     referral: null,
     teleconsult: null,
     investigations: [],
@@ -305,6 +311,13 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
         notes: report.summaryNarrative || 'Visual screening logged.',
       },
     };
+    patient.screeningHistory = patient.screeningHistory || [];
+    patient.screeningHistory.unshift({
+      id: `SCR-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      report: patient.aiAssessment,
+      photo: storedUrl ? patient.oralPhotos?.[0] || null : null,
+    });
   }
 
   patient.timeline = patient.timeline || [];

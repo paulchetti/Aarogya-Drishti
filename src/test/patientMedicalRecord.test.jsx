@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetchLabOrders: vi.fn(),
   cachePatientRecordFromServer: vi.fn(),
   logNavigationContact: vi.fn(),
+  initiateSpecialistReferral: vi.fn(),
   resolveMediaUrl: vi.fn((url) => url),
 }));
 
@@ -31,6 +32,7 @@ vi.mock('../services/workflowService.js', () => ({
 vi.mock('../services/referralRoutingService.js', () => ({
   cachePatientRecordFromServer: mocks.cachePatientRecordFromServer,
   logNavigationContact: mocks.logNavigationContact,
+  initiateSpecialistReferral: mocks.initiateSpecialistReferral,
 }));
 
 vi.mock('../services/apiClient.js', () => ({
@@ -108,6 +110,10 @@ describe('patient medical record workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Documents' }));
 
+    expect(await screen.findByRole('button', { name: /Print screening report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Refer to specialist/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Oral screening analysis history \(1\)/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: /Visual findings for referral/i }).length).toBeGreaterThan(0);
     expect(await screen.findByRole('img', { name: /Patient-submitted oral photograph: Left buccal mucosa/i })).toHaveAttribute(
       'src',
       '/uploads/oral-photo.jpg'

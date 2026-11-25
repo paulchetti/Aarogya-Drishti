@@ -739,6 +739,62 @@
   width: 100%;
 }
 
+.pp-print-screening-report-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pp-print-screening-report-btn:hover { background: #dbeafe; }
+
+.pp-refer-specialist-btn {
+  padding: 8px 12px;
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pp-referral-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fff7f7;
+}
+
+.pp-referral-form label { display: grid; gap: 5px; color: #334155; font-size: 12px; font-weight: 700; }
+.pp-referral-form select, .pp-referral-form textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 7px; color: #0f172a; font: inherit; }
+.pp-referral-form p { margin: 0; color: #b91c1c; font-size: 12px; }
+.pp-referral-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pp-referral-form-actions button { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pp-referral-form-actions button[type=submit] { border-color: #b91c1c; background: #dc2626; color: #fff; }
+.pp-referral-form-actions button:disabled { cursor: wait; opacity: .65; }
+.pp-screening-report-print-header { display: none; }
+
+@media print {
+  @page { margin: 12mm; }
+  body * { visibility: hidden !important; }
+  .pp-screening-report-print, .pp-screening-report-print * { visibility: visible !important; }
+  .pp-screening-report-print { position: absolute; left: 0; top: 0; width: 100%; }
+  .pp-screening-report-print-header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; color: #0f172a; font-size: 12px; }
+  .pp-screening-report-print-header strong { font-size: 16px; }
+  .oral-synoptic { margin-top: 0; }
+}
+
 /* --------------------------------------------------------------------------
    6. Dual Cards Row 2: Progress Radial Gauge + Performance Line Chart
    -------------------------------------------------------------------------- */

@@ -123,6 +123,16 @@ describe('ANM and Citizen portal tiles', () => {
     expect(await screen.findByText('Citizen intake view opened')).toBeInTheDocument();
   });
 
+  it('replaces registration with oral screening and symptom updates for a registered citizen', () => {
+    renderPortal(<CitizenPortalLayout user={{
+      name: 'Citizen Test',
+      primaryPatientRecord: { id: 'ADP-001', name: 'Citizen Test' },
+    }} />);
+
+    expect(screen.getByRole('button', { name: /Oral Screening.*Symptom Update/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /My Details.*Registration/i })).not.toBeInTheDocument();
+  });
+
   it('activates the Citizen intake tile with Space from the keyboard', async () => {
     const user = userEvent.setup();
     renderPortal(<CitizenPortalLayout user={{ name: 'Citizen Test' }} />);

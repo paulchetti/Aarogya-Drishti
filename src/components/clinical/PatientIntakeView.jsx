@@ -768,7 +768,7 @@ export default function PatientIntakeView({
       )}
 
       {/* Live Directory of Registered Tribal Patients */}
-      <div style={{ background: '#ffffff', borderRadius: '16px', border: '1.5px solid #e2e8f0', padding: '20px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
+      {false && <div style={{ background: '#ffffff', borderRadius: '16px', border: '1.5px solid #e2e8f0', padding: '20px', boxShadow: '0 4px 16px rgba(0,0,0,0.03)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
           <div>
             <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
@@ -855,7 +855,7 @@ export default function PatientIntakeView({
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
