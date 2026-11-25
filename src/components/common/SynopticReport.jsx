@@ -23,7 +23,12 @@ export default function SynopticReport({ report }) {
   const escalationIndicators = visualIndicators.filter(({ key, severity }) =>
     key !== 'anatomicalLocation' && (severity === 'red' || severity === 'yellow')
   );
-  const notAssessableIndicators = visualIndicators.filter(({ severity }) => severity === 'unknown');
+  const reportedHistoryItems = String(report.reportedHistory || '')
+    .split(';')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const reportedSymptoms = reportedHistoryItems.filter((item) => /^reported symptom:/i.test(item));
+  const reportedExposures = reportedHistoryItems.filter((item) => !/^reported symptom:/i.test(item));
   const list = (items) => <ul>{[...new Set(items || [])].map((item) => <li key={item}>{item}</li>)}</ul>;
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
@@ -50,7 +55,7 @@ export default function SynopticReport({ report }) {
       </article>
     </div><article className="oral-rubric"><h4><Award />Visual findings for referral</h4><div className="oral-indicator-groups">
       <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>No escalation-driving visual feature identified from this image.</p>}</section>
-      <section className="oral-indicator-group" data-group="unknown"><h5>Not assessable from photo</h5>{notAssessableIndicators.length ? <ul>{notAssessableIndicators.map(({ key, label, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity="unknown" aria-hidden="true" />{label}</li>)}</ul> : <p>All reportable visual features were assessed from this photo.</p>}</section>
+      <section className="oral-indicator-group" data-group="context"><h5>Patient-reported symptoms &amp; context</h5>{reportedSymptoms.length ? <ul>{reportedSymptoms.map((item) => <li key={item}><span className="oral-severity-dot" data-severity="yellow" aria-hidden="true" />{item.replace(/^reported symptom:\s*/i, '')}</li>)}</ul> : <p>No patient-reported symptoms were recorded.</p>}{reportedExposures.length > 0 && <p className="oral-context-exposures"><strong>Reported context:</strong> {reportedExposures.join('; ')}</p>}<p className="oral-context-note">These symptoms can be associated with irritation or mucosal disease, but their cause cannot be determined from a photograph and requires clinical examination.</p></section>
     </div>
       <section style={{ marginTop: 14 }}><h4><FileText />Oncology Triage</h4><dl>
         <dt>Subjective</dt><dd>{report.reportedHistory || 'History unreported'}</dd>
