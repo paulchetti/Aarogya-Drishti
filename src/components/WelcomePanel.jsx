@@ -13,7 +13,7 @@ export default function WelcomePanel({ onSwitchMode }) {
       <div className="panel-content register-prompt">
         <div className="welcome-logo-container">
           <img
-            src="/aarogya-logo.jpg"
+            src="/logo.png"
             alt="Aarogya Drishti Logo"
             className="welcome-brand-logo"
           />
@@ -50,7 +50,7 @@ export default function WelcomePanel({ onSwitchMode }) {
       <div className="panel-content login-prompt">
         <div className="welcome-logo-container">
           <img
-            src="/aarogya-logo.jpg"
+            src="/logo.png"
             alt="Aarogya Drishti Logo"
             className="welcome-brand-logo"
           />

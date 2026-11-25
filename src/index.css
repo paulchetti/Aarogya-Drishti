@@ -605,31 +605,15 @@ h1 em {
   grid-row: 1;
   color: var(--ashoka-navy);
   background:
-    radial-gradient(circle at 50% 45%, transparent 0 134px, #0b3d9115 135px 136px, transparent 137px),
-    repeating-conic-gradient(from 0deg at 50% 45%, #0b3d9125 0deg 0.45deg, transparent 0.45deg 7.5deg),
     linear-gradient(162deg, var(--india-saffron) 0 20%, #ffb45d 20.2% 26%, transparent 26.2% 100%),
     linear-gradient(18deg, var(--india-green) 0 20%, #5abd35 20.2% 26%, transparent 26.2% 100%),
     #fffdfa;
   border-radius: 0;
 }
 
-.auth-card.login-mode .welcome-side::before {
-  width: 620px;
-  height: 620px;
-  left: -155px;
-  top: -300px;
-  border-color: #ffffff80;
-}
-
-.auth-card.login-mode .welcome-side::after {
-  width: 560px;
-  height: 380px;
-  right: -250px;
-  bottom: -190px;
-  border-color: #ffffff80;
-}
-
-.auth-card.login-mode .orb { background: #0b3d9109; }
+.auth-card.login-mode .welcome-side::before,
+.auth-card.login-mode .welcome-side::after,
+.auth-card.login-mode .orb { display: none; }
 .auth-card.login-mode .panel-kicker { color: #496a9f; }
 .auth-card.login-mode .panel-content h2 { color: var(--ashoka-navy); }
 .auth-card.login-mode .panel-content p { color: #46618a; }
@@ -641,8 +625,8 @@ h1 em {
 }
 .auth-card.login-mode .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
 .auth-card.login-mode .welcome-logo-container {
-  width: 250px;
-  height: 250px;
+  width: 230px;
+  height: 230px;
   margin-bottom: 0;
   padding: 0;
   border: 0;
@@ -653,6 +637,51 @@ h1 em {
 }
 .auth-card.login-mode .welcome-logo-container:hover { transform: none; box-shadow: none; }
 .auth-card.login-mode .welcome-brand-logo { border-radius: 0; }
+.auth-card.login-mode .panel-content.login-prompt {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Citizen registration uses the same tricolour identity on the mirrored panel. */
+.auth-card:not(.login-mode) .welcome-side {
+  color: var(--ashoka-navy);
+  background:
+    linear-gradient(162deg, var(--india-saffron) 0 20%, #ffb45d 20.2% 26%, transparent 26.2% 100%),
+    linear-gradient(18deg, var(--india-green) 0 20%, #5abd35 20.2% 26%, transparent 26.2% 100%),
+    #fffdfa;
+  border-radius: 0;
+}
+.auth-card:not(.login-mode) .welcome-side::before,
+.auth-card:not(.login-mode) .welcome-side::after,
+.auth-card:not(.login-mode) .orb { display: none; }
+.auth-card:not(.login-mode) .panel-kicker { color: #496a9f; }
+.auth-card:not(.login-mode) .panel-content h2 { color: var(--ashoka-navy); }
+.auth-card:not(.login-mode) .panel-content p { color: #46618a; }
+.auth-card:not(.login-mode) .outline-btn {
+  border: 2px solid var(--ashoka-navy);
+  color: var(--ashoka-navy);
+  background: #ffffffcc;
+  box-shadow: 0 6px 16px #0b3d9115;
+}
+.auth-card:not(.login-mode) .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
+.auth-card:not(.login-mode) .welcome-logo-container {
+  width: 230px;
+  height: 230px;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.auth-card:not(.login-mode) .welcome-logo-container:hover { transform: none; box-shadow: none; }
+.auth-card:not(.login-mode) .welcome-brand-logo { border-radius: 0; }
+.auth-card:not(.login-mode) .panel-content.register-prompt {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.auth-card:not(.login-mode) .panel-footer { color: #496a9f; }
 .auth-card.login-mode .panel-footer { color: #496a9f; }
 
 .login-language-toggle {
