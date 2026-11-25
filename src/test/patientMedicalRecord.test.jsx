@@ -120,7 +120,31 @@ describe('patient medical record workflows', () => {
     );
     expect(screen.getByText('OPMD_LOW_RISK')).toBeInTheDocument();
     expect(screen.getByText('Localized whitish mucosal change needs clinician review.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /7\. Illustrative image-assessment score/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Left buccal mucosa/i }))
+      .toHaveAttribute('src', '/uploads/oral-photo.jpg');
+  });
+
+  it('keeps every completed oral screening and its original photo in Documents', async () => {
+    const user = userEvent.setup();
+    const earlierReport = { ...patient.aiAssessment, classification: 'NORMAL' };
+    renderRecord({
+      ...patient,
+      oralPhotos: [
+        { site: 'Left buccal mucosa', url: '/api/media/latest-photo' },
+        { site: 'Lateral tongue', url: '/api/media/earlier-photo' },
+      ],
+      screeningHistory: [
+        { id: 'SCR-2', createdAt: '2026-11-25T09:00:00.000Z', report: patient.aiAssessment, photo: { site: 'Left buccal mucosa', url: '/api/media/latest-photo' } },
+        { id: 'SCR-1', createdAt: '2026-10-25T09:00:00.000Z', report: earlierReport, photo: { site: 'Lateral tongue', url: '/api/media/earlier-photo' } },
+      ],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Documents' }));
+
+    expect(screen.getByRole('heading', { name: /Oral screening analysis history \(2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Original oral photo for screening 2: Left buccal mucosa/i })).toHaveAttribute('src', '/api/media/latest-photo');
+    await user.click(screen.getByText(/Screening 1 · NORMAL/i));
+    expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Lateral tongue/i })).toHaveAttribute('src', '/api/media/earlier-photo');
   });
 
   it('lets a clinician order a test and tracks the order on the patient record', async () => {

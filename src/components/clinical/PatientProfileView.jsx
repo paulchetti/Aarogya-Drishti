@@ -31,7 +31,6 @@ import {
 } from '../../services/workflowService';
 import { cachePatientRecordFromServer } from '../../services/referralRoutingService';
 import { resolveMediaUrl } from '../../services/apiClient';
-import OralScreeningReport from '../common/OralScreeningReport';
 import SynopticReport from '../common/SynopticReport';
 
 function getLocalDateValue() {
@@ -1621,11 +1620,24 @@ export default function PatientProfileView({
                       <div style={{ display: 'grid', gap: '10px' }}>
                         {screeningHistory.map((entry, index) => {
                           const report = entry.report || entry.aiAssessment || entry;
+                          const entryPhoto = entry.photo || oralPhotos[index];
+                          const entryPhotoUrl = typeof entryPhoto === 'string' ? entryPhoto : entryPhoto?.url;
+                          const entryPhotoSite = typeof entryPhoto === 'object' ? entryPhoto?.site : '';
                           return (
                             <details key={entry.id || `screening-${index}`} open={index === 0} style={{ border: '1px solid #dbeafe', borderRadius: '10px', background: '#f8fbff', padding: '10px' }}>
                               <summary style={{ cursor: 'pointer', color: '#1e3a8a', fontSize: '0.85rem', fontWeight: 800 }}>
                                 Screening {screeningHistory.length - index} · {report.classification || 'Visual screening'}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleDateString()}` : ''}
                               </summary>
+                              {entryPhotoUrl && (
+                                <a href={resolveMediaUrl(entryPhotoUrl)} target="_blank" rel="noreferrer" aria-label={`Open original photo for screening ${screeningHistory.length - index}`} style={{ display: 'inline-block', marginTop: '10px' }}>
+                                  <img
+                                    src={resolveMediaUrl(entryPhotoUrl)}
+                                    alt={`Original oral photo for screening ${screeningHistory.length - index}${entryPhotoSite ? `: ${entryPhotoSite}` : ''}`}
+                                    loading="lazy"
+                                    style={{ display: 'block', width: '100%', maxWidth: '300px', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }}
+                                  />
+                                </a>
+                              )}
                               <SynopticReport report={report} />
                             </details>
                           );
@@ -1647,6 +1659,11 @@ export default function PatientProfileView({
                         </ul>
                       )}
                       {srcPatient.aiAssessment.summaryNarrative && <p style={{ margin: '7px 0 0', color: '#475569', fontSize: '0.8rem', lineHeight: 1.5 }}>{srcPatient.aiAssessment.summaryNarrative}</p>}
+                      {!isCitizenView && srcPatient.referral && (
+                        <div style={{ marginTop: '12px', padding: '10px 12px', border: '1px solid #fed7aa', borderRadius: '9px', background: '#fff7ed', color: '#9a3412', fontSize: '12px' }}>
+                          <strong>Specialist referral:</strong> {srcPatient.referral.referralId || 'Created'} · {srcPatient.referral.status || 'Specialist review queued'}
+                        </div>
+                      )}
                       {!isCitizenView && !srcPatient.referral && !referralCreated && (
                         <div style={{ marginTop: '12px' }}>
                           <button
@@ -1695,7 +1712,6 @@ export default function PatientProfileView({
                         </div>
                         <SynopticReport report={srcPatient.aiAssessment} />
                       </div>
-                      <OralScreeningReport report={srcPatient.aiAssessment} />
                       {srcPatient.aiAssessment.doctorAgreement?.status === 'pending_review' && (
                         <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Patient-submitted screening awaiting clinician review.</div>
                       )}

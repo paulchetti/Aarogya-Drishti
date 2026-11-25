@@ -759,7 +759,7 @@ export default function PatientIntakeView({
             </div>
 
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              {onStartTeleconsult && (
+              {!isCitizen && onStartTeleconsult && (
                 <button
                   type="button"
                   onClick={() => onStartTeleconsult(selectedPatientForCard)}

@@ -783,13 +783,14 @@
 .pp-referral-form-actions button { padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
 .pp-referral-form-actions button[type=submit] { border-color: #b91c1c; background: #dc2626; color: #fff; }
 .pp-referral-form-actions button:disabled { cursor: wait; opacity: .65; }
+.pp-screening-report-print { display: none; }
 .pp-screening-report-print-header { display: none; }
 
 @media print {
   @page { margin: 12mm; }
   body * { visibility: hidden !important; }
   .pp-screening-report-print, .pp-screening-report-print * { visibility: visible !important; }
-  .pp-screening-report-print { position: absolute; left: 0; top: 0; width: 100%; }
+  .pp-screening-report-print { display: block; position: absolute; left: 0; top: 0; width: 100%; }
   .pp-screening-report-print-header { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; color: #0f172a; font-size: 12px; }
   .pp-screening-report-print-header strong { font-size: 16px; }
   .oral-synoptic { margin-top: 0; }
