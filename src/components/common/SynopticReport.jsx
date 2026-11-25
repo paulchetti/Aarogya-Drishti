@@ -12,6 +12,7 @@ export default function SynopticReport({ report }) {
   const tier = limited ? 'Indeterminate - clinician review' : urgent ? 'Urgent specialist review' : report.urgency === 'ROUTINE' ? 'Routine clinician review' : 'Moderate concern \u2014 priority clinician review';
   const score = report.screeningScore;
   const overallSeverity = limited ? 'unknown' : urgent ? 'red' : report.urgency === 'ROUTINE' ? 'green' : 'yellow';
+  const biopsyRecommended = !limited && urgent;
   const rubricSeverity = (value, maximum) => !limited && Number.isInteger(value) ? (value === 0 ? 'green' : value >= maximum ? 'red' : 'yellow') : 'unknown';
   const visualIndicators = SCORE_PARAMETERS.map(([key, maximum], index) => ({
     key,
@@ -38,6 +39,15 @@ export default function SynopticReport({ report }) {
         <dt>OPMD mapping</dt><dd>{limited ? 'Indeterminate on this view.' : report.opmdMapping || 'Mapping unavailable for this report.'}</dd>
       </dl></article>
       <article><h4><List />Clinical differentials (not diagnoses)</h4>{list(report.possibleConditions || report.differentialConsiderations)}</article>
+      <article className="oral-biopsy-recommendation" data-recommended={biopsyRecommended}><h4><FileText />Biopsy recommendation</h4>
+        {biopsyRecommended ? <dl>
+          <dt>Diagnostic step</dt><dd>Urgent specialist-selected incisional biopsy</dd>
+          <dt>Referral specialty</dt><dd>Oral and maxillofacial surgery / ENT head and neck</dd>
+          <dt>Sampling approach</dt><dd>Representative viable tissue selected after in-person examination</dd>
+          <dt>Pathology status</dt><dd>Histopathology required for definitive diagnosis</dd>
+        </dl> : <p>No urgent biopsy recommendation is generated from this visual screen. The treating clinician determines follow-up, referral, or biopsy after examination.</p>}
+        <small>The photograph cannot determine the exact biopsy site or replace clinical examination.</small>
+      </article>
     </div><article className="oral-rubric"><h4><Award />Visual findings for referral</h4><div className="oral-indicator-groups">
       <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>No escalation-driving visual feature identified from this image.</p>}</section>
       <section className="oral-indicator-group" data-group="unknown"><h5>Not assessable from photo</h5>{notAssessableIndicators.length ? <ul>{notAssessableIndicators.map(({ key, label, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity="unknown" aria-hidden="true" />{label}</li>)}</ul> : <p>All reportable visual features were assessed from this photo.</p>}</section>
