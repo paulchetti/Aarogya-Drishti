@@ -496,7 +496,7 @@ export default function CitizenPortalLayout({
             {/* ROW 1: CARD 1 - Patient Intake & Registration */}
             <button type="button"
               className="patient-feature-card card-intake"
-              onClick={() => setActiveModule(hasRegisteredPatientRecord ? 'questionnaire' : 'intake')}
+              onClick={() => setActiveModule('intake')}
             >
               <div className="patient-card-icon-badge badge-orange">
                 {hasRegisteredPatientRecord ? <Activity size={24} strokeWidth={2.2} /> : <UserPlus size={24} strokeWidth={2.2} />}
@@ -729,6 +729,7 @@ export default function CitizenPortalLayout({
                 currentUser={user}
                 matchedPatient={matchedPatient}
                 isCitizen={true}
+                followUpOnly={hasRegisteredPatientRecord}
               />
             )}
 

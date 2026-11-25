@@ -50,6 +50,7 @@ export default function PatientIntakeView({
   currentUser = null,
   matchedPatient = null,
   isCitizen = false,
+  followUpOnly = false,
 }) {
   const { language, t } = useLanguage();
   const [patients, setPatients] = useState(() => getAllPatients());
@@ -399,7 +400,7 @@ export default function PatientIntakeView({
           }}
         >
           {/* Section 1: Demographics & Geo-Hierarchy */}
-          <div style={{ marginBottom: '24px' }}>
+          {!followUpOnly && <div style={{ marginBottom: '24px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', borderBottom: '2px solid #f1f5f9', paddingBottom: '8px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <MapPin size={20} color="#f97316" />
               <span>1. {language === 'te' ? 'వ్యక్తిగత వివరాలు & ITDA పాడేరు స్థానిక సమాచారం' : 'Personal Demographics & ITDA Paderu Geo-Location'}</span>
@@ -587,7 +588,7 @@ export default function PatientIntakeView({
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Section 2: High-Risk Habit Exposure History */}
           <div style={{ marginBottom: '24px' }}>
