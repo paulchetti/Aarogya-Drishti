@@ -605,8 +605,8 @@ h1 em {
   grid-row: 1;
   color: var(--ashoka-navy);
   background:
-    linear-gradient(163deg, var(--india-saffron) 0 25%, #ffc16c 25.2% 33%, transparent 33.2% 100%),
-    linear-gradient(18deg, var(--india-green) 0 24%, #58bd35 24.2% 32%, transparent 32.2% 100%),
+    linear-gradient(162deg, var(--india-saffron) 0 20%, #ffb45d 20.2% 26%, transparent 26.2% 100%),
+    linear-gradient(18deg, var(--india-green) 0 20%, #5abd35 20.2% 26%, transparent 26.2% 100%),
     #fffdfa;
   border-radius: 0;
 }
@@ -625,8 +625,8 @@ h1 em {
 }
 .auth-card.login-mode .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
 .auth-card.login-mode .welcome-logo-container {
-  width: 250px;
-  height: 250px;
+  width: 230px;
+  height: 230px;
   margin-bottom: 0;
   padding: 0;
   border: 0;
@@ -638,8 +638,8 @@ h1 em {
 .auth-card.login-mode .welcome-logo-container:hover { transform: none; box-shadow: none; }
 .auth-card.login-mode .welcome-brand-logo { border-radius: 0; }
 .auth-card.login-mode .panel-content.login-prompt {
-  top: 52%;
-  transform: translateY(-30%);
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 /* Citizen registration uses the same tricolour identity on the mirrored panel. */
