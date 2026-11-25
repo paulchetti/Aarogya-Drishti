@@ -605,10 +605,10 @@ h1 em {
   grid-row: 1;
   color: var(--ashoka-navy);
   background:
-    radial-gradient(circle at 50% 43%, transparent 0 128px, #0b3d9114 129px 130px, transparent 131px),
-    repeating-conic-gradient(from 0deg at 50% 43%, #0b3d9128 0deg 0.5deg, transparent 0.5deg 7.5deg),
-    linear-gradient(165deg, var(--india-saffron) 0 20%, #ffb45f 20.2% 25%, transparent 25.2% 100%),
-    linear-gradient(20deg, var(--india-green) 0 20%, #58b534 20.2% 25%, transparent 25.2% 100%),
+    radial-gradient(circle at 50% 45%, transparent 0 134px, #0b3d9115 135px 136px, transparent 137px),
+    repeating-conic-gradient(from 0deg at 50% 45%, #0b3d9125 0deg 0.45deg, transparent 0.45deg 7.5deg),
+    linear-gradient(162deg, var(--india-saffron) 0 20%, #ffb45d 20.2% 26%, transparent 26.2% 100%),
+    linear-gradient(18deg, var(--india-green) 0 20%, #5abd35 20.2% 26%, transparent 26.2% 100%),
     #fffdfa;
   border-radius: 0;
 }
@@ -641,8 +641,8 @@ h1 em {
 }
 .auth-card.login-mode .outline-btn:hover { background: var(--ashoka-navy); color: #fff; }
 .auth-card.login-mode .welcome-logo-container {
-  width: 270px;
-  height: 270px;
+  width: 250px;
+  height: 250px;
   margin-bottom: 0;
   padding: 0;
   border: 0;
@@ -654,6 +654,22 @@ h1 em {
 .auth-card.login-mode .welcome-logo-container:hover { transform: none; box-shadow: none; }
 .auth-card.login-mode .welcome-brand-logo { border-radius: 0; }
 .auth-card.login-mode .panel-footer { color: #496a9f; }
+
+.login-language-toggle {
+  position: absolute;
+  z-index: 4;
+  top: 32px;
+  right: 34px;
+  min-width: 190px;
+  padding: 11px 18px;
+  border: 2px solid var(--ashoka-navy);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ashoka-navy);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
 
 .auth-card.login-mode .employee-login-title { color: var(--ashoka-navy); }
 .auth-card.login-mode .employee-login-title span { color: var(--ashoka-navy); }
