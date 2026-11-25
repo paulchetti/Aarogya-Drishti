@@ -647,6 +647,34 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 240px;
+}
+
+.pp-original-oral-photo,
+.pp-original-oral-photo-empty {
+  width: 240px;
+  height: 165px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #0f172a;
+}
+
+.pp-original-oral-photo {
+  display: block;
+  object-fit: contain;
+  transition: transform 0.2s ease;
+}
+
+.pp-original-oral-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 16px;
+  color: #64748b;
+  background: #f8fafc;
+  text-align: center;
+  font-size: 12px;
 }
 
 .pp-rotation-ctrl {

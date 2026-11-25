@@ -172,6 +172,17 @@ export default function PatientProfileView({
   const lesionTags = (srcPatient.oralPhotos || []).map((o) => o.site || 'Oral Mucosa').filter(Boolean);
   if (srcPatient.referral?.biopsyType) lesionTags.push(srcPatient.referral.biopsyType);
 
+  const oralPhotos = Array.isArray(srcPatient.oralPhotos) ? srcPatient.oralPhotos : [];
+  const primaryOralPhoto = oralPhotos.find((photo) =>
+    typeof photo === 'string' ? photo : photo?.url
+  );
+  const primaryOralPhotoUrl = typeof primaryOralPhoto === 'string'
+    ? primaryOralPhoto
+    : primaryOralPhoto?.url;
+  const primaryOralPhotoSite = typeof primaryOralPhoto === 'object'
+    ? primaryOralPhoto?.site
+    : '';
+
   const realDisordersItems = [
     { cat: 'Habits', tags: habitTags.length ? habitTags : ['No Tobacco Habit Logged'] },
     { cat: 'Oral Sites', tags: lesionTags.length ? lesionTags : ['Buccal Mucosa'] },
@@ -413,33 +424,6 @@ export default function PatientProfileView({
   const doctorAvatar =
     currentUser?.avatar ||
     'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=80';
-
-  const hotspotsData = {
-    buccal: {
-      site: srcPatient.oralPhotos?.[0]?.site || 'Right Buccal Mucosa',
-      status: srcPatient.aiAssessment?.classification || 'Primary Inspection Site',
-      finding: srcPatient.aiAssessment?.summaryNarrative || srcPatient.aiAssessment?.doctorAgreement?.notes || 'Buccal mucosa examined during screening.',
-      badgeColor: p.isHighRisk ? '#dc2626' : '#0284c7',
-    },
-    palate: {
-      site: 'Hard Palate',
-      status: habitTags.some((h) => h.toLowerCase().includes('reverse') || h.toLowerCase().includes('chutta')) ? 'Reverse Smoking Risk Zone' : 'Palatal Survey',
-      finding: habitTags.join(', ') || 'Palatal mucosal vascularity evaluated for keratosis.',
-      badgeColor: '#ea580c',
-    },
-    tongue: {
-      site: 'Lateral Tongue & Biopsy Site',
-      status: patientLabs[0] ? `${patientLabs[0].testType} (${patientLabs[0].status})` : (srcPatient.investigations?.[0]?.type || 'Standard Oral Margin Check'),
-      finding: patientLabs[0]?.resultSummary || srcPatient.referral?.clinicalRationale || 'Lateral border & sublingual floor inspected.',
-      badgeColor: '#9333ea',
-    },
-    stable: {
-      site: 'Contralateral Healthy Mucosa',
-      status: 'Healthy Reference Margin',
-      finding: 'Intact moist stratified squamous mucosa without induration or ulceration.',
-      badgeColor: '#16a34a',
-    },
-  };
 
   return (
     <div className="patient-profile-root">
@@ -772,9 +756,9 @@ export default function PatientProfileView({
                   <div className="pp-card pp-brain-state-card">
                     <div className="pp-card-header">
                       <div>
-                        <h3 className="pp-card-title">Oral cavity & lesion map</h3>
+                        <h3 className="pp-card-title">Patient oral photograph</h3>
                         <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#64748b' }}>
-                          Interactive 3D mucosal triage & biopsy localization
+                          Original image uploaded during screening
                         </p>
                       </div>
                     </div>
@@ -794,7 +778,7 @@ export default function PatientProfileView({
 
                       {/* 3D Oral Cavity Anatomical Illustration with Pins */}
                       <div className="pp-brain-visual-wrap">
-                        <svg
+                        {false && <svg
                           viewBox="0 0 280 200"
                           style={{
                             width: '240px',
@@ -944,12 +928,28 @@ export default function PatientProfileView({
                           >
                             <circle cx="202" cy="115" r="5" fill="#16a34a" stroke="#ffffff" strokeWidth="1.8" />
                           </g>
-                        </svg>
+                        </svg>}
+
+                        {primaryOralPhotoUrl ? (
+                          <img
+                            className="pp-original-oral-photo"
+                            src={resolveMediaUrl(primaryOralPhotoUrl)}
+                            alt={`Patient-uploaded oral photograph${primaryOralPhotoSite ? `: ${primaryOralPhotoSite}` : ''}`}
+                            loading="lazy"
+                            style={{ transform: `scale(${zoomLevel})` }}
+                          />
+                        ) : (
+                          <div className="pp-original-oral-photo-empty">
+                            No oral photograph uploaded for this record.
+                          </div>
+                        )}
 
                         {/* Interactive Rotation Indicator Pill */}
                         <div className="pp-rotation-ctrl">
                           <span>◂</span>
-                          <span style={{ fontSize: '11px', fontWeight: 800 }}>ORAL CAVITY MAP</span>
+                          <span style={{ fontSize: '11px', fontWeight: 800 }}>
+                            {primaryOralPhotoSite || 'UPLOADED ORAL PHOTO'}
+                          </span>
                           <span>▸</span>
                         </div>
                       </div>
@@ -1039,11 +1039,11 @@ export default function PatientProfileView({
                     <div className="pp-hotspot-detail-box">
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                         <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
-                          🎯 Selected: {hotspotsData[selectedHotspot].site}
+                          Uploaded photo: {primaryOralPhotoSite || 'Oral cavity'}
                         </span>
                         <span
                           style={{
-                            background: hotspotsData[selectedHotspot].badgeColor,
+                            background: p.isHighRisk ? '#dc2626' : '#0284c7',
                             color: '#ffffff',
                             fontSize: '10px',
                             fontWeight: 800,
@@ -1051,11 +1051,13 @@ export default function PatientProfileView({
                             borderRadius: '10px',
                           }}
                         >
-                          {hotspotsData[selectedHotspot].status}
+                          {srcPatient.aiAssessment?.classification || 'SCREENING PHOTO'}
                         </span>
                       </div>
                       <div style={{ fontSize: '11.5px', color: '#475569', lineHeight: 1.4 }}>
-                        {hotspotsData[selectedHotspot].finding}
+                        {srcPatient.aiAssessment?.summaryNarrative ||
+                          srcPatient.aiAssessment?.doctorAgreement?.notes ||
+                          'Original patient-uploaded photograph retained for clinical review.'}
                       </div>
                     </div>
                   </div>

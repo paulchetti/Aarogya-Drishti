@@ -94,6 +94,14 @@ describe('patient medical record workflows', () => {
     mocks.fetchLabOrders.mockResolvedValue([]);
   });
 
+  it('shows the original patient-uploaded oral photo on the record overview', () => {
+    renderRecord();
+
+    expect(screen.getByRole('img', { name: /Patient-uploaded oral photograph: Left buccal mucosa/i }))
+      .toHaveAttribute('src', '/uploads/oral-photo.jpg');
+    expect(screen.getByText('Patient oral photograph')).toBeInTheDocument();
+  });
+
   it('shows patient-submitted oral photos and screening analysis in Documents', async () => {
     const user = userEvent.setup();
     renderRecord();
