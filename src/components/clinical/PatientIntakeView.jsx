@@ -24,6 +24,7 @@ import {
   syncPatientsFromServer,
   findReturningPatient,
   TERTIARY_SPECIALIST_CENTER,
+  saveScreeningAssessment,
 } from '../../services/referralRoutingService';
 import InlineOralScreeningSection, {
   buildInlinePatientScreeningFields,
@@ -177,6 +178,35 @@ export default function PatientIntakeView({
 
   const handleRegisterPatient = async (e) => {
     e.preventDefault();
+    if (followUpOnly) {
+      const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
+        ...inlineScreening,
+        currentUser,
+      });
+      if (!matchedPatient?.id || !oralPhotos.length || !aiAssessment) {
+        setFormError('Capture an oral photo and complete the AI oral screening before saving your follow-up.');
+        return;
+      }
+      setFormError('');
+      setIsSubmitting(true);
+      const updatedPatient = saveScreeningAssessment(matchedPatient.id, {
+        site: inlineScreening.site,
+        image: inlineScreening.image,
+        aiResult: aiAssessment,
+        action: 'routine',
+        clinicianSignature: `${currentUser?.name || 'Citizen'} (self-screening pending PHC review)`,
+      });
+      setIsSubmitting(false);
+      if (!updatedPatient) {
+        setFormError('Unable to save this oral follow-up. Please retry or contact your PHC.');
+        return;
+      }
+      setSelectedPatientForCard(updatedPatient);
+      setInlineScreening({ site: '', image: null, isSampleImage: false, aiResult: null });
+      setScreeningResetKey((prev) => prev + 1);
+      setToastMessage('Your oral follow-up screening was added to your patient record for PHC review.');
+      return;
+    }
     if (!formData.name || !formData.dob || !formData.contact) {
       setFormError(language === 'te' ? 'దయచేసి రోగి పేరు మరియు ఫోన్ నంబర్ నమోదు చేయండి' : 'Please fill in patient name and phone number.');
       return;
