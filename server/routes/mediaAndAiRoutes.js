@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db, writeAuditEvent } from '../db.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
+import { downloadPrivateImage } from '../supabaseStorage.js';
 import { buildOralScreeningPrompt, normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
@@ -31,13 +32,13 @@ async function requestLocalOralModel({ imageBase64, patientContext }) {
    ORAL IMAGE & MEDIA FILE STORAGE (/api/media)
    ========================================================================== */
 
-router.post('/media/upload', requireAuth, (req, res) => {
+router.post('/media/upload', requireAuth, async (req, res) => {
   const { dataUrl, patientId = '' } = req.body || {};
   if (!dataUrl || typeof dataUrl !== 'string' || !ALLOWED_RASTER_RE.test(dataUrl)) {
     return res.status(400).json({ success: false, message: 'Valid raster image dataUrl (JPEG, PNG, WebP, GIF) is required.' });
   }
   const uploadedBy = req.auth.user?.name || req.auth.user?.id || 'clinician';
-  const url = persistImageIfDataUrl(dataUrl, { patientId, uploadedBy });
+  const url = await persistImageIfDataUrl(dataUrl, { patientId, uploadedBy });
   if (!url || url === dataUrl) {
     return res.status(500).json({ success: false, message: 'Failed to store uploaded image.' });
   }
@@ -55,8 +56,20 @@ router.post('/media/upload', requireAuth, (req, res) => {
   return res.status(201).json({ success: true, url });
 });
 
-router.get('/media/:id', (req, res) => {
+router.get('/media/:id', async (req, res) => {
   const row = db.prepare('SELECT * FROM media_files WHERE id = ?').get(req.params.id);
+  if (row?.file_path?.startsWith('supabase://')) {
+    const [, objectBucket, ...keyParts] = row.file_path.match(/^supabase:\/\/([^/]+)\/(.+)$/) || [];
+    const stored = objectBucket && keyParts.length
+      ? await downloadPrivateImage({ bucket: objectBucket, objectKey: keyParts.join('/') })
+      : null;
+    if (!stored) return res.status(404).json({ success: false, message: 'Media file not found' });
+    res.setHeader('Content-Type', SAFE_SERVE_MIME.has(String(row.mime_type || '').toLowerCase()) ? row.mime_type : 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    return res.send(Buffer.from(await stored.arrayBuffer()));
+  }
   const resolvedPath = row?.file_path ? path.resolve(row.file_path) : '';
   if (!row || !resolvedPath || !fs.existsSync(resolvedPath)) {
     return res.status(404).json({ success: false, message: 'Media file not found' });

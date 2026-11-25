@@ -488,26 +488,22 @@ export default function PatientProfileView({
           </div>
 
           <div className="pp-topbar-right">
-            {/* Quick 3-Way Video Teleconsult Shortcut */}
-            {onStartTeleconsult && (
+            {/* Quick specialist-referral shortcut */}
+            {!isCitizenView && (
               <button
                 type="button"
                 className="pp-teleconsult-btn"
-                onClick={() =>
-                  onStartTeleconsult({
-                    id: p.id,
-                    name: p.name,
-                    age: p.age,
-                    gender: p.gender,
-                    ageSex: `${p.age} / ${p.gender.charAt(0)}`,
-                    abhaId: p.abhaId,
-                    location: p.location,
-                  })
-                }
-                title="Launch Live 3-Way Video Teleconsultation"
+                onClick={() => {
+                  setActiveTab('Documents');
+                  if (!srcPatient.referral && !referralCreated) {
+                    setReferralError('');
+                    setShowReferralForm(true);
+                  }
+                }}
+                title={srcPatient.referral || referralCreated ? 'View specialist referral' : 'Refer patient to specialist'}
               >
-                <Video size={16} />
-                <span>3-Way Teleconsult</span>
+                <FileText size={16} />
+                <span>Refer to Specialist</span>
               </button>
             )}
 

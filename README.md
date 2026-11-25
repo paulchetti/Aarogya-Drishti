@@ -188,6 +188,10 @@ The server listens on `PORT` (default `4000`), serves the API under `/api`, and 
 
 `render.yaml` defines a Node web service, `npm ci && npm run build`, `node server/index.js`, `/api/health` health checks, generated `AUTH_SECRET`, and a persistent disk for the database and uploads. Add `GEMINI_API_KEY` in the deployment environment only if the AI service is enabled.
 
+### Supabase Storage for oral photographs
+
+For durable patient-uploaded oral photographs, set `SUPABASE_URL` and a server-only `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`) on the API server. The application creates and uses the private `oral-screening-photos` bucket by default; change it with `SUPABASE_STORAGE_BUCKET` if needed. The secret key must never be added to Vite environment variables or committed to the repository. Images remain private and are served to the application through the authenticated `/api/media/:id` route.
+
 ### Docker
 
 ```sh

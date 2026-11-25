@@ -8,6 +8,7 @@ import {
   mapCitizenRow,
   getAllPatientObjects,
 } from './db.js';
+import { isSupabaseStorageConfigured, uploadPrivateImage } from './supabaseStorage.js';
 
 const AUTH_SECRET = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
 if (!process.env.AUTH_SECRET && process.env.NODE_ENV === 'production') {
@@ -231,7 +232,7 @@ export function requireRole(...allowedDesignations) {
  * Save base64 dataURL image safely to server/uploads/ and return media URL path.
  * Passes through existing non-dataURL http(s) or /api/media paths unchanged.
  */
-export function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy = 'system' } = {}) {
+export async function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy = 'system' } = {}) {
   if (!imageInput || typeof imageInput !== 'string') return imageInput;
   if (!imageInput.startsWith('data:image/')) return imageInput;
 
@@ -246,12 +247,19 @@ export function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy =
   const filePath = path.resolve(UPLOADS_DIR, filename);
 
   try {
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
+    const bytes = Buffer.from(base64Data, 'base64');
+    const objectKey = `${patientId || 'unassigned'}/${filename}`;
+    const storedInSupabase = isSupabaseStorageConfigured()
+      ? await uploadPrivateImage({ objectKey, bytes, mimeType })
+      : null;
+    if (!storedInSupabase) {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, bytes);
+    }
     db.prepare(`
       INSERT INTO media_files (id, filename, mime_type, file_path, patient_id, uploaded_by, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, filename, mimeType, filePath, patientId, uploadedBy, new Date().toISOString());
+    `).run(id, filename, mimeType, storedInSupabase ? `supabase://${storedInSupabase.bucket}/${storedInSupabase.objectKey}` : filePath, patientId, uploadedBy, new Date().toISOString());
     return `/api/media/${id}`;
   } catch (err) {
     console.warn('[Media] Failed to persist uploaded image:', err.message);

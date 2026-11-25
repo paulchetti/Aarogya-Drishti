@@ -136,7 +136,7 @@ router.get('/patients/:id', requireAuth, (req, res) => {
   return res.json({ success: true, patient });
 });
 
-router.post('/patients', requireAuth, (req, res) => {
+router.post('/patients', requireAuth, async (req, res) => {
   const form = req.body || {};
   const isCitizen = req.auth.userType === 'citizen';
   if (!isCitizen && !STAFF_ROLES.includes(callerDesignation(req))) {
@@ -155,16 +155,16 @@ router.post('/patients', requireAuth, (req, res) => {
   const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
-  const storedPhotos = (Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map((ph) => {
+  const storedPhotos = await Promise.all((Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map(async (ph) => {
     if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
     if (ph && typeof ph === 'object') {
       return {
         ...ph,
-        url: persistImageIfDataUrl(ph.url, { patientId: newId, uploadedBy: signer }),
+        url: await persistImageIfDataUrl(ph.url, { patientId: newId, uploadedBy: signer }),
       };
     }
     return ph;
-  });
+  }));
 
   const rawAge = parseInt(form.age, 10);
   const safeAge = Number.isFinite(rawAge) && rawAge >= 0 && rawAge <= 120 ? rawAge : 40;
@@ -267,7 +267,7 @@ router.post('/patients', requireAuth, (req, res) => {
   return res.status(201).json({ success: true, patient: newPatient });
 });
 
-router.post('/patients/:id/screening', requireAuth, (req, res) => {
+router.post('/patients/:id/screening', requireAuth, async (req, res) => {
   if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
@@ -282,7 +282,7 @@ router.post('/patients/:id/screening', requireAuth, (req, res) => {
     if (typeof aiResult.timestamp === 'string') report.timestamp = aiResult.timestamp;
   }
   const signer = actorSignature(req.auth);
-  const storedUrl = persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer });
+  const storedUrl = await persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer });
 
   if (storedUrl) {
     patient.oralPhotos = patient.oralPhotos || [];
