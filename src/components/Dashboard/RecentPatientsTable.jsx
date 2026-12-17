@@ -17,7 +17,7 @@ export default function RecentPatientsTable({ onViewPatient, onViewAll }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [showAllRows, setShowAllRows] = useState(false);
 
-  // Listen to cross-portal registry updates (Module A, D, F)
+  // Listen to cross-portal registry updates
   useEffect(() => {
     const handleUpdate = () => {
       setPatients(getAllPatients());

@@ -72,7 +72,7 @@ export default function PatientIntakeView({
   });
   const [screeningResetKey, setScreeningResetKey] = useState(0);
 
-  // Form State strictly adhering to Hackathon PDF Module A
+  // Registration form state
   const [formData, setFormData] = useState({
     name: '',
     age: '',
@@ -375,11 +375,6 @@ export default function PatientIntakeView({
       {/* View Header */}
       <div className="feature-header" style={{ marginBottom: '22px' }}>
         <div className="feature-header-left">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#f97316', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              AAROHAN Hackathon 2026 • Module A
-            </span>
-          </div>
           <h1 style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', margin: '4px 0' }}>
             {language === 'te'
               ? 'రోగి నమోదు & భౌగోళిక-రూటింగ్ వ్యవస్థ'

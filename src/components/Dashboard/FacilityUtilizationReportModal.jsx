@@ -150,8 +150,8 @@ export default function FacilityUtilizationReportModal({ isOpen, onClose }) {
               </h3>
               <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
                 {language === 'te'
-                  ? 'మాడ్యూల్ J: పీహెచ్‌సీ స్క్రీనింగ్ గణాంకాలు, బయాప్సీ ట్రాకింగ్ మరియు ల్యాబ్ సరఫరా నిల్వలు'
-                  : 'Module J: PHC Screening Census, Biopsy Tracking & Diagnostic Reagent Stocks'}
+                  ? 'పీహెచ్‌సీ స్క్రీనింగ్ గణాంకాలు, బయాప్సీ ట్రాకింగ్ మరియు ల్యాబ్ సరఫరా నిల్వలు'
+                  : 'PHC Screening Census, Biopsy Tracking & Diagnostic Reagent Stocks'}
               </p>
             </div>
           </div>

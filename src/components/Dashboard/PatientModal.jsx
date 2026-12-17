@@ -103,7 +103,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Map habits & symptoms to structured exposures (Module A)
+    // Map habits & symptoms to structured exposures
     const exposureHistory = formData.habits.map((h) => ({
       type: h,
       label:
@@ -142,7 +142,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
       currentUser,
     });
 
-    // Register into shared referralRoutingService database (Module A)
+    // Register into shared referralRoutingService database
     setSaving(true);
     setError('');
     const registration = {
@@ -190,7 +190,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
         <div className="dash-modal-header" style={{ borderBottom: '2px solid #0d9488' }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '1.15rem' }}>
-              {language === 'te' ? 'ప్రత్యక్ష రోగి నమోదు & వైద్య చరిత్ర (Module A)' : 'Direct / Walk-in Patient Registration (Module A)'}
+              {language === 'te' ? 'ప్రత్యక్ష రోగి నమోదు & వైద్య చరిత్ర' : 'Direct / Walk-in Patient Registration'}
             </h2>
             <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
               Compliant with ITDA Paderu Oral Cancer Protocol • Aadhaar Optional (ABHA Generated)
@@ -201,7 +201,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
           </button>
         </div>
 
-        {/* Duplicate Detection Warning Banner (Module A Requirement) */}
+        {/* Duplicate Detection Warning Banner */}
         {duplicateWarning && (
           <div
             style={{
@@ -392,7 +392,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
             </div>
           </div>
 
-          {/* Section 3: Clinical Symptoms & Trismus (Module A) */}
+          {/* Section 3: Clinical Symptoms & Trismus */}
           <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '10px', padding: '12px', marginBottom: '14px' }}>
             <h4 style={{ margin: '0 0 6px 0', fontSize: '0.82rem', color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
               3. Clinical Symptoms & Restricted Mouth Opening (Trismus)
@@ -469,7 +469,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
             onScreeningChange={setInlineScreening}
           />
 
-          {/* Section 5: Informed Consent Records (Module A Requirement) */}
+          {/* Section 5: Informed Consent Records */}
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px' }}>
             <h4 style={{ margin: '0 0 8px 0', fontSize: '0.8rem', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ShieldCheck size={14} color="#0d9488" />

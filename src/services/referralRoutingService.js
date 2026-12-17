@@ -1,7 +1,5 @@
 /**
  * Aarogya Drishti - ITDA Paderu Geo-Routing, Referral Hierarchy & Clinical Registry
- * Fully compliant with AAROHAN Hackathon 2026 Detailed Functional Requirements:
- * Modules A, B, C, D, E, F, G, H, I, J
  */
 
 import {
@@ -719,12 +717,12 @@ export const TERTIARY_SPECIALIST_CENTER = {
   address: 'ITDA Agency Area Hospital Campus, Paderu - 531024',
 };
 
-// Initial Synthetic Patient Callset - Compulsory Demonstration Cases from Hackathon PDF
+// Synthetic demo patients
 export const INITIAL_DEMO_PATIENTS = [
   {
     id: 'ADP-2026-0046',
-    name: 'Appa Rao (Compulsory Hackathon Demo)',
-    nameTe: 'అప్పారావు (హాకథాన్ డెమో కేస్)',
+    name: 'Appa Rao (Demo)',
+    nameTe: 'అప్పారావు (డెమో కేస్)',
     ageSex: '46 / M',
     age: 46,
     gender: 'Male',
@@ -782,7 +780,7 @@ export const INITIAL_DEMO_PATIENTS = [
       referringDoctor: 'Dr. Sandeep Kumar, MBBS (G. Madugula PHC)',
       destinationHospital: 'Area Hospital Paderu - Oral Oncology Review & Tele-Triage Center',
       specialistName: 'Dr. Ananya Varma, MD (Surgical Oncology / Head & Neck)',
-      clinicalRationale: 'Compulsory Hackathon Demo case: 46/M with 18-year reverse smoking habit. Suspicious palatal indurated lesion + trismus. Urgent biopsy authorization requested.',
+      clinicalRationale: 'Demo case: 46/M with 18-year reverse smoking habit. Suspicious palatal indurated lesion + trismus. Urgent biopsy authorization requested.',
       indicatedProcedures: ['4mm Punch Biopsy (Histopathology)', 'CDx Brush Cytology', 'TNM Staging'],
       appointmentDate: '15 Apr 2025, 10:30 AM',
       appointmentConfirmed: true,
@@ -1447,7 +1445,7 @@ export function cachePatientRecordFromServer(patient) {
   }
 }
 
-// Resolve designated ANM and PHC based on Mandal and Village (Module A)
+// Resolve designated ANM and PHC based on Mandal and Village
 export function staffCatchment(user) {
   if (!user?.facility || !user.mandal) return null;
   const district = ITDA_PADERU_MANDALS.find(m =>
@@ -1483,7 +1481,7 @@ export function resolveGeoRouting(mandalName, villageName, phcId) {
   };
 }
 
-// Duplicate Detection Check (Module A Requirement)
+// Duplicate Detection Check
 export function checkDuplicatePatient({ name, contact, abhaId }) {
   const all = getAllPatients();
   const cleanName = (name || '').trim().toLowerCase();
@@ -1503,7 +1501,7 @@ export function checkDuplicatePatient({ name, contact, abhaId }) {
   return duplicate || null;
 }
 
-// Register a new patient (Module A: Frontline ANM, Citizen, or PHC Walk-in)
+// Register a new patient
 export function registerPatient(patientFormData) {
   if (!canChangePatientData()) return null;
   const all = getAllPatients();
@@ -1540,15 +1538,15 @@ export function registerPatient(patientFormData) {
     panchayat: routing.panchayat,
     assignedAnm: routing.anm,
     assignedPhc: routing.phc,
-    // Exposure History (Module A)
+    // Exposure History
     exposureHistory: patientFormData.exposureHistory || [
       { type: 'tobacco_chewing', label: 'Chewing Tobacco / Gutkha', durationYears: 5, frequency: 'Daily', active: true },
     ],
-    // Symptoms & Duration (Module A)
+    // Symptoms & Duration
     symptoms: patientFormData.symptoms || [
       { type: 'ulcer', label: 'Oral mucosal alteration', durationWeeks: 2, severity: 'Mild' },
     ],
-    // Explicit Consent Records (Module A)
+    // Explicit Consent Records
     consents: patientFormData.consents || {
       examinationConsent: true,
       imagingConsent: true,
@@ -1604,7 +1602,7 @@ export function getPatientsByPHC(phcNameOrMandal) {
   });
 }
 
-// Initiate Specialist Referral from PHC to Area Hospital Paderu (Module D & F)
+// Initiate Specialist Referral from PHC to Area Hospital Paderu
 export function initiateSpecialistReferral(patientId, referralDetails) {
   if (!canChangePatientData()) return null;
   const all = getAllPatients();
@@ -1633,7 +1631,7 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
     status: 'Specialist Review Queued',
   };
 
-  // Schedule Multi-Party Teleconsultation Room (Module E)
+  // Schedule Multi-Party Teleconsultation Room
   const teleconsultSession = {
     sessionId: `paderu-telemed-${Math.floor(100 + Math.random() * 900)}`,
     sessionPin: `${Math.floor(100000 + Math.random() * 900000)}`,
@@ -1652,7 +1650,7 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
   target.referral = updatedReferral;
   target.teleconsult = teleconsultSession;
 
-  // Append to longitudinal timeline (Module H)
+  // Append to longitudinal timeline
   target.timeline = target.timeline || [];
   const regSuffix = referralDetails.referringRegId ? ` • E-Signed [${referralDetails.referringRegId}]` : '';
   target.timeline.unshift({
@@ -1669,13 +1667,13 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
   return target;
 }
 
-// Retrieve all escalated referrals for Specialist Review Queue (Module D)
+// Retrieve all escalated referrals for Specialist Review Queue
 export function getSpecialistReferrals() {
   const all = getAllPatients();
   return all.filter((p) => (p.status === 'referred_to_specialist' || p.status === 'biopsy_endorsed') && p.referral);
 }
 
-// Specialist Endorsement & Biopsy Authorization (Module D & G)
+// Specialist Endorsement & Biopsy Authorization
 export function updateSpecialistReview(patientId, reviewData) {
   if (!canChangePatientData()) return null;
   const all = getAllPatients();
@@ -1692,7 +1690,7 @@ export function updateSpecialistReview(patientId, reviewData) {
     target.referral.biopsyType = reviewData.biopsyType || '4mm Punch Biopsy';
   }
 
-  // Create Diagnostic Investigation (Module G)
+  // Create Diagnostic Investigation
   const signedSpecialistName = reviewData.specialistName || TERTIARY_SPECIALIST_CENTER.specialistName;
   const signedSpecialistReg = reviewData.specialistRegId || TERTIARY_SPECIALIST_CENTER.specialistReg;
 
@@ -1712,7 +1710,7 @@ export function updateSpecialistReview(patientId, reviewData) {
   target.investigations = target.investigations || [];
   target.investigations.unshift(newInvestigation);
 
-  // Append to longitudinal timeline (Module H) with dynamic clinician e-signature
+  // Append to longitudinal timeline with dynamic clinician e-signature
   target.timeline = target.timeline || [];
   target.timeline.unshift({
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -1728,7 +1726,7 @@ export function updateSpecialistReview(patientId, reviewData) {
   return target;
 }
 
-// Append Signed Teleconsultation / Clinical Note to Longitudinal Patient Record (Module E & H)
+// Append Signed Teleconsultation / Clinical Note to Longitudinal Patient Record
 export function appendConsultationNote(patientId, { note, clinicianName, clinicianRegId = '', clinicianFacility = '', mode = 'Teleconsultation' } = {}) {
   const cleanNote = (note || '').trim();
   if (!cleanNote) return null;
@@ -1774,7 +1772,7 @@ export function appendConsultationNote(patientId, { note, clinicianName, clinici
   return target;
 }
 
-// Persist AI Oral Screening Result & E-Signed Clinician Impression (Module B & C)
+// Persist AI Oral Screening Result & E-Signed Clinician Impression
 export function saveOfflineFollowUp(patientId, photo) {
   if (!canPerformClinicalWrites() || !patientId || !photo?.offlineReport) return null;
   return syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/offline-screening`, {
@@ -1846,7 +1844,7 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
   return target;
 }
 
-// Schedule Appointment & Sync to Patient Record + Server (Module E & F)
+// Schedule Appointment & Sync to Patient Record + Server
 export function schedulePatientAppointment(patientId, confirmation, clinicianSignature = '') {
   if (!canChangePatientData()) return false;
   const all = getAllPatients();
@@ -1872,7 +1870,7 @@ export function schedulePatientAppointment(patientId, confirmation, clinicianSig
   syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/appointments`, confirmation);
 }
 
-// Log Patient Navigator Follow-Up Contact Attempt + Sync (Module I)
+// Log Patient Navigator Follow-Up Contact Attempt + Sync
 export function logNavigationContact(patientId, { mode, outcome, clinicianSignature = '' } = {}) {
   if (!canChangePatientData()) return false;
   const all = getAllPatients();
@@ -1901,7 +1899,7 @@ export function logNavigationContact(patientId, { mode, outcome, clinicianSignat
   syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/navigation`, { mode, outcome });
 }
 
-// Assign Patient Navigator & Record Task (Module I)
+// Assign Patient Navigator & Record Task
 export function assignPatientNavigator(patientId, navData) {
   if (!canChangePatientData()) return null;
   const all = getAllPatients();
@@ -1929,7 +1927,7 @@ export function assignPatientNavigator(patientId, navData) {
   return target;
 }
 
-// District Administrative Aggregated Indicators (Module J)
+// District Administrative Aggregated Indicators
 // Computes real non-synthetic aggregate indicators directly from active SQLite/cache patient records
 export function getDistrictAggregateIndicators(mandalFilter = 'all') {
   const all = getAllPatients();

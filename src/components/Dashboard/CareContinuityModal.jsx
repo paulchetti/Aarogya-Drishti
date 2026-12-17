@@ -127,8 +127,8 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
               </h3>
               <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
                 {language === 'te'
-                  ? 'మాడ్యూల్ H & I: లాంగిట్యూడినల్ ఈహెచ్ఆర్ రికార్డులు & గిరిజన ఫాలో-అప్ ఎస్కలేషన్'
-                  : 'Modules H & I: Longitudinal EMR Audit Timeline & Tribal Patient Navigation'}
+                  ? 'లాంగిట్యూడినల్ ఈహెచ్ఆర్ రికార్డులు & గిరిజన ఫాలో-అప్ ఎస్కలేషన్'
+                  : 'Longitudinal EMR Audit Timeline & Tribal Patient Navigation'}
               </p>
             </div>
           </div>
@@ -234,7 +234,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
             }}
           >
             <History size={16} />
-            <span>{language === 'te' ? 'మాడ్యూల్ H: లాంగిట్యూడినల్ టైమ్‌లైన్' : 'Module H: Longitudinal Case Timeline'}</span>
+            <span>{language === 'te' ? 'లాంగిట్యూడినల్ టైమ్‌లైన్' : 'Longitudinal Case Timeline'}</span>
           </button>
 
           <button
@@ -255,11 +255,11 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
             }}
           >
             <UserCheck size={16} />
-            <span>{language === 'te' ? 'మాడ్యూల్ I: పేషెంట్ నావిగేషన్ & ఫాలో-అప్' : 'Module I: Patient Navigation & Reminders'}</span>
+            <span>{language === 'te' ? 'పేషెంట్ నావిగేషన్ & ఫాలో-అప్' : 'Patient Navigation & Reminders'}</span>
           </button>
         </div>
 
-        {/* Tab 1: Module H Longitudinal Record */}
+        {/* Tab 1: Longitudinal Record */}
         {activeTab === 'longitudinal' && (
           <div style={{ padding: '24px' }}>
             <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -311,7 +311,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
               ))}
             </div>
 
-            {/* AI Model Provenance Box (Module C Transparency Requirement) */}
+            {/* AI Model Provenance Box */}
             <div
               style={{
                 marginTop: '20px',
@@ -332,7 +332,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
           </div>
         )}
 
-        {/* Tab 2: Module I Patient Navigation */}
+        {/* Tab 2: Patient Navigation */}
         {activeTab === 'navigation' && (
           <div style={{ padding: '24px' }}>
             {/* Navigator Overview Card */}

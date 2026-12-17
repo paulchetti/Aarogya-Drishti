@@ -215,8 +215,8 @@ export default function AppointmentSchedulingModal({
               </h3>
               <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
                 {language === 'te'
-                  ? 'మాడ్యూల్ E & F: స్పెషలిస్ట్ టెలీమెడిసిన్ మరియు ప్రత్యక్ష ఆసుపత్రి రెఫరల్'
-                  : 'Modules E & F: Specialist Telemedicine & Physical Hospital Outpatient Appointment'}
+                  ? 'స్పెషలిస్ట్ టెలీమెడిసిన్ మరియు ప్రత్యక్ష ఆసుపత్రి రెఫరల్'
+                  : 'Specialist Telemedicine & Physical Hospital Outpatient Appointment'}
               </p>
             </div>
           </div>
@@ -494,7 +494,7 @@ export default function AppointmentSchedulingModal({
               </div>
             </div>
 
-            {/* Step 5: Patient Navigation & Tribal Support Services (Module I) */}
+            {/* Step 5: Patient Navigation & Tribal Support Services */}
             <div
               style={{
                 background: '#f8fafc',
@@ -505,7 +505,7 @@ export default function AppointmentSchedulingModal({
               }}
             >
               <span style={{ display: 'block', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#0d9488', marginBottom: '8px' }}>
-                {language === 'te' ? 'గిరిజన రోగి రవాణా & నావిగేటర్ సహాయం (Module I)' : 'Patient Navigation & Transport Assistance (Module I)'}
+                {language === 'te' ? 'గిరిజన రోగి రవాణా & నావిగేటర్ సహాయం' : 'Patient Navigation & Transport Assistance'}
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#334155', cursor: 'pointer' }}>
@@ -580,7 +580,7 @@ export default function AppointmentSchedulingModal({
             </div>
           </form>
         ) : (
-          /* Printable Bilingual Confirmation Slip (Module F) */
+          /* Printable Bilingual Confirmation Slip */
           <div style={{ padding: '24px' }}>
             <div
               id="printable-appointment-slip"

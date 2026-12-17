@@ -307,7 +307,7 @@ export default function PHCDashboard({
         }}
       />
 
-      {/* Appointment Scheduling & Slot Management Modal (Modules E & F) */}
+      {/* Appointment Scheduling & Slot Management Modal */}
       <AppointmentSchedulingModal
         isOpen={isAppointmentModalOpen}
         initialPatient={activePatient}
@@ -326,7 +326,7 @@ export default function PHCDashboard({
         }}
       />
 
-      {/* Facility Utilization & Clinical Reports Modal (Module J) */}
+      {/* Facility Utilization & Clinical Reports Modal */}
       <FacilityUtilizationReportModal
         isOpen={isFacilityReportModalOpen}
         onClose={() => setIsFacilityReportModalOpen(false)}
@@ -342,7 +342,7 @@ export default function PHCDashboard({
         onLogout={onLogout}
       />
 
-      {/* Care Continuity Tracking & Longitudinal Patient Navigation Console (Modules H & I) */}
+      {/* Care Continuity Tracking & Longitudinal Patient Navigation Console */}
       <CareContinuityModal
         isOpen={isNavigationModalOpen}
         initialPatient={activePatient}
