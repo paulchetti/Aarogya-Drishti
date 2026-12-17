@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './clinicalDashboard.css';
 import ClinicalSidebar from './ClinicalSidebar';
+import { Menu, X } from 'lucide-react';
 import TopNavbar from './TopNavbar';
 import DashboardOverview from './DashboardOverview';
 import PatientIntakeView from './PatientIntakeView';
@@ -18,6 +19,7 @@ import {
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
 
 export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPortal }) {
+  const [mobileMenu, setMobileMenu] = useState(false);
   const [currentView, setCurrentView] = useState('overview'); // 'overview' | 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'settings' | 'help'
   const [activePatientForTeleconsult, setActivePatientForTeleconsult] = useState(null);
   const [selectedReportForModal, setSelectedReportForModal] = useState(null);
@@ -94,9 +96,15 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
   return (
     <div className="dashboard-root">
       {/* Left Navigation Sidebar */}
+      <button type="button" className="clinical-mobile-menu" aria-controls="clinical-navigation"
+        aria-expanded={mobileMenu} onClick={() => setMobileMenu(open => !open)}>
+        {mobileMenu ? <X size={19}/> : <Menu size={19}/>}
+        {mobileMenu ? 'Close menu' : 'Clinical menu'}
+      </button>
       <ClinicalSidebar
+        mobileOpen={mobileMenu}
         currentView={currentView}
-        onNavigate={setCurrentView}
+        onNavigate={view => { setCurrentView(view); setMobileMenu(false); }}
         onLogout={onLogout}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
         isCollapsed={isSidebarCollapsed}

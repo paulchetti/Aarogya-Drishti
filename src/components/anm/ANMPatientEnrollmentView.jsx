@@ -216,7 +216,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
   };
 
   return (
-    <div style={{ padding: '24px', background: '#f8fafc' }}>
+    <div className="anm-entry-page" style={{ padding: '24px', background: '#f8fafc' }}>
       {toastMessage && (
         <div
           style={{
@@ -302,6 +302,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
 
       {/* ENROLLMENT FORM */}
       <form
+        className="patient-entry-form"
         onSubmit={handleSubmit}
         style={{
           background: '#ffffff',

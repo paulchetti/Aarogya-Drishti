@@ -1,0 +1,189 @@
+/* Keep desktop and print layouts independent of phone controls. */
+.clinical-mobile-menu { display: none; }
+
+@media screen and (max-width: 768px) {
+  .dashboard-root:has(> .clinical-mobile-menu) {
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  .clinical-mobile-menu {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 16px;
+    border: 0;
+    background: var(--sidebar-bg);
+    color: white;
+    font-weight: 700;
+  }
+  #clinical-navigation {
+    display: none;
+    position: static;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    max-height: 70dvh;
+    overflow-y: auto;
+    padding: 0 12px 12px;
+  }
+  #clinical-navigation.mobile-open { display: flex; }
+  #clinical-navigation .sidebar-header { display: none; }
+  .dashboard-root .main-wrapper { max-height: none; overflow: visible; }
+  .dashboard-root .top-navbar { position: static; }
+  .top-navbar .nav-actions, .dash-navbar .dash-top-actions,
+  .feature-header > div, .table-header, .pagination {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .nav-actions > *, .nav-welcome, .dash-brand-text, .patient-brand-group,
+  .patient-header-right > *, .feature-header-left {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .top-navbar .nav-actions { width: 100%; }
+  .top-navbar .clinical-nav-popover {
+    position: fixed !important;
+    inset: 12dvh 12px auto !important;
+    max-width: calc(100vw - 24px);
+    width: auto !important;
+    max-height: 70dvh;
+    overflow-y: auto;
+    z-index: 100;
+  }
+  .dash-modal-backdrop {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .dash-modal-backdrop .dash-modal {
+    padding: 10px;
+    border-radius: 0;
+    max-height: 100dvh !important;
+    overscroll-behavior: contain;
+    min-width: 0;
+  }
+  .dash-modal .dash-modal-header {
+    align-items: flex-start;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    min-height: 60px;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .dash-modal .dash-modal-header > div:first-child {
+    position: static;
+    transform: none;
+    max-width: none;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .dash-modal .dash-modal-header > .close-modal-btn {
+    position: static;
+    transform: none;
+    flex: 0 0 42px;
+    height: 42px;
+    padding: 0;
+    color: white;
+    font-size: 18px;
+  }
+  .dash-modal .dash-modal-header > .close-modal-btn::after { content: none; }
+  .dash-content-canvas, .dashboard-content-area, .patient-portal-root,
+  .patient-service-card, .table-card, .form-card { min-width: 0; }
+  .table-card, .form-card:has(table) { overflow-x: auto; }
+  .offline-sync-status {
+    max-width: calc(100vw - 32px);
+    bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+    pointer-events: none;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  /* Keep the portal switch visible without repeating the large brand mark. */
+  .page-shell .topbar { gap: 6px; flex-wrap: nowrap; }
+  .topbar .brand { min-width: 0; gap: 7px; }
+  .topbar .brand img { width: 38px !important; height: 38px !important; }
+  .topbar .brand-copy small, .welcome-side .welcome-logo-container,
+  .welcome-side .panel-kicker, .welcome-side .panel-footer,
+  .welcome-side .panel-content h2 { display: none !important; }
+  .topbar .brand-copy strong { font-size: clamp(10px, 3vw, 13px); }
+  .topbar-actions { flex-shrink: 0; }
+  .topbar-actions button { padding: 7px 9px !important; min-height: 40px; font-size: 12px !important; }
+  .page-shell > a { font-size: 13px; padding: 5px 0; text-align: center; }
+  .page-shell .auth-card .welcome-side { padding: 14px; border-radius: 0 0 16px 16px; }
+  .auth-card:not(.login-mode) .panel-content.register-prompt,
+  .auth-card.login-mode .panel-content.login-prompt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    max-width: 100%;
+  }
+  .welcome-side .panel-content p { text-align: left; margin: 0; font-size: 13px; line-height: 1.45; }
+  .welcome-side .outline-btn { min-height: 42px; height: auto; padding: 8px 12px; flex-shrink: 0; max-width: 48%; }
+  .auth-card .form-side { min-width: 0; padding: 20px 16px; }
+  .employee-login-header { margin-bottom: 16px; }
+  .employee-login-title { font-size: 21px; }
+  .auth-form .input-wrap { gap: 6px; padding: 0 10px; }
+  .auth-form .input-wrap input::placeholder { font-size: 12px; }
+  .auth-form .field label, .auth-form .label-line label { font-size: 13px; }
+  .auth-form .auth-bottom-row, .auth-form .label-line { flex-wrap: wrap; gap: 6px; }
+  .auth-form, .auth-form .field, .auth-form .input-wrap { min-width: 0; max-width: 100%; }
+  :is(.auth-form, .patient-entry-form, .dash-modal, .dashboard-content-area)
+    :is(input:not([type=checkbox],[type=radio],[type=file]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px !important;
+  }
+  .dashboard-content-area.feature-view-container, .anm-entry-page { padding: 10px !important; }
+  .patient-entry-form { padding: 12px !important; overflow-wrap: anywhere; }
+  .dash-modal > .patient-entry-form { padding: 6px !important; }
+  .patient-entry-form :is(div, label, fieldset, section) { min-width: 0; }
+  .patient-entry-form [style*="grid-template-columns: repeat(auto-fit"],
+  .form-grid-2, .anm-catchment-strip { grid-template-columns: minmax(0, 1fr) !important; }
+  .patient-entry-form :is(input:not([type=checkbox],[type=radio],[type=file]),select) { min-height: 44px; }
+  .patient-entry-form input[type=checkbox] { flex-shrink: 0; width: 18px; height: 18px; }
+  .patient-entry-form label:has(input[type=checkbox]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    line-height: 1.45;
+  }
+  .patient-entry-form div:has(> h4 + span) { flex-wrap: wrap; gap: 6px; }
+  .patient-focused-header { flex-wrap: wrap; }
+  .patient-focused-title-badge { white-space: normal; overflow-wrap: anywhere; }
+  .patient-focused-body .patient-entry-form { padding: 10px !important; }
+  .patient-entry-form .oral-screening-section h4 { font-size: 15px !important; }
+  .oral-screening-section button:not(.oral-device-button) { min-height: 40px; }
+  .oral-screening-section select { max-width: 100%; min-width: 0; }
+  .patient-entry-form svg { flex-shrink: 0; }
+  .patient-entry-actions { flex-direction: column-reverse; gap: 8px !important; }
+  .patient-entry-form button[type=submit], .patient-entry-actions button {
+    width: 100%;
+    min-height: 46px;
+    white-space: normal;
+    justify-content: center;
+  }
+  .patient-entry-form .oral-screening-section { padding: 10px !important; }
+  .oral-screening-section { overflow-wrap: anywhere; }
+  .oral-screening-section .oral-capture-options { padding: 8px !important; gap: 8px !important; }
+  .oral-capture-options button, .oral-capture-options label {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    white-space: normal;
+  }
+  .oral-camera-controls button { flex: 1 1 auto; padding: 6px !important; min-height: 44px; }
+  .oral-photo-layout .oral-device-button { min-height: 38px; align-self: flex-end; }
+  .oral-screening-section .oral-photo-card { padding: 8px !important; }
+  .oral-screening-section .oral-synoptic dl, .oral-synoptic .oral-grid {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .oral-synoptic dd { margin-bottom: 6px; }
+  .oral-screening-section fieldset button { max-width: 100%; white-space: normal; min-height: 40px; }
+  .oral-screening-section pre { overflow-wrap: anywhere; }
+}

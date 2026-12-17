@@ -19,6 +19,7 @@ export default function ClinicalSidebar({
   onLogout,
   onToggleCollapse,
   isCollapsed = false,
+  mobileOpen = false,
   ehrCount = 0,
   consultCount = 0,
 }) {
@@ -32,7 +33,7 @@ export default function ClinicalSidebar({
   ];
 
   return (
-    <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+    <aside id="clinical-navigation" className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <div className="sidebar-header">
         <div className="sidebar-brand" onClick={() => onNavigate('overview')}>
           <div className="brand-icon-box">

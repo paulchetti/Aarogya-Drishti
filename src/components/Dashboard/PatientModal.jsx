@@ -196,7 +196,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
               Compliant with ITDA Paderu Oral Cancer Protocol • Aadhaar Optional (ABHA Generated)
             </p>
           </div>
-          <button type="button" className="close-modal-btn" onClick={onClose}>
+          <button type="button" className="close-modal-btn" aria-label="Close patient registration" onClick={onClose}>
             ✕
           </button>
         </div>
@@ -230,7 +230,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ padding: '16px' }}>
+        <form className="patient-entry-form" onSubmit={handleSubmit} style={{ padding: '16px' }}>
           {/* Section 1: Demographics & Geo-Hierarchy */}
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', marginBottom: '14px' }}>
             <h4 style={{ margin: '0 0 10px 0', fontSize: '0.82rem', color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.3px' }}>

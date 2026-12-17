@@ -394,21 +394,17 @@ export default function InlineOralScreeningSection({
     setAnalysisError(null);
     setGeminiResult(null);
     const runLocal = async () => {
-      if (!hasOfflineModel) {
-        setAnalysisError('Offline screening is not installed in this build. Reconnect to run online screening.');
-        return;
-      }
       setLocalMode(true);
       try {
-        const output = await screenOnDevice(capturedImage, JSON.parse(symptomKey));
+        const output = await screenOnDevice(capturedImage, JSON.parse(symptomKey), habitsSummary);
         if (version === photoVersion.current) {
           setLocalResult(output);
-          setModelState('ready');
+          if (hasOfflineModel) setModelState(output.report.model === 'unavailable' ? 'failed' : 'ready');
         }
       } catch (error) {
         if (version === photoVersion.current) setAnalysisError(
           /^(Image too small|Too dark|Too much glare|Low detail|Invalid model)/.test(error.message)
-            ? error.message : 'Offline analysis could not start. Reconnect to prepare the model and check that this browser supports WebAssembly.');
+            ? error.message : 'Unable to prepare an offline report. Retake the photo or choose a different image.');
       }
     };
     try {
@@ -428,7 +424,7 @@ export default function InlineOralScreeningSection({
       setGeminiResult({ ...result, reportedHistory: habitsSummary || 'History unreported' });
     } catch (error) {
       if (version !== photoVersion.current) return;
-      if (hasOfflineModel && ['NETWORK_OFFLINE','AI_NETWORK_BLOCKED','AI_PROVIDER_BUSY','AI_TIMEOUT','AI_RATE_LIMITED','AI_UNAVAILABLE'].includes(error.code)) {
+      if (['NETWORK_OFFLINE','AI_NETWORK_BLOCKED','AI_PROVIDER_BUSY','AI_TIMEOUT','AI_RATE_LIMITED','AI_UNAVAILABLE'].includes(error.code)) {
         await runLocal();
       } else setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
@@ -444,6 +440,7 @@ export default function InlineOralScreeningSection({
 
   return (
     <div
+      className="oral-screening-section"
       style={{
         marginBottom: compact ? '14px' : '24px',
         background: '#fffaf5',
@@ -566,7 +563,7 @@ export default function InlineOralScreeningSection({
 
       {/* Action Controls Bar: Start Camera / Upload Photo */}
       {!capturedImage && !cameraActive && (
-        <div
+        <div className="oral-capture-options"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
@@ -681,7 +678,7 @@ export default function InlineOralScreeningSection({
               <div
                 style={{
                   position: 'absolute',
-                  width: '190px',
+                  width: 'min(190px, 78%)',
                   height: '150px',
                   border: '2px dashed #0d9488',
                   borderRadius: '14px',
@@ -711,7 +708,7 @@ export default function InlineOralScreeningSection({
             </>
           )}
 
-          <div
+          <div className="oral-camera-controls"
             style={{
               position: 'absolute',
               bottom: '10px',
@@ -958,11 +955,11 @@ export default function InlineOralScreeningSection({
                 </button>
               </div>
 
-              {hasOfflineModel && <button type="button" onClick={() => handleRunAnalysis(true)}
+              <button type="button" onClick={() => handleRunAnalysis(true)}
                 disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
                 className="oral-device-button">
                 {language === 'te' ? 'ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్ష' : 'Run on device only'}
-              </button>}
+              </button>
               {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <CheckCircle2 size={14} />
@@ -985,7 +982,7 @@ export default function InlineOralScreeningSection({
 
       {hasOfflineModel && modelState !== 'ready' && <div style={{marginTop:10,fontSize:13,color:'#155e57'}} aria-live="polite">
         {modelState === 'loading' ? 'Preparing offline model (15 MB)… Keep internet connected.'
-          : 'Offline model unavailable. Reconnect to prepare it.'}
+          : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
       {localResult && <OfflineOralReport report={localResult.report} language={language}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}

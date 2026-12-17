@@ -67,7 +67,7 @@ export function relatedCards(symptoms=[]) {
   return dictionary.qa_knowledge_base.filter(card=>ids.has(card.id));
 }
 
-export async function screenOnDevice(source, symptoms) {
+export async function screenOnDevice(source, symptoms = [], history = '') {
   const photo = new Image();
   photo.src = source;
   await photo.decode();
@@ -82,17 +82,26 @@ export async function screenOnDevice(source, symptoms) {
   };
   const quality=inspectFrame(pixels(256),256,256);
   if (quality.issue) throw Error(quality.issue+' Retake the photo.');
-  const input=modelInput(pixels(128));
-  const {ort,session}=await prepareOfflineModel();
-  const tensor=new ort.Tensor('float32',input,[1,3,128,128]);
-  const {logits}=await session.run({image:tensor});
-  const scores=Array.from(logits.data);
-  if(scores.length!==assets.labels.length || !scores.every(Number.isFinite)) throw Error('Invalid model output. Request clinician review.');
-  const experimentalLabel=assets.labels[scores.indexOf(Math.max(...scores))];
+  let experimentalLabel = null;
+  if (assets) {
+    try {
+      const {ort,session}=await prepareOfflineModel();
+      const tensor=new ort.Tensor('float32',modelInput(pixels(128)),[1,3,128,128]);
+      const {logits}=await session.run({image:tensor});
+      const scores=Array.from(logits.data);
+      if (scores.length === assets.labels.length && scores.every(Number.isFinite)) {
+        experimentalLabel=assets.labels[scores.indexOf(Math.max(...scores))];
+      }
+    } catch {
+      // A missing runtime or model must not discard the quality check and intake.
+      experimentalLabel = null;
+    }
+  }
   // Keep unvalidated output out of the record and any automated routing.
   const report={
     id:crypto.randomUUID(), status:'pending_clinician_review', createdAt:new Date().toISOString(),
-    model:assets.model.split('/').pop(), dictionaryVersion:dictionary.version,
+    model:experimentalLabel ? assets.model.split('/').pop() : 'unavailable',
+    dictionaryVersion:dictionary.version, history, symptoms,
     cards:relatedCards(symptoms).map(card=>card.id), quality,
   };
   const ratio=Math.min(1,1280/Math.max(photo.naturalWidth,photo.naturalHeight));

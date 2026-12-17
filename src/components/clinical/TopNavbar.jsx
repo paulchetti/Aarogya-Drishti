@@ -97,7 +97,7 @@ export default function TopNavbar({
           </button>
 
           {showMonthMenu && (
-            <div
+            <div className="clinical-nav-popover"
               style={{
                 position: 'absolute',
                 top: '100%',
@@ -156,7 +156,7 @@ export default function TopNavbar({
           </button>
 
           {showNotifications && (
-            <div
+            <div className="clinical-nav-popover"
               style={{
                 position: 'absolute',
                 top: '100%',

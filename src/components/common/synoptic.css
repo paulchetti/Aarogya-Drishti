@@ -82,3 +82,12 @@
 .oral-rubric .oral-checks legend {float:left;font-weight:bold;margin:6px}
 .oral-synoptic footer {border-color:#ffbb83;color:#883900}
 @media(max-width:760px){.oral-columns,.oral-indicator-groups{grid-template-columns:1fr}.oral-grid>div{flex-wrap:wrap}.oral-rubric .oral-checks{margin-top:12px}}
+.oral-offline { container-type:inline-size; overflow-wrap:anywhere }
+.oral-offline .oral-rubric .oral-indicator-groups { margin-bottom:14px }
+@container (max-width:900px) {
+  .oral-offline .oral-columns,.oral-offline .oral-indicator-groups { grid-template-columns:minmax(0,1fr) }
+}
+@container (max-width:520px) {
+  .oral-offline article dl { grid-template-columns:minmax(0,1fr) }
+  .oral-offline header>div { min-width:0; max-width:100% }
+}

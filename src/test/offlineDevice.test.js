@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {webcrypto} from 'node:crypto';
 import {it,expect,vi,afterEach} from 'vitest';
-import {inspectFrame,modelInput,relatedCards} from '../services/offlineOral';
+import {inspectFrame,modelInput,relatedCards,screenOnDevice} from '../services/offlineOral';
 import {readPendingPhoto} from '../services/offlinePhotoStore';
 import {registerPatient,flushOfflineSyncQueue,getOfflineSyncQueue} from '../services/referralRoutingService';
 
@@ -11,6 +11,22 @@ vi.mock('../services/apiClient.js',()=>({
   getSessionVerificationStatus:()=>({status:'verified',userId:mock.userId}),
 }));
 afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();mock.userId='staff-1';});
+
+it('builds a dictionary draft without weights only after passing the quality gate',async()=>{
+  vi.stubGlobal('crypto',webcrypto);
+  vi.stubGlobal('Image',class {naturalWidth=400;naturalHeight=300;async decode(){}});
+  const data=new Uint8ClampedArray(256*256*4).fill(110);
+  const canvas={getContext:()=>({drawImage(){},getImageData:()=>({data})}),toDataURL:()=>'jpeg'};
+  const create=vi.spyOn(document,'createElement').mockReturnValue(canvas);
+  try {
+    await expect(screenOnDevice('sample')).rejects.toThrow(/Low detail/);
+    for(let i=0;i<data.length;i+=8) data[i]=200;
+    const result=await screenOnDevice('sample',['ulcer'],'Example');
+    expect(result.report).toMatchObject({status:'pending_clinician_review',history:'Example',symptoms:['ulcer'],model:'unavailable'});
+    expect(result.report.cards).toEqual(expect.arrayContaining(['QA04','QA14']));
+    expect(result.experimentalLabel).toBeNull();
+  } finally { create.mockRestore(); }
+});
 
 it('rejects dark, overexposed and featureless images before inference',()=>{
   const frame=new Uint8ClampedArray(128*128*4);

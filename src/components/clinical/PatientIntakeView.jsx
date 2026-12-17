@@ -441,6 +441,7 @@ export default function PatientIntakeView({
       {/* Main Registration Form */}
       {showForm && (
         <form
+          className="patient-entry-form"
           onSubmit={handleRegisterPatient}
           style={{
             background: '#ffffff',
@@ -721,7 +722,7 @@ export default function PatientIntakeView({
           </div>
 
           {/* Submit Action */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '14px' }}>
+          <div className="patient-entry-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '14px' }}>
             <button
               type="button"
               onClick={() => setShowForm(false)}

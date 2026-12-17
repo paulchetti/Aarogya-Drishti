@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import { LanguageProvider } from './context/LanguageContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import './styles/mobile.css';
 
 if (import.meta.env.MODE === 'offline' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/oral-sw.js').catch(() => {
