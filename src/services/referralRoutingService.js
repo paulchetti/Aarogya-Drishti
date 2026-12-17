@@ -9,6 +9,7 @@ import {
   canPerformClinicalWrites,
   getSessionVerificationStatus,
 } from './apiClient.js';
+import { storePendingPhoto, readPendingPhoto, removePendingPhoto } from './offlinePhotoStore.js';
 
 const districtDirectory = [
   {
@@ -1206,9 +1207,30 @@ async function syncWriteToServer(path, body) {
     window.dispatchEvent(new CustomEvent('aarogya_clinical_write_blocked'));
     return null;
   }
-  const res = await apiRequest(path, { method: 'POST', body });
+  const report = body?.oralPhotos?.[0]?.offlineReport || body?.offlineReport;
+  const res = report && !navigator.onLine ? {networkOffline:true}
+    : await apiRequest(path, { method: 'POST', body, ...(report ? {timeoutMs:20000} : {}) });
   if (!owner || owner !== getPatientStorageKey() || !canPerformClinicalWrites()) return null;
   if (res.networkOffline || res.status === 429 || res.status >= 500) {
+    if (report) {
+      const userId = getSessionVerificationStatus().userId;
+      const existing = getOfflineSyncQueue().find(item => item.reportId === report.id && item.userId === userId);
+      if (existing?.status === 'failed') throw Error('Upload rejected. Check the sync status before retrying.');
+      if (existing) return {pendingSync:true};
+      let photoKey;
+      try {
+        photoKey = await storePendingPhoto(userId, path, body);
+        if (owner !== getPatientStorageKey() || !canPerformClinicalWrites() ||
+            !enqueueOfflineMutation({path,photoKey,reportId:report.id,queuedAt:new Date().toISOString()})) {
+          throw Error('Queue unavailable');
+        }
+      } catch {
+        if (photoKey) await removePendingPhoto(photoKey).catch(()=>{});
+        throw Error('Offline report was not saved. Check browser storage, sign-in and secure connection.');
+      }
+      if (navigator.onLine) scheduleQueueRetry();
+      return {pendingSync:true};
+    }
     const queued = enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
     if (path === '/patients') {
       if (!queued) throw new Error('Registration failed. Unable to save offline.');
@@ -1227,7 +1249,7 @@ async function syncWriteToServer(path, body) {
     }
     return res.data.patient;
   }
-  if (path === '/patients') throw new Error(res.data?.message || 'Registration was not confirmed by the server.');
+  if (path === '/patients' || report) throw new Error(res.data?.message || 'The record was not confirmed by the server.');
   return null;
 }
 
@@ -1242,7 +1264,8 @@ function scheduleQueueRetry() {
   }
   if (typeof window === 'undefined' || !navigator.onLine || !canPerformClinicalWrites()) return;
 
-  const retryable = getOfflineSyncQueue().filter((item) => item.status !== 'failed');
+  const retryable = getOfflineSyncQueue().filter((item) => item.status !== 'failed' &&
+    (!item.photoKey || item.userId === getSessionVerificationStatus().userId));
   if (retryable.length === 0) return;
   const nextAt = Math.min(...retryable.map((item) => item.nextAttemptAt || 0));
   retryTimer = window.setTimeout(
@@ -1272,6 +1295,7 @@ export async function flushOfflineSyncQueue() {
       const item = remaining[index];
       if (item.status === 'failed' || (item.nextAttemptAt || 0) > Date.now()) continue;
       if (!item.userId || item.userId !== sessionUserId) {
+        if (item.photoKey) continue;
         remaining[index] = {
           ...item,
           status: 'failed',
@@ -1281,10 +1305,22 @@ export async function flushOfflineSyncQueue() {
       }
 
       attempted++;
-      const res = await apiRequest(item.path, { method: 'POST', body: item.body });
-      if (res.ok) {
+      let body = item.body;
+      if (item.photoKey) {
+        try {
+          body = await readPendingPhoto(item.photoKey, sessionUserId, item.path);
+        } catch {
+          remaining[index] = {...item,status:'failed',lastError:'Cannot read offline report.'};
+          continue;
+        }
+      }
+      if (!canPerformClinicalWrites() || getSessionVerificationStatus().userId !== sessionUserId) break;
+      const res = await apiRequest(item.path, { method: 'POST', body, ...(item.photoKey ? {timeoutMs:20000} : {}) });
+      if (res.ok && (!item.photoKey || res.data?.patient?.oralPhotos?.some(p=>p?.offlineReport?.id===item.reportId))) {
         remaining[index] = null;
         flushed++;
+      } else if (item.photoKey && res.status === 401) {
+        break;
       } else if (res.networkOffline || res.status === 429 || res.status >= 500) {
         const attempts = (item.attempts || 0) + 1;
         remaining[index] = {
@@ -1311,8 +1347,12 @@ export async function flushOfflineSyncQueue() {
     isFlushingOfflineQueue = false;
   }
 
-  const savedQueue = remaining.filter(Boolean);
+  // Keep actions queued while awaiting the network.
+  const savedQueue = [...remaining.filter(Boolean), ...getOfflineSyncQueue().slice(queue.length)];
   localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(savedQueue));
+  for (const [index,item] of queue.entries()) {
+    if (item.photoKey && remaining[index] === null) await removePendingPhoto(item.photoKey).catch(()=>{});
+  }
   emitOfflineSyncStatus(
     savedQueue.some((item) => item.status === 'failed')
       ? 'failed'
@@ -1735,6 +1775,13 @@ export function appendConsultationNote(patientId, { note, clinicianName, clinici
 }
 
 // Persist AI Oral Screening Result & E-Signed Clinician Impression (Module B & C)
+export function saveOfflineFollowUp(patientId, photo) {
+  if (!canPerformClinicalWrites() || !patientId || !photo?.offlineReport) return null;
+  return syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/offline-screening`, {
+    image: photo.url, offlineReport:photo.offlineReport, imagingConsent:true,
+  });
+}
+
 export function saveScreeningAssessment(patientId, { site, image, aiResult, action = 'routine', clinicianSignature = '' } = {}) {
   if (!canChangePatientData()) return null;
   const all = getAllPatients();

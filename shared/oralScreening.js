@@ -209,6 +209,12 @@ export function normalizeOralScreeningReport(report) {
 export function getOralScreeningErrorMessage(error) {
   const code = error?.code || '';
   const status = Number(error?.status || 0);
+  if (code === 'AI_NETWORK_BLOCKED') {
+    return 'The screening server cannot reach the image provider. Ask the administrator to check server network access. No report was generated.';
+  }
+  if (code === 'AI_PROVIDER_BUSY') {
+    return 'The image provider is temporarily unavailable. No report was generated. Retry with the same photo later.';
+  }
   if (code === 'UNSUITABLE_ORAL_IMAGE' || status === 422 || code === 'INVALID_REPORT') {
     return "We couldn't generate a report for this image. Please try again with a clear, well-lit photo of the inside of the mouth.";
   }

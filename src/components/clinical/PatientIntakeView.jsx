@@ -25,6 +25,7 @@ import {
   findReturningPatient,
   TERTIARY_SPECIALIST_CENTER,
   saveScreeningAssessment,
+  saveOfflineFollowUp,
 } from '../../services/referralRoutingService';
 import InlineOralScreeningSection, {
   buildInlinePatientScreeningFields,
@@ -103,7 +104,7 @@ export default function PatientIntakeView({
     symptomDurationWeeks: '',
     // Consents
     examinationConsent: true,
-    photoConsent: true,
+    photoConsent: false,
     teleconsultConsent: true,
     dataProcessingConsent: true,
   });
@@ -183,12 +184,25 @@ export default function PatientIntakeView({
         ...inlineScreening,
         currentUser,
       });
-      if (!matchedPatient?.id || !oralPhotos.length || !aiAssessment) {
+      if (!matchedPatient?.id || !oralPhotos.length || (!aiAssessment && !oralPhotos[0].offlineReport)) {
         setFormError('Capture an oral photo and complete the AI oral screening before saving your follow-up.');
         return;
       }
       setFormError('');
       setIsSubmitting(true);
+      if (oralPhotos[0].offlineReport) {
+        try {
+          const saved = await saveOfflineFollowUp(matchedPatient.id,oralPhotos[0]);
+          if (!saved) throw Error('Sign in again before saving the follow-up.');
+          if (!saved.pendingSync) setSelectedPatientForCard(saved);
+          setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
+          setScreeningResetKey(prev=>prev+1);
+          setToastMessage(saved.pendingSync ? 'Saved on this device. Sync pending.' : 'Photo received for clinician review.');
+        } catch (error) {
+          setFormError(error.message);
+        } finally { setIsSubmitting(false); }
+        return;
+      }
       const updatedPatient = saveScreeningAssessment(matchedPatient.id, {
         site: inlineScreening.site,
         image: inlineScreening.image,
@@ -248,7 +262,13 @@ export default function PatientIntakeView({
       });
 
       if (!regResult) throw new Error('Please sign in again to register.');
-      if (regResult.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
+      if (regResult.pendingSync) {
+        setShowForm(false);
+        setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
+        setScreeningResetKey(prev=>prev+1);
+        setToastMessage('Saved on this device. Sync pending. Do not resubmit.');
+        return;
+      }
       const createdPatient = regResult.patient || regResult;
       setPatients(getAllPatients());
       setSelectedPatientForCard(createdPatient);
@@ -667,6 +687,12 @@ export default function PatientIntakeView({
           <InlineOralScreeningSection
             sectionNumber={followUpOnly ? '3' : '4'}
             habitsSummary={reportedHistory}
+            reportedSymptoms={symptoms.map(s => s.type === 'persistent_ulcer' ? 'ulcer' : s.type)}
+            researchIntake={!isCitizen && currentUser && currentUser.userType !== 'citizen' && {
+              habits: exposureHistory.map(h => h.type === 'bidi_smoking' ? 'smoking' : h.type),
+              symptoms: symptoms.map(s => s.type === 'persistent_ulcer' ? 'ulcer' : s.type),
+              weeks: formData.symptomDurationWeeks,
+            }}
             photoConsentGranted={formData.photoConsent}
             resetKey={screeningResetKey}
             onScreeningChange={setInlineScreening}
@@ -713,6 +739,7 @@ export default function PatientIntakeView({
             </button>
             <button
               type="submit"
+              disabled={isSubmitting}
               style={{
                 padding: '10px 28px',
                 borderRadius: '10px',

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './patientProfileView.css';
+import OfflineOralReport from '../common/OfflineOralReport';
 import {
   ArrowLeft,
   Phone,
@@ -1617,6 +1618,7 @@ export default function PatientProfileView({
                             </a>
                             <figcaption style={{ marginTop: '8px', color: '#334155', fontSize: '0.78rem' }}>
                               <strong>{photo.site || 'Oral cavity'}</strong>
+                              <OfflineOralReport report={photo.offlineReport} language={language}/>
                               {photo.capturedAt && <div style={{ marginTop: '3px', color: '#64748b' }}>Submitted: {photo.capturedAt}</div>}
                             </figcaption>
                           </figure>

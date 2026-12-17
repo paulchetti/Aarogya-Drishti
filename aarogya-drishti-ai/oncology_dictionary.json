@@ -1,0 +1,500 @@
+{
+  "version": "1.0.0",
+  "status": "Research demo only. Unvalidated rules, scores and Telugu translations. Never use for patient decisions.",
+  "sources": {
+    "NIDCR": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "NCI": "https://www.cancer.gov/types/head-and-neck/patient/adult/lip-mouth-treatment-pdq",
+    "IARC": "https://handbooks.iarc.who.int/documents-handbooks/hb19/vol19-evaluations.pdf",
+    "India": "https://aam.mohfw.gov.in/download/document/ac403676f3b66475ba027e70b06b1a7c.pdf#page=41",
+    "Atlas": "https://screening.iarc.fr/atlasoral_list.php?cat=F15&lang=1"
+  },
+  "sub_sites": [
+    {
+      "id": "lip",
+      "en": "Lip",
+      "te": "పెదవి"
+    },
+    {
+      "id": "cheek",
+      "en": "Buccal mucosa",
+      "te": "చెంప లోపలి భాగం"
+    },
+    {
+      "id": "tongue",
+      "en": "Oral tongue",
+      "te": "నాలుక"
+    },
+    {
+      "id": "floor",
+      "en": "Floor of mouth",
+      "te": "నాలుక కింద"
+    },
+    {
+      "id": "gingiva",
+      "en": "Gums",
+      "te": "చిగుళ్లు"
+    },
+    {
+      "id": "palate",
+      "en": "Hard palate",
+      "te": "అంగిలి"
+    },
+    {
+      "id": "retromolar",
+      "en": "Behind last molar",
+      "te": "చివరి దంతం వెనుక"
+    },
+    {
+      "id": "sulcus",
+      "en": "Gingivobuccal sulcus",
+      "te": "చిగురు చెంప మధ్య"
+    }
+  ],
+  "lesion_types": [
+    {
+      "id": "normal_mucosa",
+      "en": "Normal appearance",
+      "te": "సాధారణంగా కనిపిస్తుంది"
+    },
+    {
+      "id": "leukoplakia",
+      "en": "White patch",
+      "te": "తెల్ల మచ్చ"
+    },
+    {
+      "id": "erythroplakia",
+      "en": "Red patch",
+      "te": "ఎర్ర మచ్చ"
+    },
+    {
+      "id": "erythroleukoplakia",
+      "en": "Mixed red and white patch",
+      "te": "ఎరుపు తెలుపు మచ్చ"
+    },
+    {
+      "id": "osmf",
+      "en": "Suspected oral submucous fibrosis",
+      "te": "నోటి కణజాలం గట్టిపడటం"
+    },
+    {
+      "id": "oral_lichen_planus",
+      "en": "Suspected oral lichen planus",
+      "te": "ఓరల్ లైకెన్ ప్లానస్"
+    },
+    {
+      "id": "chronic_non_healing_ulcer",
+      "en": "Non-healing ulcer",
+      "te": "మానని పుండు"
+    },
+    {
+      "id": "ulceroproliferative_growth",
+      "en": "Ulcerated growth",
+      "te": "పుండుతో కూడిన పెరుగుదల"
+    }
+  ],
+  "risk_factors": [
+    {
+      "id": "chutta",
+      "en": "Reverse smoking chutta",
+      "te": "చుట్ట అడ్డపొగ",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "gutka",
+      "en": "Gutka",
+      "te": "గుట్కా",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "khaini",
+      "en": "Khaini",
+      "te": "ఖైనీ",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "paan",
+      "en": "Betel quid with areca",
+      "te": "వక్కతో పాన్",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "areca",
+      "en": "Supari",
+      "te": "వక్క",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "smoking",
+      "en": "Bidi or cigarettes",
+      "te": "బీడీ లేదా సిగరెట్",
+      "weight": 1,
+      "source": "IARC"
+    },
+    {
+      "id": "alcohol",
+      "en": "Heavy alcohol use",
+      "te": "అధిక మద్యపానం",
+      "weight": 1,
+      "source": "IARC"
+    }
+  ],
+  "red_flag_rules": [
+    {
+      "id": "RF01",
+      "field": "ulcerDays",
+      "op": "gte",
+      "value": 14,
+      "tier": "HIGH",
+      "en": "Persistent ulcer",
+      "te": "దీర్ఘకాల పుండు",
+      "source": "NIDCR"
+    },
+    {
+      "id": "RF02",
+      "field": "openingMm",
+      "op": "lt",
+      "value": 35,
+      "tier": "HIGH",
+      "en": "Restricted opening",
+      "te": "నోరు తెరవడం కష్టం",
+      "source": "demo"
+    },
+    {
+      "id": "RF03",
+      "field": "neckLump",
+      "op": "eq",
+      "value": true,
+      "tier": "URGENT",
+      "en": "Neck lump",
+      "te": "మెడలో గడ్డ",
+      "source": "NIDCR"
+    },
+    {
+      "id": "RF04",
+      "field": "lesion",
+      "op": "in",
+      "value": [
+        "erythroplakia",
+        "erythroleukoplakia"
+      ],
+      "tier": "HIGH",
+      "en": "Red or mixed patch",
+      "te": "ఎర్ర లేదా మిశ్రమ మచ్చ",
+      "source": "NIDCR"
+    },
+    {
+      "id": "RF05",
+      "field": "lesion",
+      "op": "in",
+      "value": [
+        "leukoplakia",
+        "osmf",
+        "oral_lichen_planus"
+      ],
+      "tier": "HIGH",
+      "en": "Mucosal change",
+      "te": "నోటి కణజాల మార్పు",
+      "source": "demo"
+    },
+    {
+      "id": "RF06",
+      "field": "lesion",
+      "op": "in",
+      "value": [
+        "chronic_non_healing_ulcer",
+        "ulceroproliferative_growth"
+      ],
+      "tier": "URGENT",
+      "en": "Non-healing ulcer or growth",
+      "te": "మానని పుండు లేదా పెరుగుదల",
+      "source": "NIDCR"
+    },
+    {
+      "id": "RF07",
+      "field": "swallowingDifficulty",
+      "op": "eq",
+      "value": true,
+      "tier": "HIGH",
+      "en": "Difficulty swallowing",
+      "te": "మింగడం కష్టం",
+      "source": "NIDCR"
+    },
+    {
+      "id": "RF08",
+      "field": "vision",
+      "op": "in",
+      "value": [
+        "SUSPICIOUS_MALIGNANCY"
+      ],
+      "tier": "URGENT",
+      "en": "Suspicious model output",
+      "te": "అనుమానాస్పద మోడల్ ఫలితం",
+      "source": "demo"
+    }
+  ],
+  "triage_pathways": {
+    "LOW": 0,
+    "MODERATE": 1,
+    "HIGH": 3,
+    "URGENT": 8
+  },
+  "counseling_scripts_te_en": {
+    "LOW": {
+      "en": "Continue routine checks. Screening cannot exclude cancer.",
+      "te": "క్రమం తప్పకుండా పరీక్షలు చేయించండి. ఈ పరీక్షతో క్యాన్సర్ లేదని నిర్ధారించలేము."
+    },
+    "MODERATE": {
+      "en": "Discuss findings and prevention with a clinician.",
+      "te": "వైద్యునితో పరీక్ష ఫలితాలు, నివారణ గురించి మాట్లాడండి."
+    },
+    "HIGH": {
+      "en": "Arrange prompt clinical assessment.",
+      "te": "త్వరగా వైద్య పరీక్ష చేయించండి."
+    },
+    "URGENT": {
+      "en": "Seek urgent in-person assessment.",
+      "te": "అత్యవసరంగా వైద్యుని కలవండి."
+    }
+  },
+  "qa_knowledge_base": [
+    {
+      "id": "QA01",
+      "source": "IARC",
+      "aliases": "chutta reverse smoking చుట్ట",
+      "question": {
+        "en": "Is chutta safe?",
+        "te": "చుట్ట సురక్షితమా?"
+      },
+      "answer": {
+        "en": "Smoking tobacco increases oral cancer risk. Ask for help quitting.",
+        "te": "పొగాకు తాగితే నోటి క్యాన్సర్ ప్రమాదం పెరుగుతుంది. మానడానికి సహాయం అడగండి."
+      }
+    },
+    {
+      "id": "QA02",
+      "source": "IARC",
+      "aliases": "gutka khaini గుట్కా ఖైనీ",
+      "question": {
+        "en": "What about gutka or khaini?",
+        "te": "గుట్కా ఖైనీ ప్రమాదమా?"
+      },
+      "answer": {
+        "en": "Smokeless tobacco also increases risk.",
+        "te": "పొగలేని పొగాకుతో కూడా ప్రమాదం పెరుగుతుంది."
+      }
+    },
+    {
+      "id": "QA03",
+      "source": "IARC",
+      "aliases": "paan supari areca betel వక్క పాన్",
+      "question": {
+        "en": "Is tobacco-free supari safe?",
+        "te": "పొగాకు లేని వక్క సురక్షితమా?"
+      },
+      "answer": {
+        "en": "Areca nut increases risk even without tobacco.",
+        "te": "పొగాకు లేకున్నా వక్క ప్రమాదాన్ని పెంచుతుంది."
+      }
+    },
+    {
+      "id": "QA04",
+      "source": "NIDCR",
+      "aliases": "ulcer sore weeks పుండు",
+      "question": {
+        "en": "When should I show a mouth ulcer?",
+        "te": "నోటి పుండు ఎప్పుడు చూపాలి?"
+      },
+      "answer": {
+        "en": "A sore lasting over two weeks needs examination. Seek care sooner if concerned.",
+        "te": "రెండు వారాలకు మించి ఉన్న పుండును చూపించండి. ఆందోళన ఉంటే ముందే చూపించండి."
+      }
+    },
+    {
+      "id": "QA05",
+      "source": "NIDCR",
+      "aliases": "white red patch patches మచ్చ",
+      "question": {
+        "en": "What about red or white patches?",
+        "te": "ఎర్ర తెల్ల మచ్చలు కనిపిస్తే?"
+      },
+      "answer": {
+        "en": "Have persistent patches examined by a dentist or doctor.",
+        "te": "తగ్గని మచ్చలను దంత వైద్యునికి లేదా వైద్యునికి చూపించండి."
+      }
+    },
+    {
+      "id": "QA06",
+      "source": "NIDCR",
+      "aliases": "osmf trismus opening jaw నోరు తెరవడం",
+      "question": {
+        "en": "What if mouth opening is difficult?",
+        "te": "నోరు తెరవడం కష్టమైతే?"
+      },
+      "answer": {
+        "en": "Have difficulty moving the jaw evaluated in person.",
+        "te": "దవడ కదలికలో ఇబ్బంది ఉంటే వైద్యునికి చూపించండి."
+      }
+    },
+    {
+      "id": "QA07",
+      "source": "NCI",
+      "aliases": "biopsy tissue బయాప్సీ",
+      "question": {
+        "en": "What is a biopsy?",
+        "te": "బయాప్సీ అంటే ఏమిటి?"
+      },
+      "answer": {
+        "en": "A clinician removes tissue for microscopic examination.",
+        "te": "సూక్ష్మదర్శిని పరీక్ష కోసం వైద్యులు కణజాలం తీస్తారు."
+      }
+    },
+    {
+      "id": "QA08",
+      "source": "NCI",
+      "aliases": "preparation prepare సిద్ధం",
+      "question": {
+        "en": "How do I prepare for biopsy?",
+        "te": "బయాప్సీకి ఎలా సిద్ధం కావాలి?"
+      },
+      "answer": {
+        "en": "Ask the team performing the procedure for specific instructions.",
+        "te": "పరీక్ష చేసే వైద్య బృందాన్ని సూచనలు అడగండి."
+      }
+    },
+    {
+      "id": "QA09",
+      "source": "NIDCR",
+      "aliases": "neck lump మెడ గడ్డ",
+      "question": {
+        "en": "What if there is a neck lump?",
+        "te": "మెడలో గడ్డ ఉంటే?"
+      },
+      "answer": {
+        "en": "Ask a clinician to examine the lump.",
+        "te": "గడ్డను వైద్యునికి చూపించండి."
+      }
+    },
+    {
+      "id": "QA10",
+      "source": "NIDCR",
+      "aliases": "swallow swallowing మింగడం",
+      "question": {
+        "en": "Does trouble swallowing matter?",
+        "te": "మింగడం కష్టమైతే?"
+      },
+      "answer": {
+        "en": "Difficulty swallowing warrants clinical review.",
+        "te": "మింగడంలో ఇబ్బందిని వైద్యునికి చెప్పండి."
+      }
+    },
+    {
+      "id": "QA11",
+      "source": "IARC",
+      "aliases": "quit cessation stop tobacco మానడం",
+      "question": {
+        "en": "Why quit tobacco?",
+        "te": "పొగాకు ఎందుకు మానాలి?"
+      },
+      "answer": {
+        "en": "Quitting smoking reduces oral cancer risk over time.",
+        "te": "పొగ తాగడం మానితే కాలక్రమేణా ప్రమాదం తగ్గుతుంది."
+      }
+    },
+    {
+      "id": "QA12",
+      "source": "NCI",
+      "aliases": "followup follow appointments తదుపరి",
+      "question": {
+        "en": "Why return for follow-up?",
+        "te": "తదుపరి పరీక్ష ఎందుకు?"
+      },
+      "answer": {
+        "en": "Checkups help detect changes after treatment.",
+        "te": "చికిత్స తర్వాత మార్పులు గుర్తించేందుకు పరీక్షలు సహాయపడతాయి."
+      }
+    },
+    {
+      "id": "QA13",
+      "source": "India",
+      "aliases": "screening visual examination పరీక్ష",
+      "question": {
+        "en": "What is visual screening?",
+        "te": "నోటి దృశ్య పరీక్ష అంటే ఏమిటి?"
+      },
+      "answer": {
+        "en": "A trained worker looks inside the mouth for changes requiring review.",
+        "te": "శిక్షణ పొందిన సిబ్బంది నోటిలో మార్పుల కోసం చూస్తారు."
+      }
+    },
+    {
+      "id": "QA14",
+      "source": "NCI",
+      "aliases": "photo camera diagnosis ఫోటో",
+      "question": {
+        "en": "Can a photo confirm cancer?",
+        "te": "ఫోటోతో క్యాన్సర్ నిర్ధారణ అవుతుందా?"
+      },
+      "answer": {
+        "en": "No. Diagnosis requires clinical assessment and may require tissue testing.",
+        "te": "లేదు. వైద్య పరీక్ష అవసరం. కణజాల పరీక్ష అవసరం కావచ్చు."
+      }
+    },
+    {
+      "id": "QA15",
+      "source": "NIDCR",
+      "aliases": "alcohol drinking మద్యం",
+      "question": {
+        "en": "Does heavy drinking affect risk?",
+        "te": "అధికంగా మద్యం తాగితే?"
+      },
+      "answer": {
+        "en": "Heavy alcohol use increases oral cancer risk.",
+        "te": "అధిక మద్యపానంతో నోటి క్యాన్సర్ ప్రమాదం పెరుగుతుంది."
+      }
+    },
+    {
+      "id": "QA16",
+      "source": "NIDCR",
+      "aliases": "numbness numb తిమ్మిరి",
+      "question": {
+        "en": "Should I mention tongue numbness?",
+        "te": "నాలుక తిమ్మిరి చెప్పాలా?"
+      },
+      "answer": {
+        "en": "Report persistent numbness to a doctor or dentist.",
+        "te": "తగ్గని తిమ్మిరిని వైద్యునికి చెప్పండి."
+      }
+    },
+    {
+      "id": "QA17",
+      "source": "NIDCR",
+      "aliases": "dentures teeth పళ్ళు",
+      "question": {
+        "en": "What if dentures stop fitting?",
+        "te": "కట్టుడు పళ్ళు సరిపోకపోతే?"
+      },
+      "answer": {
+        "en": "Have changes in denture fit checked.",
+        "te": "కట్టుడు పళ్ళు సరిపోకపోతే పరీక్ష చేయించండి."
+      }
+    },
+    {
+      "id": "QA18",
+      "source": "NCI",
+      "aliases": "sites location tongue నాలుక",
+      "question": {
+        "en": "Where can oral cancer occur?",
+        "te": "నోటి క్యాన్సర్ ఎక్కడ రావచ్చు?"
+      },
+      "answer": {
+        "en": "Sites include the tongue, gums and inner cheeks.",
+        "te": "నాలుక, చిగుళ్లు, చెంపల లోపల రావచ్చు."
+      }
+    }
+  ]
+}

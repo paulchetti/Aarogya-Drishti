@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aarogya Drishti · Clinical AI lab</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header>AAROGYA DRISHTI <span id="version"></span></header>
+<h1>Oral screening workbench</h1>
+<p class="warning">Research demo · Synthetic cases only. Scores, rules and Telugu translations await clinical review. Never use for patient decisions.</p>
+<label>Output language <select id="lang"><option value="en">English</option><option value="te">తెలుగు</option></select></label>
+<main><section><h2>Screening & observation</h2>
+<label>Sample case <select id="preset"><option>Routine</option><option>Habit</option><option>Persistent ulcer</option><option>Neck lump</option></select></label>
+<label for="input">Structured intake and optional simulated vision</label><textarea id="input" rows="16" spellcheck="false"></textarea>
+<button id="local">Run locally</button><button id="api">Draft via API</button>
+<pre id="result" aria-live="polite"></pre></section>
+<section><h2>Oncology Q&A</h2>
+<label for="question">Search in English or Telugu</label>
+<input id="question" maxlength="500" value="What is a biopsy?">
+<button id="search">Search locally</button><button id="ask">Ask via API</button>
+<div id="answers" aria-live="polite"></div>
+<h2>Dictionary explorer</h2><select aria-label="Dictionary section" id="group"></select><pre id="data"></pre></section></main>
+<script type="module" src="/app.js"></script></body></html>

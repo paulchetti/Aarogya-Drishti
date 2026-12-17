@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research camera · Aarogya Drishti</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f6f5;color:#153534;font:16px/1.5 system-ui}
+main{margin:4vh auto;padding:0 18px;max-width:850px}small{font-weight:700;letter-spacing:.13em;color:#006d65}
+h1{line-height:1.15;margin:10px 0}section{background:white;border:1px solid #d6e2df;border-radius:18px;padding:18px}
+#stage{display:grid;place-items:center;background:#102d30;color:#def3ef;border-radius:12px;min-height:230px;text-align:center}
+canvas,video{max-width:100%;max-height:48vh}button,.file{font:inherit;font-weight:600;border:0;background:#e2efec;color:#105550;border-radius:9px;padding:10px 16px;cursor:pointer}
+button:disabled{opacity:.48;cursor:default}#run,#open{background:#006d65;color:white}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}#result{white-space:pre-wrap}#status{color:#85501b}
+.file:focus-within{outline:2px solid}input[type=file]{width:1px;position:absolute;opacity:0}
+</style>
+<main>
+<small>AAROGYA DRISHTI / LOCAL RESEARCH</small>
+<h1>Oral image review</h1>
+<p>Use authorized, de-identified test images only. Exclude faces, names and other identifiers. No patient records or cloud uploads.</p>
+<section>
+<div id="stage"><span id="empty">Start the camera or choose a test image</span><video hidden autoplay muted playsinline></video><canvas hidden></canvas></div>
+<nav><button id="open">Start camera</button><button id="capture" disabled>Capture frame</button>
+<label class="file">Choose image<input aria-label="Choose image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<button id="replay" disabled>Replay as test camera</button>
+<button id="clear">Clear &amp; stop</button></nav>
+<label><input id="confirm" type="checkbox" disabled> I reviewed this frame and confirm it is de-identified and authorized for testing.</label>
+<p id="status" role="status">Checking local MedGemma 2 E4B…</p>
+<button id="run" disabled>Analyze locally</button>
+<p id="result" aria-live="polite"></p>
+</section>
+<p>Research only. Model descriptions can be wrong. Do not use for diagnosis, triage or patient care.</p>
+</main>
+<script src="/camera.js"></script>
+</html>

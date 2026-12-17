@@ -1,0 +1,50 @@
+.oral-photo-layout .oral-device-button {
+  align-self: flex-end;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  min-height: 32px;
+  border: 1px solid #0f766e;
+  border-radius: 8px;
+  background: white;
+  color: #115e59;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.oral-photo-card {
+  container: oral-photo / inline-size;
+  min-width: 0;
+}
+
+.oral-photo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.oral-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.oral-photo-actions button {
+  flex: 1 1 175px;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  white-space: normal;
+}
+
+.oral-photo-layout svg {
+  flex-shrink: 0;
+}
+
+@container oral-photo (min-width: 480px) {
+  .oral-photo-layout--wide {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}

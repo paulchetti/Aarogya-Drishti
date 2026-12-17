@@ -1,5 +1,7 @@
 node_modules
+.medgemma
 dist
+dist-offline
 .git
 .env
 .env.*
@@ -13,4 +15,3 @@ data/oral-screening/raw/
 data/oral-screening/processed/
 ml/artifacts/
 npm-debug.log*
-

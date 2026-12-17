@@ -404,14 +404,20 @@ describe('Diagnostic Centre Staff & PHC/Doctor Chat workflows', () => {
     expect(screen.getByText('biopsy-report.pdf')).toBeInTheDocument();
 
     // 4. PHC & Doctor Connections is Chat only
+    mocks.fetchCallDirectory.mockResolvedValue([
+      { id: 'EMP-PHC-001', name: 'Dr. Sandeep Kumar', designation: 'phc_officer', userType: 'employee' },
+    ]);
     await user.click(screen.getByRole('button', { name: /Menu/i }));
     await user.click(screen.getByRole('button', { name: 'PHC & Doctor Connections' }));
     expect(await screen.findByLabelText('Chat message')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search recipient by name'), 'Sandeep');
+    await user.click(await screen.findByRole('button', { name: /Sandeep Kumar/i }));
     await user.type(screen.getByLabelText('Chat message'), 'Biopsy report uploaded for Appa Rao.');
     await user.click(screen.getByRole('button', { name: 'Send Chat' }));
     await waitFor(() =>
       expect(mocks.sendClinicalChatMessage).toHaveBeenCalledWith(
         expect.objectContaining({
+          recipientId: 'EMP-PHC-001',
           message: 'Biopsy report uploaded for Appa Rao.',
         })
       )

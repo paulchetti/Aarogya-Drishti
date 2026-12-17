@@ -188,6 +188,27 @@ The server listens on `PORT` (default `4000`), serves the API under `/api`, and 
 
 `render.yaml` defines a Node web service, `npm ci && npm run build`, `node server/index.js`, `/api/health` health checks, generated `AUTH_SECRET`, and a persistent disk for the database and uploads. Add `GEMINI_API_KEY` in the deployment environment only if the AI service is enabled.
 
+### Offline oral screening for research
+
+Use synthetic test records on a protected device. The current small ONNX baseline is unvalidated and cannot determine that a photo shows the mouth. It does not produce a clinical diagnosis, change triage, or sign a review.
+
+1. Use Node 24+ and run `npm ci`. The local `ml/artifacts/oral_screening.onnx` and matching `labels.json` must be available. They are intentionally excluded from Git.
+2. Start `node server/researchPreview.js` for an isolated local database. Run `npm run dev -- --host 127.0.0.1` in a second terminal. For a cached app shell use `npm run build:offline` followed by `npm run preview:offline` on port 4173. Keep the browser on the same origin. Development mode serves weights on loopback only. Standard production builds omit restricted weights. Only distribute dist-offline to authorized devices via HTTPS.
+3. Visit `/offline-test.html` to run the bundled sample. In the registration form, sign in online first and wait for **Offline model ready**. The initial download includes approximately 15 MB of runtime data. A fresh authenticated login requires connectivity.
+4. Confirm photography consent and use **Run on device only** for local inference. The main screening button also switches to the device if the browser is offline. When online it can send the image to the configured server before falling back. Brightness, glare and detail checks are engineering heuristics. The report provides measurements, dictionary references and pending clinician review status. Experimental class labels are omitted from the saved record.
+5. Submit the form to save. While disconnected, offline reports and the resized JPEG are queued in IndexedDB with AES-GCM and a browser-held, non-exportable key. This does not protect against a compromised device or malicious same-origin code. Avoid shared profiles and do not clear site data while uploads are pending. The queue is separate from the app shell cache. Other existing app workflows retain their own storage behavior.
+6. Reopen or keep the app running online with the original verified account. Check the sync indicator and the patient record under Documents. The app sends the report to its registration API, not to Gemini for reanalysis. Background delivery while the browser is closed is not supported.
+
+Run `node server/offlineScreening.check.js` for isolated API tests and `npm test -- src/test/offlineDevice.test.js src/test/offlineInline.test.jsx src/test/offlineSync.test.jsx` for form, storage and queue tests.
+
+### Supabase database persistence
+
+The normal API uses SQLite and backs up its tables to the primary snapshot in Supabase PostgreSQL. Run one writer per database. Starting a second API against the same project can overwrite newer changes. The research launcher uses its own local SQLite file and disables database sync.
+
+For a separate development project, use the Supabase Connect panel and select the session pooler on port 5432. Set the server-only `SUPABASE_DB_URL` in the ignored `.env` file using a URL-encoded database password. Alternatively set `SUPABASE_DB_TEMPLATE` to the URI with the literal `[YOUR-PASSWORD]` placeholder and `SUPABASE_DB_PASSWORD` to the raw password. The full URL takes precedence. If a custom CA is needed, use the root certificate from Database Settings as `SUPABASE_DB_CA`. Never expose these through Vite.
+
+Run `npm run supabase:check` for a read-only connection and snapshot existence check before starting the server. Back up existing data first. Startup restores an existing primary snapshot into the working database or uploads the initial local database if there is no snapshot. The server role needs permission to create and secure the snapshot table. Verify `/api/health` after startup and check the sync timestamp after an authorized change. Run `node --test server/supabasePersistence.check.mjs` for offline checks.
+
 ### Supabase Storage for oral photographs
 
 For durable patient-uploaded oral photographs, set `SUPABASE_URL` and a server-only `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`) on the API server. The application creates and uses the private `oral-screening-photos` bucket by default; change it with `SUPABASE_STORAGE_BUCKET` if needed. The secret key must never be added to Vite environment variables or committed to the repository. Images remain private and are served to the application through the authenticated `/api/media/:id` route.
@@ -205,3 +226,47 @@ docker run -p 4000:4000 \
 ```
 
 Never commit secrets or real patient records. A visual AI screening result is not a diagnosis and must be reviewed by a qualified clinician.
+
+## MedGemma 2 E4B research camera (Windows)
+
+Use a trusted single-user workstation. The camera runs separately from patient screening.
+Its unauthenticated loopback API is accessible to other local programs. Never expose it
+on a LAN or through a tunnel. Only use authorized, de-identified test images.
+The camera redraws frames to drop file metadata. Check visible identifiers yourself.
+
+For a fresh installation, run from the project root with Python 3.11.
+
+```powershell
+python -m venv .medgemma
+.\.medgemma\Scripts\python.exe -m pip install -r ml/requirements-medgemma.txt
+```
+
+For Windows CPU inference, obtain access to the [LiteRT E4B repository](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm)
+and save the standard `medgemma-2-e4b-it.litertlm` bundle under
+`%LOCALAPPDATA%\AarogyaDrishti\`. Run `npm run medgemma`. This bundle takes priority
+and works offline without a Hugging Face token. Leave the browser open during generation.
+To test the capture path without a webcam, choose a de-identified image, select
+**Replay as test camera**, then **Capture frame**. Review and confirm the captured frame
+before submitting. This replays a still image through a browser video stream.
+
+For the optional full Transformers backend, obtain access through [Google's gated repository](https://huggingface.co/google/medgemma-2-E4B-it).
+Set `$env:MEDGEMMA_BACKEND = 'transformers'` before starting to override LiteRT.
+Enter a read token privately at the CLI prompt. Keep credentials outside the project.
+Download once before starting the server. If already running, stop the existing instance first.
+
+```powershell
+.\.medgemma\Scripts\hf.exe auth login
+.\.medgemma\Scripts\hf.exe download google/medgemma-2-E4B-it
+npm run medgemma
+```
+
+Open http://127.0.0.1:8765/ in Chrome or follow the development login page link.
+Wait for Ready. Allow camera access, capture a frame or choose an image, review
+and confirm the frame, then select Analyze locally. Clear & stop discards the preview.
+It cannot interrupt generation already running on the server. Ctrl+C stops a foreground server.
+Transformers reads a complete checkpoint under `%LOCALAPPDATA%\AarogyaDrishti\medgemma-2-E4B-it\`
+or the local Hugging Face cache. No cloud inference fallback.
+A live preview is supported. Generation is one frame per request and CPU latency may be high.
+Test timing and compare descriptions against expert review before drawing conclusions.
+The sentence filter only catches some clinical language. A description may contain
+mistakes or omit important features. Keep outputs out of clinical decisions and records.

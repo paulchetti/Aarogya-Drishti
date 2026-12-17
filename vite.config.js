@@ -1,9 +1,10 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { offlineAssets } from './offlineAssets.js';
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig((env) => ({
+  plugins: [react(), !process.env.VITEST && offlineAssets(env)],
   server: {
     port: 5173,
     host: true,
@@ -16,6 +17,7 @@ export default defineConfig({
     },
   },
   test: {
+    exclude: [...configDefaults.exclude, 'aarogya-drishti-ai/tests/**'],
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     coverage: {
@@ -23,4 +25,4 @@ export default defineConfig({
       reporter: ['text', 'html'],
     },
   },
-});
+}));

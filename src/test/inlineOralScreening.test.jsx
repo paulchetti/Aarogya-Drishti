@@ -201,6 +201,8 @@ describe('Inline AI Oral Screening inside registration forms', () => {
 
     const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
     await user.upload(fileInput, new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' }));
+    expect(screen.getByRole('button', { name: /Run AI Oral Screening/i })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /Consent for Oral Photography/i }));
     await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
 
     const photoAlert = await screen.findByRole('alert');

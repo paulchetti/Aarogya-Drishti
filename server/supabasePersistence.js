@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { databaseOptions, databaseUrl } from './supabaseConnection.js';
 
 // The application continues to use its established synchronous SQLite API. This
 // bridge stores a complete, transactionally consistent snapshot in Supabase
@@ -12,7 +13,7 @@ let lastError = null;
 let lastSyncedAt = null;
 
 function configured() {
-  return Boolean(process.env.SUPABASE_DB_URL);
+  return Boolean(databaseUrl());
 }
 
 function tableNames(sqlite) {
@@ -26,21 +27,22 @@ function snapshot(sqlite) {
   return Object.fromEntries(tableNames(sqlite).map((table) => [table, sqlite.prepare(`SELECT * FROM ${table}`).all()]));
 }
 
-async function storeSnapshot(sqlite) {
+async function storeSnapshot(sqlite, initial = false) {
   if (!pool || !enabled) return;
   const state = snapshot(sqlite);
   try {
     await pool.query(
-      `INSERT INTO app_state_snapshots (snapshot_key, state, updated_at)
+      `INSERT INTO public.app_state_snapshots (snapshot_key, state, updated_at)
        VALUES ('primary', $1::jsonb, NOW())
-       ON CONFLICT (snapshot_key) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()`,
+       ${initial ? '' : 'ON CONFLICT (snapshot_key) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()'}`,
       [JSON.stringify(state)],
     );
     lastSyncedAt = new Date().toISOString();
     lastError = null;
   } catch (error) {
-    lastError = error.message;
-    console.error('[Supabase] Snapshot sync failed:', error.message);
+    lastError = 'Snapshot write failed';
+    console.error('[Supabase] Snapshot sync failed:', error.code || 'database error');
+    if (initial) throw error;
   }
 }
 
@@ -88,17 +90,21 @@ export function createPersistenceAwareDb(sqlite) {
   });
 }
 
-function restoreSnapshot(sqlite, state) {
-  if (!state || typeof state !== 'object') return false;
+export function restoreSnapshot(sqlite, state) {
+  if (!Array.isArray(state?.employees) || !Array.isArray(state?.patients)) {
+    throw Error('Incomplete primary snapshot. Local database preserved.');
+  }
   const tables = tableNames(sqlite);
   sqlite.exec('PRAGMA foreign_keys = OFF; BEGIN;');
   try {
-    for (const table of tables) sqlite.exec(`DELETE FROM ${table}`);
     for (const table of tables) {
-      const rows = Array.isArray(state[table]) ? state[table] : [];
+      if (!Object.hasOwn(state, table)) continue;
+      const rows = state[table];
+      if (!Array.isArray(rows)) throw Error('Invalid snapshot table');
+      sqlite.exec(`DELETE FROM ${table}`);
       if (!rows.length) continue;
       const columns = Object.keys(rows[0]);
-      if (!columns.every((column) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(column))) continue;
+      if (!columns.every((column) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(column))) throw Error('Invalid snapshot column');
       const insert = sqlite.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
       for (const row of rows) insert.run(...columns.map((column) => row[column] ?? null));
     }
@@ -115,22 +121,21 @@ export async function initializeSupabasePersistence(sqlite) {
     console.warn('[Supabase] SUPABASE_DB_URL is not set; using local SQLite only.');
     return { enabled: false, restored: false };
   }
-  pool = new Pool({
-    connectionString: process.env.SUPABASE_DB_URL,
-    ssl: { rejectUnauthorized: false },
-    max: 3,
-    connectionTimeoutMillis: 10_000,
-  });
+  pool = new Pool(databaseOptions());
+  pool.on('error', () => { lastError = 'Database connection interrupted'; });
   try {
-    await pool.query(`CREATE TABLE IF NOT EXISTS app_state_snapshots (
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.app_state_snapshots (
       snapshot_key TEXT PRIMARY KEY,
       state JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )`);
-    const { rows } = await pool.query("SELECT state FROM app_state_snapshots WHERE snapshot_key = 'primary'");
+    );
+    ALTER TABLE public.app_state_snapshots ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.app_state_snapshots FROM PUBLIC, anon, authenticated;`);
+    const { rows } = await pool.query("SELECT state, updated_at FROM public.app_state_snapshots WHERE snapshot_key = 'primary'");
     enabled = true;
     const restored = rows.length ? restoreSnapshot(sqlite, rows[0].state) : false;
-    if (!restored) await storeSnapshot(sqlite);
+    if (!restored) await storeSnapshot(sqlite, true);
+    else lastSyncedAt = rows[0].updated_at.toISOString();
     console.log(`[Supabase] Persistent state ${restored ? 'restored' : 'initialized'}.`);
     return { enabled: true, restored };
   } catch (error) {

@@ -26,15 +26,15 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     habitation: '',
     village: catchment ? '' : 'G. Madugula',
     mandal: catchment?.mandal || 'G. Madugula',
-    habits: ['reverse_smoking', 'chewing_tobacco'],
-    habitDurationYears: '10',
-    habitFrequency: '4-5 times/day',
-    symptoms: ['ulcer', 'trismus'],
-    symptomDurationWeeks: '6',
-    trismusOpeningMm: '22',
+    habits: [],
+    habitDurationYears: '',
+    habitFrequency: '',
+    symptoms: [],
+    symptomDurationWeeks: '',
+    trismusOpeningMm: '',
     consents: {
       examinationConsent: true,
-      imagingConsent: true,
+      imagingConsent: false,
       teleconsultConsent: true,
       dataProcessingConsent: true,
     },
@@ -116,8 +116,8 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
           : h === 'areca_nut'
           ? 'Areca Nut / Betel Quid'
           : 'Smoking (Bidi/Cigarette)',
-      durationYears: parseInt(formData.habitDurationYears || 5, 10),
-      frequency: formData.habitFrequency || 'Daily',
+      ...(formData.habitDurationYears && {durationYears: Number(formData.habitDurationYears)}),
+      ...(formData.habitFrequency && {frequency: formData.habitFrequency}),
       active: true,
     }));
 
@@ -131,10 +131,10 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
           : s === 'ulcer'
           ? 'Non-healing Ulcer (> 14 days)'
           : s === 'trismus'
-          ? `Restricted Mouth Opening (${formData.trismusOpeningMm} mm Trismus)`
+          ? (formData.trismusOpeningMm ? `Restricted Mouth Opening (${formData.trismusOpeningMm} mm)` : 'Restricted Mouth Opening')
+          : s === 'growth' ? 'Visible growth'
           : 'Burning Sensation with Spices',
-      durationWeeks: parseInt(formData.symptomDurationWeeks || 4, 10),
-      severity: s === 'trismus' ? 'Grade II' : 'Moderate',
+      ...(formData.symptomDurationWeeks && {durationWeeks:Number(formData.symptomDurationWeeks)}),
     }));
 
     const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
@@ -167,7 +167,14 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     try {
       const createdPatient = await registerPatient(registration);
       if (!createdPatient) throw new Error('Please sign in again to register.');
-      if (createdPatient.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
+      if (createdPatient.pendingSync) {
+        setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
+        setFormData(prev=>({...prev,name:'',age:'',contact:'',habitation:'',habits:[],symptoms:[],
+          habitDurationYears:'',habitFrequency:'',symptomDurationWeeks:'',trismusOpeningMm:'',
+          consents:{...prev.consents,imagingConsent:false}}));
+        onClose();
+        return;
+      }
       onSave?.(createdPatient);
       onClose();
     } catch (err) {
@@ -449,6 +456,12 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
 
           {/* Section 4: Inline AI Oral Cavity Screening */}
           <InlineOralScreeningSection
+            researchIntake={{
+              habits: formData.habits,
+              symptoms: formData.symptoms,
+              weeks: formData.symptomDurationWeeks,
+              opening: formData.trismusOpeningMm,
+            }}
             sectionNumber="4"
             compact={true}
             habitsSummary={formData.habits.join(', ')}

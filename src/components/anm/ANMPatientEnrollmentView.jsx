@@ -52,6 +52,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
     vulnerability: 'General BPL',
     chronicConditions: 'None',
     tobaccoUse: 'No',
+    imagingConsent: false,
     systolic: '120',
     diastolic: '80',
     bloodSugar: '105',
@@ -157,7 +158,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         aiAssessment,
         consents: {
           examinationConsent: true,
-          imagingConsent: true,
+          imagingConsent: formData.imagingConsent,
           teleconsultConsent: true,
           dataProcessingConsent: true,
           timestamp: new Date().toISOString(),
@@ -166,7 +167,6 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       });
 
       if (!saved) throw new Error('Please sign in again to register.');
-      if (saved.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
       const createdPatient = saved.patient || saved;
       const newRecord = {
         id: createdPatient.id || `ENR-${Date.now().toString().slice(-4)}`,
@@ -181,11 +181,12 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         date: 'Just Now',
       };
 
-      setCreatedEnrollment(newRecord);
+      setCreatedEnrollment(saved.pendingSync ? null : newRecord);
       setInlineScreening({ site: '', image: null, isSampleImage: false, aiResult: null });
       setScreeningResetKey((prev) => prev + 1);
       refreshRecentEnrollments();
-      showNotification(`Enrolled & synced ${newRecord.name} (${newRecord.id}) with ABHA ${newRecord.abhaId}`);
+      showNotification(saved.pendingSync ? 'Saved on this device. Sync pending. Do not resubmit.'
+        : `Enrolled & synced ${newRecord.name} (${newRecord.id}) with ABHA ${newRecord.abhaId}`);
 
       setFormData({
         name: '',
@@ -200,6 +201,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         vulnerability: 'General BPL',
         chronicConditions: 'None',
         tobaccoUse: 'No',
+        imagingConsent: false,
         systolic: '120',
         diastolic: '80',
         bloodSugar: '105',
@@ -566,11 +568,18 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         {/* STEP 3: INLINE AI ORAL CAVITY SCREENING */}
         <div style={{ marginTop: '20px' }}>
           <InlineOralScreeningSection
+            researchIntake={{ tobacco: formData.tobaccoUse }}
+            photoConsentGranted={formData.imagingConsent}
             title="Step 3: AI Oral Cavity Screening (Camera / Photo Analysis)"
             habitsSummary={formData.tobaccoUse !== 'No' ? formData.tobaccoUse : ''}
             resetKey={screeningResetKey}
             onScreeningChange={setInlineScreening}
           />
+          <label>
+            <input type="checkbox" checked={formData.imagingConsent}
+              onChange={e => setFormData({...formData, imagingConsent:e.target.checked})}/>
+            Consent for oral photography and AI review
+          </label>
         </div>
 
         <div style={{ marginTop: '22px', display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>

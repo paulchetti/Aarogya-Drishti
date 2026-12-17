@@ -868,6 +868,14 @@ export default function App() {
     <main className="page-shell">
       <Header />
 
+      {import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+        <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer" style={{ alignSelf: 'center', color: '#0f766e' }}>
+          Open local MedGemma research camera
+        </a>
+      )}
+      {typeof __ORAL_ASSETS__ !== 'undefined' && (
+        <a href="/offline-test.html" style={{ alignSelf:'center',color:'#0f766e' }}>Test offline screening with a sample</a>
+      )}
       <AuthCard
         mode={mode}
         onSwitchMode={setMode}

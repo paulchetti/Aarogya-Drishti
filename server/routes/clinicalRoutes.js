@@ -136,6 +136,19 @@ router.get('/patients/:id', requireAuth, (req, res) => {
   return res.json({ success: true, patient });
 });
 
+function validDeviceReport(report, image) {
+  const q = report?.quality;
+  return report?.status === 'pending_clinician_review' &&
+    typeof report.id === 'string' && /^[a-f0-9-]{36}$/i.test(report.id) &&
+    typeof report.createdAt === 'string' && Number.isFinite(Date.parse(report.createdAt)) &&
+    typeof report.dictionaryVersion === 'string' && report.dictionaryVersion.length <= 32 &&
+    typeof report.model === 'string' && report.model.length <= 120 &&
+    Array.isArray(report.cards) && report.cards.length <= 18 &&
+    report.cards.every(id => typeof id === 'string' && /^QA\d\d$/.test(id)) &&
+    q && !q.issue && [q.brightness,q.glare,q.detail].every(Number.isFinite) &&
+    typeof image === 'string' && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image);
+}
+
 router.post('/patients', requireAuth, async (req, res) => {
   const form = req.body || {};
   const isCitizen = req.auth.userType === 'citizen';
@@ -155,6 +168,19 @@ router.post('/patients', requireAuth, async (req, res) => {
   const signer = actorSignature(req.auth);
 
   // Persist any uploaded oral photos cleanly to server disk instead of bloated base64
+  const devicePhoto = Array.isArray(form.oralPhotos) && form.oralPhotos.find(photo=>photo?.offlineReport);
+  if (devicePhoto) {
+    if (form.consents?.imagingConsent !== true || form.aiAssessment || form.oralPhotos.length !== 1 ||
+        !validDeviceReport(devicePhoto.offlineReport,devicePhoto.url)) {
+      return res.status(400).json({success:false,message:'Check imaging consent and offline report.'});
+    }
+    const prior = getAllPatientObjects().find(p => p.offlineSubmission?.id === devicePhoto.offlineReport.id &&
+      p.offlineSubmission?.owner === req.auth.user.id);
+    if (prior) {
+      if (!enforcePatientRecordAccess(req,res,prior)) return;
+      return res.json({success:true,patient:prior});
+    }
+  }
   const storedPhotos = await Promise.all((Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map(async (ph) => {
     if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
     if (ph && typeof ph === 'object') {
@@ -223,6 +249,7 @@ router.post('/patients', requireAuth, async (req, res) => {
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
+    ...(devicePhoto ? {offlineSubmission:{id:devicePhoto.offlineReport.id,owner:req.auth.user.id}} : {}),
     aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
     screeningHistory: (isCitizen ? citizenAssessment : form.aiAssessment) ? [{
       id: `SCR-${Date.now()}`,
@@ -265,6 +292,32 @@ router.post('/patients', requireAuth, async (req, res) => {
   });
 
   return res.status(201).json({ success: true, patient: newPatient });
+});
+
+router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
+  const patient = getPatientObjectById(req.params.id);
+  if (!patient) return res.sendStatus(404);
+  if (!enforcePatientRecordAccess(req,res,patient)) return;
+  const { image, offlineReport, imagingConsent } = req.body || {};
+  if (imagingConsent !== true || !validDeviceReport(offlineReport,image)) return res.sendStatus(400);
+  if (patient.oralPhotos?.some(photo=>photo?.offlineReport?.id===offlineReport.id)) {
+    return res.json({success:true,patient});
+  }
+  const signer = actorSignature(req.auth);
+  const url = await persistImageIfDataUrl(image,{patientId:patient.id,uploadedBy:signer});
+  const current = getPatientObjectById(patient.id);
+  if (!current || !enforcePatientRecordAccess(req,res,current)) {
+    if (!current) return res.sendStatus(404);
+    return;
+  }
+  current.oralPhotos ||= [];
+  if (!current.oralPhotos.some(photo=>photo?.offlineReport?.id===offlineReport.id)) {
+    current.oralPhotos.unshift({site:'Oral Cavity',url,capturedAt:offlineReport.createdAt,offlineReport});
+    savePatientObject(current);
+    writeAuditEvent({actor:signer,role:req.auth.userType,event:'Offline photo pending clinician review',
+      resource:current.id,ip:getClientIp(req),status:'PENDING',statusClass:'normal'});
+  }
+  return res.json({success:true,patient:current});
 });
 
 router.post('/patients/:id/screening', requireAuth, async (req, res) => {

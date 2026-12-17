@@ -6,6 +6,11 @@ import {
   normalizeOralScreeningReport,
 } from '../../shared/oralScreening.js';
 
+it('distinguishes network restrictions and provider outages from photo rejection', () => {
+  expect(getOralScreeningErrorMessage({code:'AI_NETWORK_BLOCKED'})).toMatch(/server network access/);
+  expect(getOralScreeningErrorMessage({code:'AI_PROVIDER_BUSY'})).toMatch(/same photo later/);
+});
+
 const screeningScore = {
   lesionAppearance: { score: 0, rationale: 'No visible lesion is apparent.' },
   colourAbnormality: { score: 0, rationale: 'No visible colour abnormality is apparent.' },

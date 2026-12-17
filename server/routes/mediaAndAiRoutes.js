@@ -301,9 +301,9 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  // Prioritize fastest multimodal Flash-Lite with MINIMAL thinking + strict responseSchema
-  // (~3.3s typical response), with generous timeout so valid reports never abort prematurely.
+  // Keep time for a fallback within the browser's 25-second deadline.
   const modelsToTry = [
+    { name: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL' },
     { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
     { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
     { name: 'gemini-3.5-flash', thinkingLevel: 'LOW' },
@@ -311,6 +311,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
   const deadlineAt = Date.now() + 22_000;
   let lastError = null;
   let rateLimitedCount = 0;
+  let unavailableCount = 0;
   let timedOut = false;
   for (const { name: model, thinkingLevel } of modelsToTry) {
     const remainingMs = Math.min(15_000, deadlineAt - Date.now());
@@ -319,7 +320,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       break;
     }
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${String(serverKey).trim()}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), remainingMs);
       let response;
@@ -327,7 +328,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         response = await fetch(endpoint, {
           method: 'POST',
           signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': String(serverKey).trim() },
           body: JSON.stringify({
             contents: [
               {
@@ -357,6 +358,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
           return res.status(502).json({ success: false, code: 'AI_UNAVAILABLE', message: 'Screening provider access was denied.' });
         }
         if (response.status === 429) rateLimitedCount += 1;
+        if (response.status >= 500) unavailableCount += 1;
         lastError = new Error(`Gemini request failed with status ${response.status}.`);
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
         continue;
@@ -400,11 +402,19 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       return res.json({ success: true, result });
     } catch (error) {
       if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
+      if (error.cause?.code === 'EACCES' || error.cause?.code === 'ENETUNREACH') {
+        return res.status(503).json({ success: false, code: 'AI_NETWORK_BLOCKED',
+          message: 'The screening server cannot reach the image provider.' });
+      }
       lastError = error;
       console.error(`[AI oral screening] Model ${model} failed:`, error.message);
     }
   }
 
+  if (unavailableCount === modelsToTry.length) {
+    return res.status(503).json({ success: false, code: 'AI_PROVIDER_BUSY',
+      message: 'Image screening is unavailable at the provider. Please retry later.' });
+  }
   if (rateLimitedCount === modelsToTry.length) {
     return res.status(429).json({
       success: false,

@@ -9,6 +9,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
 import mediaAndAiRoutes from './routes/mediaAndAiRoutes.js';
 import experimentalModelRoutes from './routes/experimentalModelRoutes.js';
+import researchReview from './routes/researchReview.js';
 import callRoutes from './routes/callRoutes.js';
 import workflowRoutes from './routes/workflowRoutes.js';
 
@@ -139,6 +140,7 @@ export function createApp() {
   app.use('/api', clinicalRoutes);
   app.use('/api', mediaAndAiRoutes);
   app.use('/api', experimentalModelRoutes);
+  app.use('/api', researchReview);
   app.use('/api', callRoutes);
   app.use('/api', workflowRoutes);
 
@@ -190,8 +192,9 @@ if (isDirectExecution) {
       await flushSupabasePersistence(sqlite);
     }
     const app = createApp();
-    const server = app.listen(PORT, '0.0.0.0', () => {
-      console.log(`[Aarogya Drishti API] Listening on http://0.0.0.0:${PORT} (DB: ${DB_PATH})`);
+    const host = process.env.API_LOOPBACK_ONLY === '1' ? '127.0.0.1' : '0.0.0.0';
+    const server = app.listen(PORT, host, () => {
+      console.log(`[Aarogya Drishti API] Listening on http://${host}:${PORT} (DB: ${DB_PATH})`);
     });
     const shutdown = async () => {
       await flushSupabasePersistence(sqlite);

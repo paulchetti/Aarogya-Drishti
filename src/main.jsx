@@ -5,12 +5,9 @@ import './index.css';
 import { LanguageProvider } from './context/LanguageContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
-// Unregister any stale service workers from previously hosted projects on this port
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const registration of registrations) {
-      registration.unregister();
-    }
+if (import.meta.env.MODE === 'offline' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/oral-sw.js').catch(() => {
+    console.warn('Offline app shell was not installed. Keep this tab open.');
   });
 }
 
