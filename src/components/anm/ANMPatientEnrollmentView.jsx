@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   registerPatient,
+  staffCatchment,
   getAllPatients,
   syncPatientsFromServer,
   ITDA_PADERU_MANDALS,
@@ -25,6 +26,7 @@ import InlineOralScreeningSection, {
 } from '../common/InlineOralScreeningSection';
 
 export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUser = null }) {
+  const catchment = staffCatchment(currentUser);
   const [toastMessage, setToastMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,8 +47,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
     dob: '',
     phone: '',
     aadhaar: '',
-    mandal: 'Paderu',
-    hamlet: 'Paderu Ward 3 (Gondiguda)',
+    mandal: catchment?.mandal || 'Paderu',
+    hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
     vulnerability: 'General BPL',
     chronicConditions: 'None',
     tobaccoUse: 'No',
@@ -128,6 +130,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         habitation: formData.hamlet,
         village: formData.hamlet,
         mandal: formData.mandal || 'Paderu',
+        phcId: catchment?.phcId,
         abhaId: generatedAbha,
         vitals: {
           bp: `${formData.systolic || 120}/${formData.diastolic || 80}`,
@@ -162,7 +165,9 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         actor: formatClinicianSignature(currentUser),
       });
 
-      const createdPatient = saved?.patient || saved || {};
+      if (!saved) throw new Error('Please sign in again to register.');
+      if (saved.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
+      const createdPatient = saved.patient || saved;
       const newRecord = {
         id: createdPatient.id || `ENR-${Date.now().toString().slice(-4)}`,
         name: formData.name,
@@ -190,8 +195,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         dob: '',
         phone: '',
         aadhaar: '',
-        mandal: 'Paderu',
-        hamlet: 'Paderu Ward 3 (Gondiguda)',
+        mandal: catchment?.mandal || 'Paderu',
+        hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
         vulnerability: 'General BPL',
         chronicConditions: 'None',
         tobaccoUse: 'No',
@@ -424,6 +429,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             </label>
             <select
               name="mandal"
+              disabled={Boolean(catchment)}
               value={formData.mandal}
               onChange={handleInputChange}
               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #0d9488', background: '#f0fdfa', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
@@ -440,20 +446,21 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               Hamlet / Habitation Area
             </label>
-            <select
+            <input
               name="hamlet"
+              list="enrollment-hamlets"
+              placeholder="Enter village or hamlet"
+              required
               value={formData.hamlet}
               onChange={handleInputChange}
               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-            >
-              <option value="Paderu Ward 1 (Main Village)">Paderu Ward 1 (Main Village)</option>
-              <option value="Paderu Ward 2 (Pedaguda)">Paderu Ward 2 (Pedaguda)</option>
-              <option value="Paderu Ward 3 (Gondiguda)">Paderu Ward 3 (Gondiguda)</option>
-              <option value="Paderu Ward 4 (Tribal Settlement)">Paderu Ward 4 (Tribal Settlement)</option>
-              <option value="Paderu Ward 5 (Valley Hamlet)">Paderu Ward 5 (Valley Hamlet)</option>
-              <option value="Agency Settlement (Interior)">Agency Settlement (Interior)</option>
-              <option value="Tribal Hamlet (Main)">Tribal Hamlet (Main)</option>
-            </select>
+            />
+            <datalist id="enrollment-hamlets">
+              {ITDA_PADERU_MANDALS.find(m => m.mandal === formData.mandal)?.villages.map(v =>
+                <option key={v.village} value={v.village} />
+              )}
+            </datalist>
+            {catchment && <small>{catchment.name}</small>}
           </div>
 
           <div>

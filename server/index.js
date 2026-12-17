@@ -120,6 +120,7 @@ export function createApp() {
       return res.json({
         ok: true,
         service: 'aarogya-drishti-api',
+        revision: process.env.RENDER_GIT_COMMIT?.slice(0, 8) || null,
         dbEngine: getSupabasePersistenceStatus().enabled ? 'SQLite + Supabase persistent backup' : 'node:sqlite',
         persistence: getSupabasePersistenceStatus(),
         employeesCount: empCnt,

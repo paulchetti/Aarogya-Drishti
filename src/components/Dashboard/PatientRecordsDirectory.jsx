@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 
-export default function PatientRecordsDirectory({ patients = [], onSelectPatient, onBack }) {
+export default function PatientRecordsDirectory({ patients = [], onSelectPatient, onBack, status }) {
   const [searchTerm, setSearchTerm] = useState('');
   const filteredPatients = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -33,6 +33,8 @@ export default function PatientRecordsDirectory({ patients = [], onSelectPatient
         >
           <ArrowLeft size={16} /> Back to Dashboard
         </button>
+
+        {status && <p role="status">{status}</p>}
 
         <section style={{ marginTop: '22px', padding: '24px', border: '1px solid #e2e8f0', borderRadius: '16px', background: '#fff', boxShadow: '0 8px 28px rgba(15, 23, 42, 0.05)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
@@ -93,7 +95,7 @@ export default function PatientRecordsDirectory({ patients = [], onSelectPatient
                 ))}
               </tbody>
             </table>
-            {filteredPatients.length === 0 && (
+            {!status && filteredPatients.length === 0 && (
               <div role="status" style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
                 {patients.length === 0
                   ? 'No saved patient records are available yet. Register a patient to see their record here.'

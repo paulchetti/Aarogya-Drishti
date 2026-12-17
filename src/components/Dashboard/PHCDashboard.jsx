@@ -63,6 +63,21 @@ export default function PHCDashboard({
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [livePatients, setLivePatients] = useState(() => getAllPatients());
   const [liveFollowups, setLiveFollowups] = useState([]);
+  const [directoryStatus, setDirectoryStatus] = useState('');
+
+  useEffect(() => {
+    if (!isPatientDirectoryOpen) return;
+    let active = true;
+    setDirectoryStatus('Loading patient records…');
+    syncPatientsFromServer({ reportFailure: true }).then(records => {
+      if (!active) return;
+      setLivePatients(records);
+      setDirectoryStatus('');
+    }).catch(() => {
+      if (active) setDirectoryStatus('Unable to refresh records. Reopen the directory to retry.');
+    });
+    return () => { active = false; };
+  }, [isPatientDirectoryOpen, user?.id]);
 
   useEffect(() => {
     const refresh = () => setLivePatients(getAllPatients());
@@ -179,6 +194,7 @@ export default function PHCDashboard({
       {/* Main Body Grid - 100% Full Display Width */}
       {isPatientDirectoryOpen ? (
         <PatientRecordsDirectory
+          status={directoryStatus}
           patients={livePatients.filter((patient) => !demoPatientIds.has(patient.id))}
           onBack={() => setIsPatientDirectoryOpen(false)}
           onSelectPatient={(patient) => {

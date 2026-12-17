@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { getPhcAnmDemoEmployees } from '../../server/phcAnmDemoAccounts.js';
+import { staffCatchment, resolveGeoRouting } from '../services/referralRoutingService.js';
 
 vi.mock('../../server/db.js', () => ({}));
 import { filterPatientRecordsForAuth } from '../../server/authMiddleware.js';
@@ -14,6 +15,8 @@ it.each(['Tajangi', 'Lambasingi', 'Lothugedda', 'Korukonda'])(
     for (const designation of ['phc_officer', 'anm']) {
       const user = employees.find(e => e.designation === designation && e.facility.startsWith(facility + ' '));
       expect(user).toBeDefined();
+      const route = staffCatchment(user);
+      expect(resolveGeoRouting(route.mandal, '', route.phcId).phc.name).toBe(assignedPhc.name);
       for (const mandal of [user.mandal, 'Chintapalle']) {
         const auth = { designation, user: { ...user, mandal } };
         expect(filterPatientRecordsForAuth(auth, [

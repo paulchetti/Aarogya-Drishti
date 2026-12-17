@@ -247,7 +247,9 @@ export default function PatientIntakeView({
         actor: currentUser?.name || formData.name,
       });
 
-      const createdPatient = regResult?.patient || regResult;
+      if (!regResult) throw new Error('Please sign in again to register.');
+      if (regResult.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
+      const createdPatient = regResult.patient || regResult;
       setPatients(getAllPatients());
       setSelectedPatientForCard(createdPatient);
       setShowForm(false);

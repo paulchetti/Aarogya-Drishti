@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   registerPatient,
+  staffCatchment,
   checkDuplicatePatient,
   ITDA_PADERU_MANDALS,
 } from '../../services/referralRoutingService';
@@ -13,6 +14,9 @@ import InlineOralScreeningSection, {
 
 export default function PatientModal({ isOpen, onClose, onSave, currentUser = null }) {
   const { language } = useLanguage();
+  const catchment = staffCatchment(currentUser);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -20,8 +24,8 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     sex: 'Female',
     contact: '',
     habitation: '',
-    village: 'G. Madugula',
-    mandal: 'G. Madugula',
+    village: catchment ? '' : 'G. Madugula',
+    mandal: catchment?.mandal || 'G. Madugula',
     habits: ['reverse_smoking', 'chewing_tobacco'],
     habitDurationYears: '10',
     habitFrequency: '4-5 times/day',
@@ -96,7 +100,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     // Map habits & symptoms to structured exposures (Module A)
@@ -139,13 +143,16 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     });
 
     // Register into shared referralRoutingService database (Module A)
-    const createdPatient = registerPatient({
+    setSaving(true);
+    setError('');
+    const registration = {
       name: formData.name || (language === 'te' ? 'కొత్త రోగి' : 'New Patient'),
       age: formData.age || '45',
       gender: formData.sex,
       contact: formData.contact,
       village: formData.village,
       mandal: formData.mandal,
+      phcId: catchment?.phcId,
       habitation: formData.habitation,
       exposureHistory,
       symptoms: symptomsList,
@@ -156,10 +163,18 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
         timestamp: new Date().toISOString(),
       },
       actor: formatClinicianSignature(currentUser),
-    });
-
-    if (onSave) onSave(createdPatient);
-    onClose();
+    };
+    try {
+      const createdPatient = await registerPatient(registration);
+      if (!createdPatient) throw new Error('Please sign in again to register.');
+      if (createdPatient.pendingSync) throw new Error('Queued offline. Do not resubmit. Check sync status before opening the record.');
+      onSave?.(createdPatient);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -278,6 +293,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                 </label>
                 <select
                   value={formData.mandal}
+                  disabled={Boolean(catchment)}
                   onChange={(e) => setFormData({ ...formData, mandal: e.target.value })}
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', background: 'white' }}
                 >
@@ -296,6 +312,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                 <input
                   type="text"
                   placeholder="e.g. Vanabhasingi Hamlet"
+                  required
                   value={formData.habitation || formData.village}
                   onChange={(e) => setFormData({ ...formData, habitation: e.target.value, village: e.target.value })}
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
@@ -502,8 +519,11 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
               >
                 {language === 'te' ? 'రద్దు చేయండి' : 'Cancel'}
               </button>
+              {catchment && <span>{catchment.name}</span>}
+              {error && <span role="alert">{error}</span>}
               <button
                 type="submit"
+                disabled={saving}
                 style={{
                   padding: '8px 18px',
                   borderRadius: '8px',

@@ -1192,20 +1192,28 @@ function enqueueOfflineMutation(item) {
     });
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(q));
     emitOfflineSyncStatus('pending');
+    return true;
   } catch (e) {
     console.error('Unable to queue offline mutation:', e);
+    return false;
   }
 }
 
 async function syncWriteToServer(path, body) {
+  const owner = getPatientStorageKey();
   if (typeof window === 'undefined') return null;
   if (!canPerformClinicalWrites()) {
     window.dispatchEvent(new CustomEvent('aarogya_clinical_write_blocked'));
     return null;
   }
   const res = await apiRequest(path, { method: 'POST', body });
+  if (!owner || owner !== getPatientStorageKey() || !canPerformClinicalWrites()) return null;
   if (res.networkOffline || res.status === 429 || res.status >= 500) {
-    enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
+    const queued = enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
+    if (path === '/patients') {
+      if (!queued) throw new Error('Registration failed. Unable to save offline.');
+      return { pendingSync: true };
+    }
     return null;
   }
   if (res.ok && res.data?.patient) {
@@ -1219,6 +1227,7 @@ async function syncWriteToServer(path, body) {
     }
     return res.data.patient;
   }
+  if (path === '/patients') throw new Error(res.data?.message || 'Registration was not confirmed by the server.');
   return null;
 }
 
@@ -1317,7 +1326,8 @@ export async function flushOfflineSyncQueue() {
   return { flushed, remaining: savedQueue.length };
 }
 
-export async function syncPatientsFromServer() {
+export async function syncPatientsFromServer({ reportFailure = false } = {}) {
+  const owner = getPatientStorageKey();
   if (typeof window === 'undefined') return getAllPatients();
   if (getSessionVerificationStatus().status === 'demo' || !canPerformClinicalWrites()) {
     return getAllPatients();
@@ -1325,10 +1335,12 @@ export async function syncPatientsFromServer() {
   await flushOfflineSyncQueue();
   if (!canPerformClinicalWrites()) return getAllPatients();
   const res = await apiRequest('/patients');
+  if (!owner || owner !== getPatientStorageKey() || !canPerformClinicalWrites()) return [];
   if (res.ok && res.data?.success && Array.isArray(res.data.patients)) {
     savePatients(res.data.patients, true);
     return res.data.patients;
   }
+  if (reportFailure) throw new Error('Unable to refresh patient records. Please reopen the directory to retry.');
   return getAllPatients();
 }
 
@@ -1396,6 +1408,15 @@ export function cachePatientRecordFromServer(patient) {
 }
 
 // Resolve designated ANM and PHC based on Mandal and Village (Module A)
+export function staffCatchment(user) {
+  if (!user?.facility || !user.mandal) return null;
+  const district = ITDA_PADERU_MANDALS.find(m =>
+    [m.mandal, legacyNames[m.mandal]].some(name => name && name.toLowerCase() === user.mandal.trim().toLowerCase()));
+  const facility = user.facility.replace(/\s+sub-centre$/i, ' Primary Health Centre').toLowerCase();
+  const phc = district?.phcs.find(p => p.name.toLowerCase() === facility);
+  return phc ? { mandal: district.mandal, phcId: phc.id, name: phc.name } : null;
+}
+
 export function resolveGeoRouting(mandalName, villageName, phcId) {
   const mandalObj = ITDA_PADERU_MANDALS.find(
     (m) => [m.mandal, legacyNames[m.mandal]].some(name => name && name.toLowerCase() === (mandalName || '').toLowerCase())
@@ -1525,9 +1546,10 @@ export function registerPatient(patientFormData) {
     ],
   };
 
-  const updated = [newPatient, ...all];
-  savePatients(updated);
-  syncWriteToServer('/patients', newPatient);
+  if (canPerformClinicalWrites()) {
+    return syncWriteToServer('/patients', newPatient);
+  }
+  savePatients([newPatient, ...all]);
   return newPatient;
 }
 

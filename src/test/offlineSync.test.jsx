@@ -145,6 +145,20 @@ describe('offline clinical action synchronization', () => {
     expect(localStorage.getItem('aarogya_patients_db')).toBeNull();
   });
 
+  it('does not report a rejected registration as a saved patient', async () => {
+    syncMocks.apiRequest.mockResolvedValueOnce({ ok: false, status: 403, data: { message: 'Wrong PHC' } });
+    await expect(registerPatient({ name: 'Rejected' })).rejects.toThrow('Wrong PHC');
+    expect(getAllPatients()).toEqual([]);
+  });
+
+  it('uses the confirmed server ID and preserves the selected PHC', async () => {
+    const patient = { id: 'server-id', name: 'Test' };
+    syncMocks.apiRequest.mockResolvedValueOnce({ ok: true, data: { patient } });
+    expect(await registerPatient({ name: 'Test', mandal: 'Chintapalle', phcId: 'PHC-TAJANGI' })).toEqual(patient);
+    expect(syncMocks.apiRequest.mock.calls[0][1].body.assignedPhc.id).toBe('PHC-TAJANGI');
+    expect(getAllPatients()).toEqual([patient]);
+  });
+
   it('queues a clinical change when the server has a transient error', async () => {
     syncMocks.apiRequest.mockResolvedValueOnce({
       ok: false,
@@ -152,7 +166,7 @@ describe('offline clinical action synchronization', () => {
       data: { message: 'Service unavailable' },
     });
 
-    registerPatient({ name: 'Retry test patient' });
+    expect(await registerPatient({ name: 'Retry test patient' })).toEqual({ pendingSync: true });
 
     await waitFor(() => expect(syncMocks.apiRequest).toHaveBeenCalledTimes(1));
     expect(JSON.parse(localStorage.getItem(queueKey))).toEqual([
