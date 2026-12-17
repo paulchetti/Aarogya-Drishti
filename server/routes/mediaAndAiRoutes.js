@@ -3,7 +3,7 @@ import { describePhotoDifferentials } from '../photoDifferentials.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, writeAuditEvent } from '../db.js';
+import { db, writeAuditEvent, UPLOADS_DIR } from '../db.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
 import { downloadPrivateImage } from '../supabaseStorage.js';
 import { buildOralScreeningPrompt, normalizeOralScreeningReport } from '../../shared/oralScreening.js';
@@ -70,7 +70,13 @@ router.get('/media/:id', async (req, res) => {
     res.setHeader('Cache-Control', 'private, max-age=86400');
     return res.send(Buffer.from(await stored.arrayBuffer()));
   }
-  const resolvedPath = row?.file_path ? path.resolve(row.file_path) : '';
+  let resolvedPath = row?.file_path ? path.resolve(row.file_path) : '';
+  // Restored databases can contain absolute paths from a previous server.
+  if (row && (!resolvedPath || !fs.existsSync(resolvedPath)) &&
+      /^MED-\d+-[a-f0-9]+\.(jpg|jpeg|png|webp|gif)$/i.test(row.filename) &&
+      path.parse(row.filename).name === row.id) {
+    resolvedPath = path.resolve(UPLOADS_DIR, row.filename);
+  }
   if (!row || !resolvedPath || !fs.existsSync(resolvedPath)) {
     return res.status(404).json({ success: false, message: 'Media file not found' });
   }
@@ -80,7 +86,7 @@ router.get('/media/:id', async (req, res) => {
   res.setHeader('Content-Type', safeMime);
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
   return res.sendFile(resolvedPath);
 });
 

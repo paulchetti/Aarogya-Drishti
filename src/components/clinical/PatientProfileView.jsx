@@ -33,6 +33,24 @@ import { cachePatientRecordFromServer } from '../../services/referralRoutingServ
 import { resolveMediaUrl } from '../../services/apiClient';
 import SynopticReport from '../common/SynopticReport';
 
+function ScreeningPhoto({ src, linkLabel, ...props }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div role="status" style={{ background: '#f8fafc', color: '#334155', padding: 12 }}>
+        Original photo unavailable.{' '}
+        <button type="button" onClick={() => setFailed(false)}>Retry photo</button>
+      </div>
+    );
+  }
+  const image = <img {...props} src={src} onError={() => setFailed(true)} />;
+  return linkLabel ? (
+    <a href={src} target="_blank" rel="noreferrer" aria-label={linkLabel} style={{ display: 'inline-block', marginTop: '10px' }}>
+      {image}
+    </a>
+  ) : image;
+}
+
 function getLocalDateValue() {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -968,7 +986,7 @@ export default function PatientProfileView({
                         </svg>}
 
                         {primaryOralPhotoUrl ? (
-                          <img
+                          <ScreeningPhoto key={primaryOralPhotoUrl}
                             className="pp-original-oral-photo"
                             src={resolveMediaUrl(primaryOralPhotoUrl)}
                             alt={`Patient-uploaded oral photograph${primaryOralPhotoSite ? `: ${primaryOralPhotoSite}` : ''}`}
@@ -1625,14 +1643,13 @@ export default function PatientProfileView({
                                 Screening {screeningHistory.length - index} · {report.classification || 'Visual screening'}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleDateString()}` : ''}
                               </summary>
                               {entryPhotoUrl && (
-                                <a href={resolveMediaUrl(entryPhotoUrl)} target="_blank" rel="noreferrer" aria-label={`Open original photo for screening ${screeningHistory.length - index}`} style={{ display: 'inline-block', marginTop: '10px' }}>
-                                  <img
+                                  <ScreeningPhoto key={entryPhotoUrl}
+                                    linkLabel={`Open original photo for screening ${screeningHistory.length - index}`}
                                     src={resolveMediaUrl(entryPhotoUrl)}
                                     alt={`Original oral photo for screening ${screeningHistory.length - index}${entryPhotoSite ? `: ${entryPhotoSite}` : ''}`}
                                     loading="lazy"
                                     style={{ display: 'block', width: '100%', maxWidth: '300px', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }}
                                   />
-                                </a>
                               )}
                               <SynopticReport report={report} />
                             </details>

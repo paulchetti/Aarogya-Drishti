@@ -48,6 +48,11 @@ function normalizedLocation(value = '') {
     .replace(/[^a-z0-9]/g, '');
 }
 
+function normalizedMandal(value) {
+  const name = normalizedLocation(value);
+  return name === 'chintapalle' ? 'chintapalli' : name;
+}
+
 function patientFacility(patient) {
   return patient?.assignedPhc?.name || patient?.assignedPhc?.facility || patient?.phcName || patient?.facility || '';
 }
@@ -66,8 +71,8 @@ export function canAccessPatientRecord(auth, patient) {
 
   const assignedFacility = normalizedLocation(patientFacility(patient));
   const workerFacility = normalizedLocation(auth.user?.facility);
-  const assignedMandal = normalizedLocation(patient.mandal);
-  const workerMandal = normalizedLocation(auth.user?.mandal);
+  const assignedMandal = normalizedMandal(patient.mandal);
+  const workerMandal = normalizedMandal(auth.user?.mandal);
   return Boolean(assignedFacility && workerFacility && assignedMandal && workerMandal &&
     assignedFacility === workerFacility && assignedMandal === workerMandal);
 }

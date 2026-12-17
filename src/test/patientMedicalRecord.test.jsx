@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -143,6 +143,9 @@ describe('patient medical record workflows', () => {
 
     expect(screen.getByRole('heading', { name: /Oral screening analysis history \(2\)/i })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Original oral photo for screening 2: Left buccal mucosa/i })).toHaveAttribute('src', '/api/media/latest-photo');
+    fireEvent.error(screen.getByRole('img', { name: /Original oral photo for screening 2/i }));
+    await user.click(screen.getByRole('button', { name: 'Retry photo' }));
+    expect(screen.getByRole('img', { name: /Original oral photo for screening 2/i })).toHaveAttribute('src', '/api/media/latest-photo');
     await user.click(screen.getByText(/Screening 1 · NORMAL/i));
     expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Lateral tongue/i })).toHaveAttribute('src', '/api/media/earlier-photo');
   });
