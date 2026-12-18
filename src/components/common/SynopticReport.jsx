@@ -2,11 +2,13 @@ import React from 'react';
 import { SCORE_PARAMETERS } from '../../../shared/oralScreening.js';
 import { AlertTriangle, CircleCheck, FileText, List, Award, MapPin, Info } from 'lucide-react';
 import './synoptic.css';
+import ReportPrint from './ReportPrint';
+import Observations from './Observations';
 
 const labels = ['Lesion appearance', 'Colour abnormality', 'Surface and texture', 'Anatomical location', 'Ulceration or growth', 'Visible warning signs'];
 const severityLabel = { red: 'Critical', yellow: 'Needs clinician review', green: 'Routine review', unknown: 'Unable to assess' };
 
-export default function SynopticReport({ report }) {
+export default function SynopticReport({ report, sample }) {
   const limited = report.imageQuality === 'INADEQUATE' || report.classification === 'INDETERMINATE';
   const urgent = ['HIGH_PRIORITY', 'CRITICAL_URGENT'].includes(report.urgency) || ['SUSPICIOUS_MALIGNANCY', 'OPMD_HIGH_RISK'].includes(report.classification);
   const tier = limited ? 'Indeterminate - clinician review' : urgent ? 'Urgent specialist review' : report.urgency === 'ROUTINE' ? 'Routine clinician review' : 'Moderate concern \u2014 priority clinician review';
@@ -32,6 +34,7 @@ export default function SynopticReport({ report }) {
   const list = (items) => <ul>{[...new Set(items || [])].map((item) => <li key={item}>{item}</li>)}</ul>;
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
+    <ReportPrint sample={sample}/>
     <header data-tier={limited ? 'unknown' : urgent ? 'urgent' : report.urgency}>
       <div><AlertTriangle /><span><small>Triage &amp; referral urgency</small><strong>{tier}</strong></span></div>
       <div className="oral-criticality" data-severity={overallSeverity}><span className="oral-severity-dot" aria-hidden="true" /><span><small>Visual criticality</small><strong>{severityLabel[overallSeverity]}</strong><small>Colour-coded visual screening result</small></span></div>
@@ -57,12 +60,12 @@ export default function SynopticReport({ report }) {
       <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>No escalation-driving visual feature identified from this image.</p>}</section>
       <section className="oral-indicator-group" data-group="context"><h5>Patient-reported symptoms &amp; context</h5>{reportedSymptoms.length ? <ul>{reportedSymptoms.map((item) => <li key={item}><span className="oral-severity-dot" data-severity="yellow" aria-hidden="true" />{item.replace(/^reported symptom:\s*/i, '')}</li>)}</ul> : <p>No patient-reported symptoms were recorded.</p>}{reportedExposures.length > 0 && <p className="oral-context-exposures"><strong>Reported context:</strong> {reportedExposures.join('; ')}</p>}<p className="oral-context-note">These symptoms can be associated with irritation or mucosal disease, but their cause cannot be determined from a photograph and requires clinical examination.</p></section>
     </div>
-      <section style={{ marginTop: 14 }}><h4><FileText />Oncology Triage</h4><dl>
-        <dt>Subjective</dt><dd>{report.reportedHistory || 'History unreported'}</dd>
-        <dt>Objective</dt><dd>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</dd>
-        <dt>Assessment</dt><dd>{report.clinicalImpression} {report.warningSigns?.join(' ')}</dd>
-        <dt>Plan</dt><dd>{list(report.clinicalActionPlan)}</dd>
-      </dl></section></article></div>
+      <section style={{ marginTop: 14 }}><h4><FileText />Oncology Triage</h4>
+        <Observations subjective={report.reportedHistory}
+          objective={<>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</>}
+          assessment={<>{report.clinicalImpression} {report.warningSigns?.join(' ')}</>}
+          plan={list(report.clinicalActionPlan)}/>
+      </section></article></div>
     <section className="oral-severity-legend" aria-label="Visual criticality colour legend"><strong>Visual criticality legend</strong><span><i data-severity="red" />Red: critical - urgent specialist review</span><span><i data-severity="yellow" />Yellow: concern - clinician review needed</span><span><i data-severity="green" />Green: no high-risk visual feature - routine review</span></section>
     <footer><Info />Visual screening only - cannot assess induration (palpation), lesion chronicity, or cervical lymph nodes. Not a diagnostic test; biopsy is required for confirmation.</footer>
   </section>;

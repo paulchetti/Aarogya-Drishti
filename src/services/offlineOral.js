@@ -1,3 +1,4 @@
+import {runVision} from '../../shared/oralVision.js';
 import { dictionary } from '../../aarogya-drishti-ai/src/dictionary.ts';
 
 const assets = typeof __ORAL_ASSETS__ === 'undefined' ? null : __ORAL_ASSETS__;
@@ -19,7 +20,15 @@ export function prepareOfflineModel() {
       ort.env.wasm.proxy = false;
       if (wasm) ort.env.wasm.wasmBinary = wasm;
       const session = await ort.InferenceSession.create(model, {executionProviders:['wasm']});
-      return { ort, session };
+      const sessions = {classifier:Promise.resolve(session)};
+      const getSession = name => {
+        if (!sessions[name]) {
+          sessions[name] = load(assets[name]).then(bytes=>ort.InferenceSession.create(bytes,{executionProviders:['wasm']}))
+            .catch(err=>{delete sessions[name];throw err;});
+        }
+        return sessions[name];
+      };
+      return { ort, session, getSession };
     })().catch(error => { ready = null; throw error; });
   }
   return ready;
@@ -67,7 +76,7 @@ export function relatedCards(symptoms=[]) {
   return dictionary.qa_knowledge_base.filter(card=>ids.has(card.id));
 }
 
-export async function screenOnDevice(source, symptoms = [], history = '') {
+export async function screenOnDevice(source, symptoms = [], history = '', {confirmed=false,outline=[],reportedSite}={}) {
   const photo = new Image();
   photo.src = source;
   await photo.decode();
@@ -82,31 +91,30 @@ export async function screenOnDevice(source, symptoms = [], history = '') {
   };
   const quality=inspectFrame(pixels(256),256,256);
   if (quality.issue) throw Error(quality.issue+' Retake the photo.');
-  let experimentalLabel = null;
-  if (assets) {
-    try {
-      const {ort,session}=await prepareOfflineModel();
-      const tensor=new ort.Tensor('float32',modelInput(pixels(128)),[1,3,128,128]);
-      const {logits}=await session.run({image:tensor});
-      const scores=Array.from(logits.data);
-      if (scores.length === assets.labels.length && scores.every(Number.isFinite)) {
-        experimentalLabel=assets.labels[scores.indexOf(Math.max(...scores))];
-      }
-    } catch {
-      // A missing runtime or model must not discard the quality check and intake.
-      experimentalLabel = null;
+  const rgba=pixels(128);
+  let tensor;
+  const vision=await runVision({
+    rgba,confirmed,outline,hasGate:Boolean(assets?.gate),hasMapper:Boolean(assets?.mapper),
+    labels:assets?.labels || [],
+    async run(name){
+      const {ort,getSession}=await prepareOfflineModel();
+      tensor ??= new ort.Tensor('float32',modelInput(rgba),[1,3,128,128]);
+      return (await getSession(name)).run({image:tensor});
     }
-  }
+  });
+  const experimentalLabel=vision.label;
   // Keep unvalidated output out of the record and any automated routing.
   const report={
     id:crypto.randomUUID(), status:'pending_clinician_review', createdAt:new Date().toISOString(),
     model:experimentalLabel ? assets.model.split('/').pop() : 'unavailable',
     dictionaryVersion:dictionary.version, history, symptoms,
+    ...(confirmed && ['manual','model accepted'].includes(vision.oral) &&
+      dictionary.sub_sites.some(s=>s.id===reportedSite) ? {reportedSite} : {}),
     cards:relatedCards(symptoms).map(card=>card.id), quality,
   };
   const ratio=Math.min(1,1280/Math.max(photo.naturalWidth,photo.naturalHeight));
   canvas.width=Math.round(photo.naturalWidth*ratio);
   canvas.height=Math.round(photo.naturalHeight*ratio);
   ctx.drawImage(photo,0,0,canvas.width,canvas.height);
-  return { report, experimentalLabel, image:canvas.toDataURL('image/jpeg',0.9) };
+  return { report, vision, experimentalLabel, image:canvas.toDataURL('image/jpeg',0.9) };
 }

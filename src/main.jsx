@@ -6,7 +6,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import './styles/mobile.css';
 
-if (import.meta.env.MODE === 'offline' && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/oral-sw.js').catch(() => {
     console.warn('Offline app shell was not installed. Keep this tab open.');
   });

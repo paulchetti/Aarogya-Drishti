@@ -2,6 +2,26 @@
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
 });
+self.addEventListener('message', event => {
+  if (event.data !== 'check-offline' || !event.ports[0]) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    const keys = new Set((await cache.keys()).map(request => request.url));
+    const missing = assets.filter(path => !keys.has(new URL(path,self.location.origin).href));
+    let complete = !missing.length;
+    if (missing.length) {
+      // Only repair a matching release. Never mix new HTML with an older bundle.
+      try {
+        const response = await fetch('/oral-sw.js',{cache:'no-store'});
+        if (response.ok && (await response.text()).includes(JSON.stringify(cacheName))) {
+          await cache.addAll(missing);
+          complete = true;
+        }
+      } catch { /* Verification will report that offline storage is incomplete. */ }
+    }
+    event.ports[0].postMessage({complete,assets});
+  })());
+});
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
@@ -18,7 +38,10 @@ self.addEventListener('fetch', event => {
   if (!shell && (!assets.includes(url.pathname) || url.search)) return;
   const cached = async key => (await caches.open(cacheName)).match(key);
   if (shell) {
-    event.respondWith(fetch(request).catch(()=>cached('/index.html')));
+    // Keep the production site current. Use its cached shell only on network failure.
+    event.respondWith(assets.includes('/offline-test.html')
+      ? cached('/index.html').then(hit=>hit || fetch(request))
+      : fetch(request).catch(()=>cached('/index.html')));
   } else {
     event.respondWith(cached(url.pathname).then(hit=>hit || fetch(request)));
   }

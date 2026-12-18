@@ -11,9 +11,9 @@ from PIL import Image
 from sklearn.metrics import balanced_accuracy_score, classification_report
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
-from torchvision import transforms
+from torchvision import transforms, models
 
-CLASSES = ['NORMAL', 'BENIGN', 'OPMD_HIGH_RISK', 'SUSPICIOUS_MALIGNANCY']
+from audit import audit, CLASSES
 TFM = transforms.Compose([
     transforms.Resize((128, 128)),
     transforms.ToTensor(),
@@ -48,12 +48,23 @@ def evaluate(model, loader, device):
     return balanced_accuracy_score(truth, pred), classification_report(truth, pred, labels=list(range(len(CLASSES))), target_names=CLASSES, zero_division=0, output_dict=True)
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument('--manifest', default='data/oral-screening/processed/manifest.csv'); p.add_argument('--epochs', type=int, default=12); p.add_argument('--output', default='ml/artifacts'); p.add_argument('--batch-size', type=int, default=32); args = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument('--manifest', default='data/oral-screening/processed/manifest.csv'); p.add_argument('--epochs', type=int, default=12); p.add_argument('--output', default='ml/artifacts/candidate'); p.add_argument('--batch-size', type=int, default=32); p.add_argument('--backbone', choices=['baseline','mobilenet','efficientnet'], default='baseline'); args = p.parse_args()
     torch.manual_seed(42); device = 'cuda' if torch.cuda.is_available() else 'cpu'
-    frame = pd.read_csv(args.manifest); frame = frame[frame.label.isin(CLASSES)]
-    if set(frame.split) < {'train','valid','test'}: raise SystemExit('Manifest must have train, valid, and test splits.')
+    rows = pd.read_csv(args.manifest, dtype=str, keep_default_na=False).to_dict('records')
+    _, issues = audit(rows)
+    if issues:
+        raise SystemExit(f'Training blocked. Resolve dataset audit findings first: {dict(issues)}')
+    frame = pd.DataFrame(rows)
     loaders = {split: DataLoader(Manifest(frame[frame.split == split]), batch_size=args.batch_size, shuffle=split == 'train') for split in ('train','valid','test')}
-    model = LightweightOralClassifier().to(device)
+    if args.backbone == 'baseline':
+        model = LightweightOralClassifier()
+    else:
+        if args.backbone == 'mobilenet':
+            model = models.mobilenet_v3_small(weights=models.MobileNet_V3_Small_Weights.DEFAULT)
+        else:
+            model = models.efficientnet_b0(weights=models.EfficientNet_B0_Weights.DEFAULT)
+        model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, len(CLASSES))
+    model = model.to(device)
     # The Drive collection is strongly BENIGN-heavy.  Weighting prevents a
     # superficially high raw accuracy from a model that predicts BENIGN always.
     train_targets = frame[frame.split == 'train'].label.map(CLASSES.index)
@@ -66,10 +77,10 @@ def main():
         for images, labels in loaders['train']:
             opt.zero_grad(); loss = loss_fn(model(images.to(device)), labels.to(device)); loss.backward(); opt.step()
         score, _ = evaluate(model, loaders['valid'], device); print(f'epoch={epoch + 1} validation_balanced_accuracy={score:.3f}')
-        if score > best: best, best_state = score, {k: v.cpu() for k,v in model.state_dict().items()}
+        if score > best: best, best_state = score, {k: v.detach().cpu().clone() for k,v in model.state_dict().items()}
     model.load_state_dict(best_state); test_score, report = evaluate(model, loaders['test'], device)
     output = Path(args.output); output.mkdir(parents=True, exist_ok=True)
-    (output / 'metrics.json').write_text(json.dumps({'model': 'LightweightOralClassifier', 'image_size': [128, 128], 'validation_balanced_accuracy': best, 'test_balanced_accuracy': test_score, 'report': report}, indent=2))
+    (output / 'metrics.json').write_text(json.dumps({'model': args.backbone, 'image_size': [128, 128], 'validation_balanced_accuracy': best, 'test_balanced_accuracy': test_score, 'report': report}, indent=2))
     (output / 'labels.json').write_text(json.dumps(CLASSES))
     torch.onnx.export(model.cpu(), torch.zeros(1,3,128,128), output / 'oral_screening.onnx', input_names=['image'], output_names=['logits'], opset_version=17)
     print(f'exported {output / "oral_screening.onnx"}; test balanced accuracy={test_score:.3f}')

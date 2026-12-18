@@ -39,3 +39,11 @@ ml/artifacts/
 *.njsproj
 *.sln
 *.sw?
+
+# Local build outputs, presentations, QA fixtures and research exports
+/tmp/
+/output/
+*.onnx
+*.pth
+*.safetensors
+*.litertlm

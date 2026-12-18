@@ -5,11 +5,14 @@
 <main style="max-width:1180px;margin:5vh auto;padding:20px">
 <a href="/" style="color:#07695e">← Aarogya Drishti</a>
 <h1>Offline screening check</h1>
-<p>Research demonstration using a bundled photo. No patient information is requested or saved.</p>
+<p>Research only. This model is unvalidated and may miss malignancies. Use the sample or an authorized, de-identified research image.</p>
+<p id="storage" role="status">Checking this device’s offline files…</p>
+<p>After verification, use your browser’s Install app or Add to Home Screen option if available. Test by closing and reopening in airplane mode. Clearing site data removes offline files.</p>
 <img id="sample" alt="Bundled oral screening sample" style="width:100%;max-height:220px;object-fit:contain;background:#162b33;border-radius:14px">
 <p id="state" role="status">Preparing model and sample…</p>
 <button id="run" disabled style="background:#075d56;color:white;border:0;border-radius:9px;padding:14px 22px;font:inherit">Run sample on device</button>
 <div id="output"></div>
+<div id="review"></div>
 </main>
 <script type="module" src="/src/offlineCheck.jsx"></script>
 </body></html>

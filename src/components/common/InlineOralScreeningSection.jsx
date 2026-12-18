@@ -1,3 +1,5 @@
+import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
+import Outline from './Outline';
 import React, { useState, useRef, useEffect } from 'react';
 import './inlineOralScreening.css';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
@@ -84,6 +86,9 @@ export default function InlineOralScreeningSection({
     typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   const [capturedImage, updatePreview] = useState(null);
+  const [reportedSite,setSite] = useState('');
+  const [confirmedOral,confirmOral] = useState(false);
+  const [outline,setOutline] = useState([]);
   const [localResult, setLocalResult] = useState(null);
   const [modelState, setModelState] = useState(hasOfflineModel ? 'loading' : 'absent');
   const [localMode, setLocalMode] = useState(false);
@@ -112,6 +117,9 @@ export default function InlineOralScreeningSection({
     setAnalyzing(false);
   }, [habitsSummary, photoConsentGranted, symptomKey]);
   function setCapturedImage(image) {
+    confirmOral(false);
+    setSite('');
+    setOutline([]);
     photoVersion.current++;
     setLocalResult(null);
     setAnalyzing(false);
@@ -396,10 +404,12 @@ export default function InlineOralScreeningSection({
     const runLocal = async () => {
       setLocalMode(true);
       try {
-        const output = await screenOnDevice(capturedImage, JSON.parse(symptomKey), habitsSummary);
+        const args = [capturedImage,JSON.parse(symptomKey),habitsSummary];
+        if (confirmedOral || isSampleImage) args.push({confirmed:true,outline,reportedSite});
+        const output = await screenOnDevice(...args);
         if (version === photoVersion.current) {
           setLocalResult(output);
-          if (hasOfflineModel) setModelState(output.report.model === 'unavailable' ? 'failed' : 'ready');
+          if (hasOfflineModel && (output.experimentalLabel || output.vision?.classifierError)) setModelState(output.experimentalLabel ? 'ready' : 'failed');
         }
       } catch (error) {
         if (version === photoVersion.current) setAnalysisError(
@@ -955,6 +965,20 @@ export default function InlineOralScreeningSection({
                 </button>
               </div>
 
+              {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
+                <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
+                  onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
+                  I verified this is an oral cavity image for on-device research screening</label>
+                {confirmedOral && <label style={{display:'block',marginBlock:8}}>Reported anatomical site <select value={reportedSite} disabled={analyzing}
+                  onChange={e=>{setSite(e.target.value);setLocalResult(null);}}>
+                  <option value="">Unknown</option>
+                  {dictionary.sub_sites.map(s=><option key={s.id} value={s.id}>{s[language==='te'?'te':'en']}</option>)}
+                </select></label>}
+                {confirmedOral && <details><summary>Trace a region manually</summary>
+                  <Outline mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
+                    onChange={next=>{setOutline(next);setLocalResult(null);}}/>
+                </details>}
+              </div>}
               <button type="button" onClick={() => handleRunAnalysis(true)}
                 disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
                 className="oral-device-button">
@@ -984,7 +1008,7 @@ export default function InlineOralScreeningSection({
         {modelState === 'loading' ? 'Preparing offline model (15 MB)… Keep internet connected.'
           : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
-      {localResult && <OfflineOralReport report={localResult.report} language={language}
+      {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}
       {!analyzing && analysisError && (
         <div
@@ -1003,7 +1027,7 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {geminiResult && <SynopticReport report={geminiResult}/>}
+      {geminiResult && <SynopticReport sample={isSampleImage} report={geminiResult}/>}
       {researchIntake && import.meta.env.DEV && (
         <ClinicalCorePreview
           key={JSON.stringify([resetKey, researchIntake, isSampleImage])}

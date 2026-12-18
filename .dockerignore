@@ -14,4 +14,11 @@ server/uploads/*
 data/oral-screening/raw/
 data/oral-screening/processed/
 ml/artifacts/
+tmp/
+output/
+coverage/
+**/*.onnx
+**/*.pth
+**/*.safetensors
+**/*.litertlm
 npm-debug.log*
