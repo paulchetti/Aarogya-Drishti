@@ -1,17 +1,11 @@
-/**
- * Aarogya Drishti - Citizen / Patient Gmail-OTP Authentication & Longitudinal Record Linker
- * Offline-first localStorage auth for Patients & Citizens with strictly Gmail/Email OTP verification
- * (Phase 1 disables SMS OTP) and automatic phone-number matching to ADP screening records.
- */
-import { hashPassword, verifyPassword, generateSalt } from './cryptoHash.js';
+// Citizen sign-in requires a server session. Local profiles are display data only.
 import { getAllPatients } from './referralRoutingService.js';
 import { apiRequest } from './apiClient.js';
 
 const CITIZEN_STORAGE_KEY = 'aarogya_citizen_accounts_v1';
-const CITIZEN_OTP_KEY = 'aarogya_citizen_otp_v1';
 
 let memoryCitizens = null;
-let memoryCitizenOtp = null;
+
 
 function getStorageItem(key) {
   try {
@@ -21,7 +15,7 @@ function getStorageItem(key) {
   } catch (e) {
     // ignore
   }
-  return key === CITIZEN_OTP_KEY ? memoryCitizenOtp : memoryCitizens;
+  return memoryCitizens;
 }
 
 function setStorageItem(key, val) {
@@ -33,8 +27,7 @@ function setStorageItem(key, val) {
   } catch (e) {
     // ignore
   }
-  if (key === CITIZEN_OTP_KEY) memoryCitizenOtp = val;
-  else memoryCitizens = val;
+  memoryCitizens = val;
 }
 
 export function normalizePhoneLast10(phone = '') {
@@ -136,171 +129,35 @@ export function getCitizenById(id) {
   return hydrateCitizenWithRecords(found);
 }
 
-/**
- * Step 1: Request a 6-digit verification OTP strictly delivered via Gmail / Email.
- */
-export function requestCitizenGmailOtp({ isOtpMode = false, name = '', email = '', phone = '', mandal = 'Paderu' }) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanName = String(name || '').trim();
-  const cleanPhone = String(phone || '').trim();
-
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return {
-      success: false,
-      message: 'Please enter a valid Gmail or email address to receive your OTP.',
-    };
+function authUnavailable(res) {
+  if (res.status === 429) {
+    return { success:false, message:'The sign-in server is limiting requests. Wait before requesting a new code.' };
   }
-
-  const allCitizens = getCitizens();
-
-  if (isOtpMode) {
-    const existing = allCitizens.find((c) => c.email.toLowerCase() === cleanEmail);
-    if (!existing) {
-      return {
-        success: false,
-        message: `No registered citizen account found for "${cleanEmail}". Please click "Create an account" below or use demo Gmail: apparao.gm@gmail.com.`,
-      };
-    }
-  } else {
-    if (!cleanName) {
-      return { success: false, message: 'Please enter your full name.' };
-    }
-    if (normalizePhoneLast10(cleanPhone).length < 10) {
-      return {
-        success: false,
-        message: 'Please enter a valid 10-digit mobile number (used to link your screening records).',
-      };
-    }
-    const existing = allCitizens.find((c) => c.email.toLowerCase() === cleanEmail);
-    if (existing) {
-      return {
-        success: false,
-        message: `An account with Gmail "${cleanEmail}" is already registered. Please use "Sign in with OTP".`,
-      };
-    }
+  if (res.networkOffline || res.status >= 500) {
+    return { success:false, message:'The sign-in server is unreachable. Check your connection and request a new code when the server is available.' };
   }
-
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-
-  const otpSession = {
-    email: cleanEmail,
-    isOtpMode,
-    pendingProfile: isOtpMode
-      ? null
-      : {
-          name: cleanName,
-          email: cleanEmail,
-          phone: cleanPhone,
-          mandal: mandal || 'Paderu',
-        },
-    otpHash: hashPassword(otp, generateSalt(4)),
-    demoOtp: otp,
-    expiresAt,
-  };
-
-  setStorageItem(CITIZEN_OTP_KEY, JSON.stringify(otpSession));
-
-  return {
-    success: true,
-    email: cleanEmail,
-    demoOtp: otp,
-    expiresAt,
-    message: `6-digit OTP sent to ${cleanEmail} via Gmail.`,
-  };
-}
-
-/**
- * Step 2: Verify Gmail OTP, register or sign in citizen, and bind longitudinal records by phone.
- */
-export function verifyCitizenGmailOtp(email, otpInput) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanOtp = String(otpInput || '').trim();
-
-  if (!cleanOtp || cleanOtp.length !== 6) {
-    return { success: false, message: 'Please enter the exact 6-digit code sent to your Gmail.' };
-  }
-
-  try {
-    const raw = getStorageItem(CITIZEN_OTP_KEY);
-    if (!raw) {
-      return { success: false, message: 'No active OTP session. Please request a new code.' };
-    }
-    const record = JSON.parse(raw);
-
-    if (record.email !== cleanEmail) {
-      return { success: false, message: 'Email does not match the active OTP verification request.' };
-    }
-    if (Date.now() > record.expiresAt) {
-      setStorageItem(CITIZEN_OTP_KEY, null);
-      return { success: false, message: 'This verification OTP has expired. Please request a fresh code.' };
-    }
-    if (!verifyPassword(cleanOtp, record.otpHash)) {
-      return { success: false, message: 'Invalid 6-digit Gmail verification code. Please check and retry.' };
-    }
-
-    const citizens = getCitizens();
-    let targetCitizen = null;
-
-    if (record.isOtpMode) {
-      const idx = citizens.findIndex((c) => c.email.toLowerCase() === cleanEmail);
-      if (idx === -1) {
-        return { success: false, message: 'Registered citizen account could not be found.' };
-      }
-      citizens[idx] = { ...citizens[idx], lastLogin: 'Just now' };
-      saveCitizens(citizens);
-      targetCitizen = citizens[idx];
-    } else {
-      const profile = record.pendingProfile;
-      const matched = findMatchingPatientRecords({ phone: profile.phone, email: profile.email });
-      const newCitizen = {
-        id: `CIT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        name: profile.name,
-        fullName: profile.name,
-        email: profile.email,
-        phone: profile.phone,
-        mandal: profile.mandal || 'Paderu',
-        role: 'citizen',
-        abhaId: matched[0]?.abhaId || null,
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-        createdAt: new Date().toISOString(),
-        lastLogin: 'Just now',
-      };
-      saveCitizens([newCitizen, ...citizens]);
-      targetCitizen = newCitizen;
-    }
-
-    setStorageItem(CITIZEN_OTP_KEY, null);
-    const hydrated = hydrateCitizenWithRecords(targetCitizen);
-    return {
-      success: true,
-      citizen: hydrated,
-      matchedCount: hydrated.matchedPatientRecords?.length || 0,
-      message: `Gmail OTP verified! Welcome ${hydrated.name}.`,
-    };
-  } catch (err) {
-    return { success: false, message: 'Verification error. Please request a new OTP.' };
-  }
+  return null;
 }
 
 export async function requestCitizenOtpAsync(params) {
-  const res = await apiRequest('/citizen/request-otp', { method: 'POST', body: params });
-  if (res.networkOffline) {
-    return requestCitizenGmailOtp(params);
-  }
+  const res = await apiRequest('/citizen/request-otp', { method:'POST', body:params, timeoutMs:30000 });
+  const unavailable = authUnavailable(res);
+  if (unavailable) return unavailable;
   if (!res.ok || !res.data?.success) {
-    return { success: false, message: res.data?.message || 'Unable to generate verification code.' };
+    return { success:false, message:res.data?.message || 'Unable to generate verification code.' };
   }
   return res.data;
 }
 
 export async function verifyCitizenOtpAsync(email, otpInput) {
-  const res = await apiRequest('/citizen/verify-otp', { method: 'POST', body: { email, otp: otpInput } });
-  if (res.networkOffline) {
-    return verifyCitizenGmailOtp(email, otpInput);
-  }
+  const res = await apiRequest('/citizen/verify-otp', { method:'POST', body:{ email, otp:otpInput }, timeoutMs:30000 });
+  const unavailable = authUnavailable(res);
+  if (unavailable) return unavailable;
   if (!res.ok || !res.data?.success) {
-    return { success: false, message: res.data?.message || 'Verification failed.' };
+    return { success:false, message:res.data?.message || 'Verification failed.' };
+  }
+  if (!res.data.citizen?.id || typeof res.data.token !== 'string' || !res.data.token.trim()) {
+    return { success:false, message:'The server did not confirm your session. Request a new code.' };
   }
   // Cache citizen locally for fast hydration
   try {

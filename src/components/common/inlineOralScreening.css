@@ -48,3 +48,27 @@
     grid-template-columns: 220px minmax(0, 1fr);
   }
 }
+
+.oral-medgemma {
+  margin-block: 14px;
+  padding: 16px;
+  border: 1px solid #a5d8d3;
+  background: #f0fbf8;
+  color: #164e48;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.oral-medgemma p { margin: 8px 0; }
+.oral-medgemma a { color: #075e56; text-decoration: underline; }
+.oral-medgemma .oral-photo-actions { margin-top: 12px; }
+.oral-medgemma button {
+  background: #08685d;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.oral-medgemma button:disabled { opacity: .55; cursor: default; }

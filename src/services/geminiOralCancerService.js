@@ -678,7 +678,7 @@ export async function askDrishtiClinicalAssistant(
 
   // 1. Try Backend Proxy (fast model first, generous 15s ceiling for cold starts/network)
   try {
-    const proxyRes = await apiRequest('/ai/chat', {
+    const proxyRes = navigator.onLine === false ? { networkOffline: true } : await apiRequest('/ai/chat', {
       method: 'POST',
       timeoutMs: 15000,
       body: { prompt, chatHistory: history, dashboardType, language, patientContext },
@@ -711,7 +711,7 @@ export async function askDrishtiClinicalAssistant(
     : getOfflineClinicalChatResponse(prompt, dashboardType, language);
   return {
     ...offlineResponse,
-    text: `${offlineResponse.text}\n\n**AI connection:** ${connectionIssue} For open-ended answers and follow-up chat, configure a valid \`GEMINI_API_KEY\` on the backend and restart the server.`,
+    text: navigator.onLine === false ? offlineResponse.text : `${offlineResponse.text}\n\n**AI connection:** ${connectionIssue} For open-ended answers and follow-up chat, configure a valid \`GEMINI_API_KEY\` on the backend and restart the server.`,
     citation: `${offlineResponse.citation} · Offline workflow guidance`,
     mode: 'offline',
   };

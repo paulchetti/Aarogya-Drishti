@@ -4,11 +4,21 @@ import { useLanguage } from '../../context/LanguageContext';
 
 export default function OfflineSyncStatus() {
   const [syncStatus, setSyncStatus] = useState(() => getOfflineSyncStatus());
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const { language } = useLanguage();
 
   useEffect(() => subscribeOfflineSyncStatus(setSyncStatus), []);
 
-  if (syncStatus.status === 'idle') return null;
+  if (!offline && syncStatus.status === 'idle') return null;
 
   let message;
   if (syncStatus.status === 'pending') {
@@ -42,7 +52,8 @@ export default function OfflineSyncStatus() {
         fontWeight: 700,
       }}
     >
-      {message}
+      {offline && <div>{language === 'te' ? '\u0c06\u0c2b\u0c4d\u200c\u0c32\u0c48\u0c28\u0c4d' : 'Offline - saved records may be outdated'}</div>}
+      {(!offline || syncStatus.pending || syncStatus.failed) ? message : null}
     </div>
   );
 }

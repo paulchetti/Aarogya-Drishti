@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>On-device MedGemma | Aarogya Drishti</title>
+<style>
+*{box-sizing:border-box}body{background:#eff6f5;color:#183c40;font:16px/1.55 system-ui;margin:0}
+main{max-width:850px;margin:auto;padding:32px 18px 64px}a{color:#00695e;font-weight:650}
+h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.04em;line-height:1.1;margin:24px 0 12px}
+h2{font-size:20px;margin:0 0 10px}p{margin:10px 0}section{background:white;padding:clamp(16px,4vw,28px);border:1px solid #cfe3df;border-radius:18px;margin:16px 0}
+button,input::file-selector-button{font:inherit;font-weight:650;cursor:pointer;border:none;border-radius:9px;padding:10px 15px;background:#08685d;color:white;margin:5px 6px 5px 0}
+.secondary,input::file-selector-button{background:#e3f1ef;color:#144943}button:disabled,input:disabled{opacity:.5;cursor:default}
+input{max-width:100%}label{display:block;margin:12px 0}#status{border-left:4px solid #158277;background:#dbefeb;padding:14px;overflow-wrap:anywhere}
+#result{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%;max-height:260px;border-radius:10px}small{display:block;color:#4b676b}
+</style>
+</head>
+<body><main>
+<a href="/">&#8592; Aarogya Drishti</a>
+<h1>On-device MedGemma</h1>
+<p>Research preview &middot; Describe image quality and visible anatomy on this device. Output can be wrong. Do not use it for diagnosis or care decisions.</p>
+<p id="storage" role="status">Checking offline files...</p>
+<div id="status" role="status">Checking WebGPU and browser storage...</div>
+<span id="elapsed" aria-hidden="true"></span> <button id="stop" hidden>Cancel</button>
+<section>
+<h2>1. Set up this browser</h2>
+<p id="info">Use HTTPS, WebGPU and a device with enough memory. 12 GB RAM or more is recommended. Loading and the first description can each take several minutes.</p>
+<div id="setup">
+<p>Accept the model terms and download <strong>medgemma-2-e4b-it.litertlm</strong> from <a href="https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm" target="_blank" rel="noopener noreferrer">Google's model repository</a>. Choose the standard file, not the Tensor variant.</p>
+<small>Allow 4.85 GB of free browser storage in addition to your download. Import also caches the browser runtime. Keep this site’s data to reuse the model offline.</small>
+<label>Model file <input id="model" type="file" accept=".litertlm" disabled></label>
+<button id="install" disabled>Import on this device</button>
+</div>
+<button id="load" disabled>Load model</button>
+<button id="remove" class="secondary" disabled>Remove browser copy</button>
+</section>
+<section>
+<h2>2. Try a local photo</h2>
+<p>Check lighting and detail without signing in. Load MedGemma above for an optional description. Test again in airplane mode.</p>
+<button id="sample" disabled>Check sample</button>
+<label><input type="checkbox" id="confirm" disabled> I have permission to use this de-identified research photo.</label>
+<label>Take or select a photo <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" disabled></label>
+<small>Photos and descriptions stay in this tab. Nothing is added to patient records.</small>
+<img id="preview" alt="Selected research image" hidden>
+<p id="quality" aria-live="polite"></p>
+<p id="result" aria-live="polite"></p>
+<button id="clear" class="secondary">Clear photo and result</button>
+</section>
+</main><script type="module" src="/src/deviceMedGemma.js"></script></body>
+</html>

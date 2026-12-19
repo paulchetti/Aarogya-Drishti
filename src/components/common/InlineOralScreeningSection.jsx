@@ -5,6 +5,7 @@ import './inlineOralScreening.css';
 import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
 import ClinicalCorePreview from './ClinicalCorePreview';
 import OfflineOralReport from './OfflineOralReport';
+import ScreeningMedGemma from './ScreeningMedGemma';
 import { hasOfflineModel, prepareOfflineModel, screenOnDevice } from '../../services/offlineOral';
 import SynopticReport from './SynopticReport';
 import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
@@ -984,6 +985,10 @@ export default function InlineOralScreeningSection({
                 className="oral-device-button">
                 {language === 'te' ? 'ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్ష' : 'Run on device only'}
               </button>
+              {!localResult && (photoConsentGranted || isSampleImage) && <small>
+                {language === 'te' ? 'MedGemma కోసం ముందుగా ఈ పరికరంలో పరీక్ష చేయండి.' :
+                  'Run on device first to check photo quality and access optional MedGemma descriptions.'}
+              </small>}
               {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <CheckCircle2 size={14} />
@@ -1008,6 +1013,8 @@ export default function InlineOralScreeningSection({
         {modelState === 'loading' ? 'Preparing offline model (15 MB)… Keep internet connected.'
           : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
+      {localResult?.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
+        key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} />}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}
       {!analyzing && analysisError && (

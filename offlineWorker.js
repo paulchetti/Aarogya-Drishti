@@ -34,6 +34,11 @@ self.addEventListener('fetch', event => {
   const {request} = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (runtimeUrls.includes(url.pathname) && !url.search) {
+    event.respondWith(caches.open('aarogya-medgemma-runtime').then(async cache =>
+      (await cache.match(request)) || fetch(request)));
+    return;
+  }
   const shell = request.mode === 'navigate' && ['/', '/index.html'].includes(url.pathname);
   if (!shell && (!assets.includes(url.pathname) || url.search)) return;
   const cached = async key => (await caches.open(cacheName)).match(key);

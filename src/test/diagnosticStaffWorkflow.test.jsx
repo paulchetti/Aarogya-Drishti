@@ -83,6 +83,7 @@ vi.mock('../services/videoCallService.js', () => ({
 }));
 
 vi.mock('../services/apiClient.js', () => ({
+  getSessionVerificationStatus: () => ({status:'verified', userId:'test-staff'}),
   resolveMediaUrl: (url) => url,
 }));
 

@@ -35,3 +35,16 @@ Run from the project root using the Python dependencies in ml/requirements.txt.
     npm.cmd run build:offline
 
 The check uses synthetic tensors and discards temporary networks. Training writes separate research candidates to ml/artifacts/candidates. Training does not promote models. For controlled evaluation only, the build discovers gate.onnx and mapper.onnx in ml/artifacts alongside the four-class classifier. Gate order is non-oral, oral. Mapper site order follows dictionary.sub_sites. All inputs are RGB 128 x 128, ImageNet normalization. The gate abstains below 0.9 softmax, location below 0.8 and classifier below 0.7. Features use 0.8 sigmoid and mask uses 0.5. These are experimental display cutoffs, not calibrated probabilities or clinical thresholds. No automated differential, biopsy selection or patient routing is enabled.
+
+## Field use after online verification
+
+Use a private, approved device and synthetic data for testing. Load the portal online first and keep the verified session open for registration. While disconnected, the returning-patient lookup checks the current account's cached records only. An unmatched search cannot rule out an existing registration. The dashboard warns when the browser reports a lost connection. Chat uses built-in workflow guidance while offline.
+
+New registrations with or without screening photos use encrypted IndexedDB staging. Keep site data intact. Reconnect with the original verified account and check the directory after sync. The server uses the same submission ID on automatic retries. A manual resubmission creates a new ID. Failed uploads require review. Existing patient directory caches and other clinical action queues can still contain plaintext.
+
+### Read-only summary after reopening
+
+1. In Patient Medical Records, expand Offline summary for a single patient and select Save encrypted summary. Record the generated code separately in approved secure storage. The application does not retain a recoverable copy of the code.
+2. Reopen the cached login page on the same browser profile in airplane mode. Select Open offline patient summary and enter the code. Anyone with this code and access to that profile can read the copy even after logout. It cannot be revoked remotely.
+3. Confirm the saved timestamp, patient identity and up to ten timeline entries. No photos or full clinical notes are included. The view locks when hidden or after two minutes. Use Delete offline copy when done.
+4. The app enforces a 24-hour lifetime using device time and cleans expired copies on login page mount. This is not guaranteed physical deletion at expiry. A fresh portal session still needs online authentication.

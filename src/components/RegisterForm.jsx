@@ -478,7 +478,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
             fontWeight: 700,
           }}
         >
-          <span>◉ 🔐 {language === 'te' ? 'ఇన్-యాప్ 6-అంకెల OTP (సక్రియం)' : 'In-App Server OTP (Active)'}</span>
+          <span>◉ 🔐 {language === 'te' ? 'ఇన్-యాప్ 6-అంకెల OTP (సక్రియం)' : 'In-app verification code'}</span>
           <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
             {language === 'te' ? 'బాహ్య ఇమెయిల్ అవసరం లేదు' : 'Direct Code Preview'}
           </span>

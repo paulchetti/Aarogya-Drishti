@@ -1,3 +1,4 @@
+import { SaveOfflineSummary } from '../common/OfflineSummary';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 
@@ -90,6 +91,7 @@ export default function PatientRecordsDirectory({ patients = [], onSelectPatient
                       >
                         View Record
                       </button>
+                      <SaveOfflineSummary patient={patient} />
                     </td>
                   </tr>
                 ))}

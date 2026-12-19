@@ -9,6 +9,16 @@ import medgemma_server as server
 
 
 class CameraTests(unittest.TestCase):
+    def test_quick_view_uses_same_guards_and_needs_no_medgemma(self):
+        with patch.object(server, "quick_review", return_value={"view":"uncertain"}) as review:
+            self.assertEqual(self.client.post("/quick", content=self.frame).status_code, 403)
+            response = self.client.post("/quick", headers=self.headers, content=self.frame)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["view"], "uncertain")
+            self.assertTrue(response.json()["researchOnly"])
+            self.assertIn("no-store", response.headers["cache-control"])
+            review.assert_called_once()
+
     def setUp(self):
         self.client = TestClient(server.app, base_url=server.ORIGIN)
         self.headers = {"origin": server.ORIGIN, "x-deidentified": "yes",

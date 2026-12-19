@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto';
+import { webcrypto } from 'node:crypto';
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -166,9 +168,11 @@ describe('offline clinical action synchronization', () => {
       data: { message: 'Service unavailable' },
     });
 
+    vi.stubGlobal('crypto', webcrypto);
     expect(await registerPatient({ name: 'Retry test patient' })).toEqual({ pendingSync: true });
 
-    await waitFor(() => expect(syncMocks.apiRequest).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem(queueKey)).not.toContain('Retry test patient');
     expect(JSON.parse(localStorage.getItem(queueKey))).toEqual([
       expect.objectContaining({
         path: '/patients',

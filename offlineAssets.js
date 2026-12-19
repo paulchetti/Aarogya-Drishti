@@ -7,7 +7,11 @@ import { createHash } from 'node:crypto';
 export function offlineAssets({ command, mode }) {
   const model = 'ml/artifacts/oral_screening.onnx';
   const include = mode === 'offline' || (command === 'serve' && fs.existsSync(model));
-  if (!include && command !== 'build') return null;
+  const runtimeDir = 'node_modules/@litert-lm/core/wasm';
+  const version = JSON.parse(fs.readFileSync('node_modules/@litert-lm/core/package.json','utf8')).version;
+  const prefix = '/litert-' + version + '/';
+  const runtime = fs.readdirSync(runtimeDir).filter(name => /\.(js|wasm)$/.test(name));
+  const runtimeUrls = runtime.map(name => prefix + name);
   const files = {};
   const add = (file) => {
     const data = fs.readFileSync(file);
@@ -32,12 +36,20 @@ export function offlineAssets({ command, mode }) {
     transformIndexHtml() {
       if (command === 'build') return [{tag:'link',attrs:{rel:'manifest',href:'/field.webmanifest'},injectTo:'head'}];
     },
-    config: () => include ? ({
-      define: { __ORAL_ASSETS__: JSON.stringify(assets) },
-      build: { rollupOptions: { input:['index.html','offline-test.html'] } },
-    }) : {},
+    config: () => ({
+      define: {
+        ...(include ? { __ORAL_ASSETS__: JSON.stringify(assets) } : {}),
+        __LITERT_URLS__: JSON.stringify(runtimeUrls),
+      },
+      build: { rollupOptions: { input:['index.html','medgemma.html',...(include ? ['offline-test.html'] : [])] } },
+    }),
     configureServer(server) {
       server.middlewares.use((req,res,next) => {
+        if (runtimeUrls.includes(req.url)) {
+          res.setHeader('Content-Type', req.url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript');
+          fs.createReadStream(path.join(runtimeDir,path.basename(req.url))).pipe(res);
+          return;
+        }
         if (!Object.hasOwn(files,req.url)) return next();
         if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
           res.writeHead(403).end();
@@ -52,6 +64,10 @@ export function offlineAssets({ command, mode }) {
       for (const [url,source] of Object.entries(files)) this.emitFile({type:'asset',fileName:url.slice(1),source});
     },
     writeBundle(options,bundle) {
+      // Large runtime variants are cached only by an explicit device setup.
+      const target = path.join(options.dir, prefix);
+      fs.mkdirSync(target, {recursive:true});
+      for (const name of runtime) fs.copyFileSync(path.join(runtimeDir,name),path.join(target,name));
       const manifest = {
         name:include ? 'Aarogya Drishti Offline Research' : 'Aarogya Drishti', short_name:'Aarogya',
         start_url:include ? '/offline-test.html' : '/', scope:'/', display:'standalone',
@@ -59,15 +75,15 @@ export function offlineAssets({ command, mode }) {
         icons:[{src:'/logo.png',sizes:'600x600',type:'image/png'}],
       };
       fs.writeFileSync(path.join(options.dir,'field.webmanifest'),JSON.stringify(manifest));
-      const urls = ['/field.webmanifest','/index.html','/logo.png',
-        ...(include ? ['/offline-test.html','/samples/sample_buccal.jpg','/samples/sample_tongue.jpg','/samples/sample_normal.jpg'] : []),
+      const urls = ['/medgemma.html','/samples/sample_buccal.jpg','/field.webmanifest','/index.html','/logo.png',
+        ...(include ? ['/offline-test.html','/samples/sample_tongue.jpg','/samples/sample_normal.jpg'] : []),
         ...Object.keys(bundle).filter(k=>include ? /\.(js|css|onnx|wasm)$/.test(k) : /\.(js|css)$/.test(k)).map(k=>'/'+k)];
       const code = fs.readFileSync('offlineWorker.js','utf8');
       const hash = createHash('sha256').update(JSON.stringify(urls)+code);
       for (const url of urls) hash.update(fs.readFileSync(path.join(options.dir,url)));
       const key = hash.digest('hex').slice(0,16);
       fs.writeFileSync(path.join(options.dir,'oral-sw.js'),
-        'const assets = '+JSON.stringify(urls)+';\nconst cacheName = "aarogya-shell-'+key+'";\n'+code);
+        'const runtimeUrls = '+JSON.stringify(runtimeUrls)+';\nconst assets = '+JSON.stringify(urls)+';\nconst cacheName = "aarogya-shell-'+key+'";\n'+code);
     },
   };
 }

@@ -1,6 +1,7 @@
 const select = selector => document.querySelector(selector);
 const video = select('video'), canvas = select('canvas'), file = select('input[type=file]');
 const confirmFrame = select('#confirm'), run = select('#run'), result = select('#result');
+const quick = select('#quick');
 let revision = 0, ready = false, pending, started, replaySource;
 
 function update() {
@@ -29,6 +30,7 @@ function clearFrame() {
   confirmFrame.disabled = true;
   file.value = '';
   result.textContent = '';
+  quick.textContent = '';
   update();
 }
 function capture(source, width, height) {
@@ -92,7 +94,15 @@ file.onchange = async () => {
     if (id === revision) result.textContent = 'Choose a valid JPEG, PNG or WebP up to 8 MB.';
   }
 };
-confirmFrame.onchange = update;
+confirmFrame.onchange = () => {
+  if (!confirmFrame.checked) {
+    revision++;
+    pending?.abort();
+    pending = null;
+    quick.textContent = result.textContent = '';
+  }
+  update();
+};
 select('#clear').onclick = clearFrame;
 window.addEventListener('pagehide', clearFrame);
 async function check() {
@@ -106,24 +116,43 @@ async function check() {
   }
   update();
 }
+async function showQuickView(id, options) {
+  try {
+    const response = await fetch('/quick',options);
+    const data = await response.json();
+    if (id !== revision) return;
+    if (!response.ok || !data.researchOnly) throw Error();
+    quick.textContent = 'Quick ONNX estimate · ' + data.seconds + ' s · Camera view: ' + data.view +
+      ' · Brightness: ' + data.brightness + '/255 · Clipped highlights: ' + data.glare +
+      '%. Verify the view manually. No disease assessment.';
+  } catch {
+    if (id === revision) quick.textContent = 'Quick camera-view estimate unavailable.';
+  }
+}
 run.onclick = async () => {
   if (run.disabled) return;
-  const id = revision;
+  const id = ++revision;
   pending = new AbortController();
   update();
   started = Date.now();
-  result.textContent = 'Analyzing locally. CPU scans may take several minutes.';
+  quick.textContent = 'Checking camera view locally…';
+  result.textContent = 'MedGemma is preparing a separate description…';
   try {
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
     if (id !== revision) return;
     if (!blob || !confirmFrame.checked) throw Error();
-    const response = await fetch('/analyze', {method:'POST', body:blob, signal:pending.signal,
-      headers:{'Content-Type':'image/jpeg','X-Deidentified':'yes'}});
+    const options = {method:'POST', body:blob, signal:pending.signal,
+      headers:{'Content-Type':'image/jpeg','X-Deidentified':'yes'}};
+    void showQuickView(id, options);
+    const response = await fetch('/analyze', options);
     const data = await response.json();
     if (id === revision) result.textContent = response.ok && data.researchOnly
-      ? 'Research description · ' + data.seconds + ' s\n' + data.description : data.detail || 'No result.';
+      ? 'MedGemma research description · ' + data.seconds + ' s\n' + data.description : data.detail || 'No result.';
   } catch {
-    if (id === revision) result.textContent = 'Analysis interrupted. Check the frame and local server.';
+    if (id === revision) {
+      quick.textContent = '';
+      result.textContent = 'Analysis interrupted. Check the frame and local server.';
+    }
   } finally {
     if (id === revision) { pending = null; update(); }
   }
@@ -131,5 +160,5 @@ run.onclick = async () => {
 check();
 setInterval(check, 5000);
 setInterval(() => {
-  if (pending) result.textContent = 'Analyzing locally · ' + Math.floor((Date.now() - started) / 1000) + ' s elapsed. CPU scans may take several minutes.';
+  if (pending) result.textContent = 'MedGemma description in progress · ' + Math.floor((Date.now() - started) / 1000) + ' s elapsed.';
 }, 1000);

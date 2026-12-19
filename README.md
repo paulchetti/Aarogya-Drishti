@@ -270,3 +270,22 @@ A live preview is supported. Generation is one frame per request and CPU latency
 Test timing and compare descriptions against expert review before drawing conclusions.
 The sentence filter only catches some clinical language. A description may contain
 mistakes or omit important features. Keep outputs out of clinical decisions and records.
+
+## On-device MedGemma research preview
+
+Open **On-device MedGemma** from the sign-in page or visit `/medgemma.html`. This separate research page uses LiteRT-LM 0.21.0 and WebGPU in the current browser. It does not use the Python camera server, cloud inference, credentials, patient records or the registration sync queue. It requests a short description of lighting, focus, colors and anatomy. The text filter is heuristic. Never use the results for clinical decisions.
+
+1. Serve a production build from the origin root over HTTPS, or test on localhost with `npm.cmd run build` and `npm.cmd run preview -- --host 127.0.0.1 --port 4186 --strictPort`. The offline build also includes the page. Development mode needs a live Vite server. Serve the versioned LiteRT JavaScript and WASM files as JavaScript and application/wasm.
+2. Use a WebGPU-capable device. Google recommends 12 GB or more of shared RAM. Actual available GPU memory, driver support and browser limits matter. See [Google's MedGemma 2 guide](https://developers.google.com/edge/litert-lm/models/medgemma-2).
+3. Use an authorized copy of [the standard MedGemma 2 E4B bundle](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm). The current importer expects 4,692,606,976 bytes and the LITERTLM header. This checks format and size only. On Windows the desktop version may already have the file under `%LOCALAPPDATA%\AarogyaDrishti\`. No model weights ship in the site.
+4. Choose the file and select **Import on this device** while online. Allow at least 4.85 GB of browser storage beyond the original download. The site stores the model in the origin private file system and caches the runtime separately. Site data is scoped to a browser profile and exact origin, including the port. Clearing or evicting site data requires setup again.
+5. Select **Load model**, then **Check sample**. Close the tab, disconnect and reopen the same address. Repeat both steps before relying on offline access. After site or runtime updates repeat the check online first. Use authorized de-identified photos only. Re-encoding removes metadata but cannot remove information visible in pixels.
+6. **Clear photo and result** clears the displayed photo and text. Close the tab to release the GPU. **Remove browser copy** removes this origin's stored weights and runtime, leaving the source file intact.
+
+### MedGemma inside the screening form
+
+In patient registration, ANM enrollment or clinical intake, choose **Run on device only**. After the quality check, the local draft appears even if WebGPU or MedGemma is unavailable. **Device setup** opens the importer in another tab. Import the model on the same site and browser profile, close the setup tab and choose **Recheck device** in the form.
+
+For a permitted, de-identified research image, confirm research permission and select **Describe with MedGemma**. Samples skip this permission checkbox. This optional step never calls Gemini. The separate online screening action can send a photo to the configured service. Saving the registration still stores the original screening data and photo according to the normal sync workflow. The generated description is temporary and excluded from clinical records, routing and synchronization.
+
+The inline version limits the longest image side to 512 pixels and generation to 24 tokens at a 280-token vision budget. It reuses loaded weights for two idle minutes with a fresh conversation per request. The initial GPU load can still take minutes. Cancel, withdraw permission or retake to discard an in-progress description.

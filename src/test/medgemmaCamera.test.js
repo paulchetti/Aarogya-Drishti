@@ -17,6 +17,7 @@ it('captures one local frame, requires confirmation and discards stale results',
   canvas.toBlob = cb => cb(new Blob(['frame'], {type:'image/jpeg'}));
   let finish;
   const fetch = vi.fn(async path => path === '/status' ? {json:async()=>({ready:true})}
+    : path === '/quick' ? {ok:true,json:async()=>({researchOnly:true,view:'tongue',seconds:0.02,brightness:120,glare:1})}
     : new Promise(resolve => {finish = resolve;}));
   vi.stubGlobal('fetch', fetch);
   try {
@@ -32,10 +33,14 @@ it('captures one local frame, requires confirmation and discards stale results',
     const job = get('#run').onclick();
     await Promise.resolve();
     expect(fetch).toHaveBeenLastCalledWith('/analyze', expect.objectContaining({body:expect.any(Blob)}));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(get('#quick')).toHaveTextContent(/Quick ONNX estimate.*tongue/);
     get('#clear').click();
     finish({ok:true,json:async()=>({researchOnly:true,description:'old'})});
     await job;
     expect(get('#result')).toHaveTextContent(/^$/);
+    expect(get('#quick')).toHaveTextContent(/^$/);
     expect(canvas.width).toBe(0);
     expect(get('#confirm')).not.toBeChecked();
     expect(get('#run')).toBeDisabled();

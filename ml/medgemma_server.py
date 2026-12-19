@@ -38,9 +38,9 @@ def load():
             state = "Loading local vision model…"
             import litert_lm as lm
             model = lm.Engine(
-                str(LITE), backend=lm.Backend.CPU(thread_count=4),
-                vision_backend=lm.Backend.CPU(thread_count=4),
-                max_num_tokens=2048, max_num_images=1, cache_dir=str(CACHE)
+                str(LITE), backend=lm.Backend.CPU(thread_count=min(8, os.cpu_count() or 4)),
+                vision_backend=lm.Backend.CPU(thread_count=min(8, os.cpu_count() or 4)),
+                max_num_tokens=1024, max_num_images=1, max_vision_tokens_per_image=280, cache_dir=str(CACHE)
             )
             state = "Ready"
             return
@@ -102,19 +102,17 @@ def descriptive_only(text):
 
 
 def infer(image):
-    prompt = ("In two short sentences describe the camera lighting, focus, colors and "
-              "visible anatomy only. Stop after the visual description. "
-              "Exclude health judgments, positive or negative findings and advice.")
+    prompt = "Name visible anatomy and colors in 6 words. No diagnosis or advice."
     if backend == "LiteRT CPU":
         import litert_lm as lm
         buffer = io.BytesIO()
         image.save(buffer, format="JPEG", quality=95)
         contents = lm.Contents.of(lm.Content.ImageBytes(buffer.getvalue()), prompt)
         with model.create_conversation(
-            sampler_config=lm.SamplerConfig(top_k=1),
+            sampler_config=lm.SamplerConfig(top_k=1), visual_token_budget=280,
             extra_context={"enable_thinking": False}
         ) as conversation:
-            return str(conversation.send_message(contents, max_output_tokens=80)).strip()
+            return str(conversation.send_message(contents, max_output_tokens=16)).strip()
     import torch
     messages = [{"role": "user", "content": [
         {"type": "image", "image": image}, {"type": "text", "text": prompt}]}]
@@ -128,8 +126,7 @@ def infer(image):
         return processor.decode(output[0, length:], skip_special_tokens=True).strip()
 
 
-@app.post("/analyze")
-async def analyze(request: Request):
+async def read_frame(request: Request):
     headers = request.headers
     if headers.get("origin") != ORIGIN or headers.get("x-deidentified") != "yes":
         raise HTTPException(403, "Confirm de-identification in the local camera.")
@@ -148,6 +145,60 @@ async def analyze(request: Request):
             image.info.clear()
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(400, "Invalid frame.")
+    return image
+
+
+view_session = None
+view_lock = threading.Lock()
+
+
+def quick_review(image):
+    """Local camera-view estimate and pixel measurements, without disease labels."""
+    global view_session
+    import numpy as np
+    import onnxruntime as ort
+    with view_lock:
+        if view_session is None:
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 2
+            view_session = ort.InferenceSession(
+                str(ROOT / "artifacts/field-multi/field-research.onnx"),
+                sess_options=options, providers=["CPUExecutionProvider"])
+    pixels = np.asarray(image.resize((128,128), Image.Resampling.BILINEAR), dtype=np.float32)
+    normalized = (pixels / 255 - [.485,.456,.406]) / [.229,.224,.225]
+    tensor = normalized.transpose(2,0,1)[None].astype(np.float32)
+    oral, site = view_session.run(["oral","site"], {"image":tensor})
+
+    def probabilities(logits, count):
+        if logits.shape != (1,count) or not np.isfinite(logits).all():
+            raise ValueError("Invalid prediction")
+        weights = np.exp(logits[0] - logits.max())
+        return weights / weights.sum()
+
+    gate = probabilities(oral,2)
+    scores = probabilities(site,8)
+    # Collapse laterality and surface distinctions that need manual confirmation.
+    views = ("tongue","tongue","inner cheek","inner cheek","lip","lip","dental arch","dental arch")
+    view = views[scores.argmax()] if gate[1] >= .75 and scores.max() >= .8 else "uncertain"
+    y = pixels @ [.299,.587,.114]
+    return {"view":view, "brightness":round(float(y.mean())), "glare":round(float((y>=248).mean()*100),1)}
+
+
+@app.post("/quick")
+async def quick(request: Request):
+    started = time.monotonic()
+    image = await read_frame(request)
+    try:
+        measurements = await run_in_threadpool(quick_review, image)
+    except Exception:
+        raise HTTPException(503, "Quick view model unavailable. Check local ONNX files and dependencies.")
+    return {"researchOnly":True, "model":"field-research.onnx", **measurements,
+            "seconds":round(time.monotonic()-started,3)}
+
+
+@app.post("/analyze")
+async def analyze(request: Request):
+    image = await read_frame(request)
     if state != "Ready":
         raise HTTPException(503, state)
     if not lock.acquire(blocking=False):

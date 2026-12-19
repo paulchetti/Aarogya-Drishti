@@ -1,3 +1,4 @@
+import OfflineSummary from './components/common/OfflineSummary';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLanguage } from './context/LanguageContext';
 import Header from './components/Header';
@@ -876,6 +877,8 @@ export default function App() {
       {typeof __ORAL_ASSETS__ !== 'undefined' && (
         <a href="/offline-test.html" style={{ alignSelf:'center',color:'#0f766e' }}>Test offline screening with a sample</a>
       )}
+      <a href="/medgemma.html" style={{alignSelf:"center",color:"#0f766e"}}>Offline photo check &amp; MedGemma research</a>
+      <OfflineSummary />
       <AuthCard
         mode={mode}
         onSwitchMode={setMode}

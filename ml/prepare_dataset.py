@@ -28,7 +28,7 @@ def sha256(path: Path) -> str:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--raw', default='data/oral-screening/raw')
+    parser.add_argument('--raw', default='Oral Cancer Photos')
     parser.add_argument('--output', default='data/oral-screening/processed/manifest.csv')
     args = parser.parse_args()
     raw = Path(args.raw)
@@ -43,7 +43,7 @@ def main():
                 seen_hashes.add(image_hash)
                 records.append({'image_path': str(image), 'source_label': source, 'label': label, 'sha256': image_hash})
     frame = pd.DataFrame(records)
-    if frame.empty: raise SystemExit('No images found. Copy the audited Drive folders into data/oral-screening/raw first.')
+    if frame.empty: raise SystemExit('No images found. Copy the audited Drive folders into Oral Cancer Photos first.')
     # Do not train on the ambiguous catch-all source folder.
     usable = frame[frame.label != 'INDETERMINATE'].copy()
     train, holdout = train_test_split(usable, test_size=.30, random_state=42, stratify=usable.label)

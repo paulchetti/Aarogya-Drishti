@@ -1069,7 +1069,7 @@ function getPatientStorageKey() {
   // Clinical records must never be shared through a browser-wide cache. Do not
   // fall back to the legacy key when an identity has not been server-verified.
   const userId = String(session.userId || '').trim();
-  return userId ? `${USER_STORAGE_PREFIX}:${encodeURIComponent(userId)}` : null;
+  return session.status === 'verified' && userId ? `${USER_STORAGE_PREFIX}:${encodeURIComponent(userId)}` : null;
 }
 
 function canChangePatientData() {
@@ -1154,11 +1154,11 @@ export function getPendingOfflineQueueCount() {
 }
 
 export function getOfflineSyncStatus() {
-  const queue = getOfflineSyncQueue();
+  const queue = getOfflineSyncQueue().filter(item => item.userId === getSessionVerificationStatus().userId);
   const failed = queue.filter((item) => item.status === 'failed').length;
   const pending = queue.length - failed;
   return {
-    status: pending ? 'pending' : failed ? 'failed' : lastQueueStatus,
+    status: pending ? 'pending' : failed ? 'failed' : lastQueueStatus === 'synced' ? 'synced' : 'idle',
     pending,
     failed,
   };
@@ -1206,34 +1206,30 @@ async function syncWriteToServer(path, body) {
     return null;
   }
   const report = body?.oralPhotos?.[0]?.offlineReport || body?.offlineReport;
-  const res = report && !navigator.onLine ? {networkOffline:true}
+  const res = !navigator.onLine ? {networkOffline:true}
     : await apiRequest(path, { method: 'POST', body, ...(report ? {timeoutMs:20000} : {}) });
   if (!owner || owner !== getPatientStorageKey() || !canPerformClinicalWrites()) return null;
   if (res.networkOffline || res.status === 429 || res.status >= 500) {
-    if (report) {
+    if (report || path === '/patients') {
       const userId = getSessionVerificationStatus().userId;
-      const existing = getOfflineSyncQueue().find(item => item.reportId === report.id && item.userId === userId);
+      const existing = report && getOfflineSyncQueue().find(item => item.reportId === report.id && item.userId === userId);
       if (existing?.status === 'failed') throw Error('Upload rejected. Check the sync status before retrying.');
       if (existing) return {pendingSync:true};
       let photoKey;
       try {
         photoKey = await storePendingPhoto(userId, path, body);
         if (owner !== getPatientStorageKey() || !canPerformClinicalWrites() ||
-            !enqueueOfflineMutation({path,photoKey,reportId:report.id,queuedAt:new Date().toISOString()})) {
+            !enqueueOfflineMutation({path,photoKey,reportId:report?.id,queuedAt:new Date().toISOString()})) {
           throw Error('Queue unavailable');
         }
       } catch {
         if (photoKey) await removePendingPhoto(photoKey).catch(()=>{});
-        throw Error('Offline report was not saved. Check browser storage, sign-in and secure connection.');
+        throw Error('Offline record was not saved. Check browser storage, sign-in and secure connection.');
       }
       if (navigator.onLine) scheduleQueueRetry();
       return {pendingSync:true};
     }
-    const queued = enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
-    if (path === '/patients') {
-      if (!queued) throw new Error('Registration failed. Unable to save offline.');
-      return { pendingSync: true };
-    }
+    enqueueOfflineMutation({ path, body, queuedAt: new Date().toISOString() });
     return null;
   }
   if (res.ok && res.data?.patient) {
@@ -1314,10 +1310,18 @@ export async function flushOfflineSyncQueue() {
       }
       if (!canPerformClinicalWrites() || getSessionVerificationStatus().userId !== sessionUserId) break;
       const res = await apiRequest(item.path, { method: 'POST', body, ...(item.photoKey ? {timeoutMs:20000} : {}) });
-      if (res.ok && (!item.photoKey || res.data?.patient?.oralPhotos?.some(p=>p?.offlineReport?.id===item.reportId))) {
+      if (!canPerformClinicalWrites() || getSessionVerificationStatus().userId !== sessionUserId) break;
+      const confirmed = item.reportId
+        ? res.data?.patient?.oralPhotos?.some(photo => photo?.offlineReport?.id === item.reportId)
+        : item.path !== '/patients' || res.data?.patient?.id;
+      if (res.ok && confirmed) {
+        if (item.path === '/patients' && res.data?.patient?.id) {
+          const patient = res.data.patient;
+          savePatients([patient, ...getAllPatients().filter(row => row.id !== patient.id)]);
+        }
         remaining[index] = null;
         flushed++;
-      } else if (item.photoKey && res.status === 401) {
+      } else if (res.status === 401) {
         break;
       } else if (res.networkOffline || res.status === 429 || res.status >= 500) {
         const attempts = (item.attempts || 0) + 1;
@@ -1367,7 +1371,7 @@ export async function flushOfflineSyncQueue() {
 export async function syncPatientsFromServer({ reportFailure = false } = {}) {
   const owner = getPatientStorageKey();
   if (typeof window === 'undefined') return getAllPatients();
-  if (getSessionVerificationStatus().status === 'demo' || !canPerformClinicalWrites()) {
+  if (!navigator.onLine || !canPerformClinicalWrites()) {
     return getAllPatients();
   }
   await flushOfflineSyncQueue();
@@ -1383,6 +1387,15 @@ export async function syncPatientsFromServer({ reportFailure = false } = {}) {
 }
 
 export async function findReturningPatient({ name, dob, village = '', contact = '' }) {
+  if (!navigator.onLine && canPerformClinicalWrites()) {
+    const normalize = value => String(value || '').trim().toLowerCase();
+    const matches = getAllPatients().filter(patient =>
+      normalize(name) && dob && normalize(patient.name) === normalize(name) && patient.dob === dob &&
+      (!village || normalize(patient.village) === normalize(village)) &&
+      (!contact || String(patient.contact || '').replace(/\D/g, '').slice(-10) === contact.replace(/\D/g, '').slice(-10)));
+    if (matches.length === 1) return {found:true, patient:matches[0], offline:true};
+    return {found:false, message:'Offline: no unique match in saved records. Recheck online before registering again.'};
+  }
   const res = await apiRequest('/patients/lookup', {
     method: 'POST',
     body: { name, dob, village, contact },
@@ -1585,7 +1598,7 @@ export function registerPatient(patientFormData) {
   };
 
   if (canPerformClinicalWrites()) {
-    return syncWriteToServer('/patients', newPatient);
+    return syncWriteToServer('/patients', {...newPatient, submissionId: crypto.randomUUID()});
   }
   savePatients([newPatient, ...all]);
   return newPatient;

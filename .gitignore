@@ -47,3 +47,5 @@ ml/artifacts/
 *.pth
 *.safetensors
 *.litertlm
+
+/Oral Cancer Photos/

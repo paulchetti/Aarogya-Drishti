@@ -24,6 +24,9 @@ try {
     assert.equal(response.status,status);
     if(response.ok) return (await response.json()).patient;
   };
+  const plain = {name:'Synthetic registration',submissionId:randomUUID()};
+  const registered = await post('',plain,201);
+  assert.equal((await post('',plain,200)).id,registered.id);
   const image='data:image/jpeg;base64,'+readFileSync('public/samples/sample_buccal.jpg').toString('base64');
   const report={id:randomUUID(),createdAt:new Date().toISOString(),status:'pending_clinician_review',
     quality:{brightness:117,glare:1,detail:116},cards:['QA14'],dictionaryVersion:'1.0.0',model:'test'};

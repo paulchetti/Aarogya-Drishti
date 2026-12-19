@@ -7,7 +7,12 @@
   let onClaim;
   try {
     const check = async () => {
-      const registration = await navigator.serviceWorker.register('/oral-sw.js');
+      // A previously installed worker can serve this exact release while offline
+      // or while the next version waits for tabs with open drafts to close.
+      const current = navigator.serviceWorker.controller;
+      const registration = current
+        ? await navigator.serviceWorker.ready
+        : await navigator.serviceWorker.register('/oral-sw.js');
       await navigator.serviceWorker.ready;
       // ready can resolve before the first activation's clients.claim().
       if (!navigator.serviceWorker.controller) {
@@ -17,7 +22,7 @@
         });
       }
       const worker = registration.active;
-      if (!worker || worker !== navigator.serviceWorker.controller || registration.waiting) {
+      if (!worker || worker !== navigator.serviceWorker.controller) {
         throw Error('Close all tabs for this site, then reopen it to finish setup.');
       }
       const status = await new Promise(resolve => {

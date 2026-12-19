@@ -174,13 +174,19 @@ router.post('/patients', requireAuth, async (req, res) => {
         !validDeviceReport(devicePhoto.offlineReport,devicePhoto.url)) {
       return res.status(400).json({success:false,message:'Check imaging consent and offline report.'});
     }
-    const prior = getAllPatientObjects().find(p => p.offlineSubmission?.id === devicePhoto.offlineReport.id &&
-      p.offlineSubmission?.owner === req.auth.user.id);
-    if (prior) {
-      if (!enforcePatientRecordAccess(req,res,prior)) return;
-      return res.json({success:true,patient:prior});
-    }
   }
+  const submissionId = devicePhoto?.offlineReport?.id ||
+    (typeof form.submissionId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(form.submissionId)
+      ? 'registration:' + form.submissionId : null);
+  function respondToRetry() {
+    if (!submissionId) return false;
+    const prior = getAllPatientObjects().find(p => p.offlineSubmission?.id === submissionId &&
+      p.offlineSubmission?.owner === req.auth.user.id);
+    if (!prior) return false;
+    if (enforcePatientRecordAccess(req,res,prior)) res.json({success:true,patient:prior});
+    return true;
+  }
+  if (respondToRetry()) return;
   const storedPhotos = await Promise.all((Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map(async (ph) => {
     if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
     if (ph && typeof ph === 'object') {
@@ -249,7 +255,7 @@ router.post('/patients', requireAuth, async (req, res) => {
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
-    ...(devicePhoto ? {offlineSubmission:{id:devicePhoto.offlineReport.id,owner:req.auth.user.id}} : {}),
+    ...(submissionId ? {offlineSubmission:{id:submissionId,owner:req.auth.user.id}} : {}),
     aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
     screeningHistory: (isCitizen ? citizenAssessment : form.aiAssessment) ? [{
       id: `SCR-${Date.now()}`,
@@ -280,6 +286,8 @@ router.post('/patients', requireAuth, async (req, res) => {
     ],
   };
 
+  // A concurrent upload may have completed while photos were persisted.
+  if (respondToRetry()) return;
   savePatientObject(newPatient);
   writeAuditEvent({
     actor: signer,

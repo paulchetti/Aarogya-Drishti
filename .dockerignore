@@ -22,3 +22,5 @@ coverage/
 **/*.safetensors
 **/*.litertlm
 npm-debug.log*
+
+Oral Cancer Photos/
