@@ -1,16 +1,15 @@
+import {ObservedFeatures} from './OralReview';
 import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import Outline from './Outline';
 import React, { useState, useRef, useEffect } from 'react';
 import './inlineOralScreening.css';
-import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerService';
 import ClinicalCorePreview from './ClinicalCorePreview';
 import OfflineOralReport from './OfflineOralReport';
 import ScreeningMedGemma from './ScreeningMedGemma';
+import PrivatePhotoPilot from './PrivatePhotoPilot';
 import { hasOfflineModel, prepareOfflineModel, screenOnDevice } from '../../services/offlineOral';
-import SynopticReport from './SynopticReport';
-import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
+import { isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
-import { formatClinicianSignature } from '../../services/sessionService';
 import { Camera, Sparkles, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 export function buildInlinePatientScreeningFields({
@@ -19,7 +18,7 @@ export function buildInlinePatientScreeningFields({
   isSampleImage = false,
   aiResult = null,
   offlineReport = null,
-  currentUser = null,
+
 } = {}) {
   if (!image || isSampleImage) {
     return { oralPhotos: [], aiAssessment: null };
@@ -47,12 +46,6 @@ export function buildInlinePatientScreeningFields({
       ? 'no_suspicious_finding'
       : 'suspicious_finding';
 
-  const isCitizenUser = currentUser?.userType === 'citizen' ||
-    String(currentUser?.role || '').toLowerCase() === 'citizen';
-  const signer = isCitizenUser
-    ? `${currentUser?.name || 'Citizen'} (Self-Screening — Pending PHC Review)`
-    : formatClinicianSignature(currentUser);
-
   return {
     oralPhotos,
     aiAssessment: {
@@ -61,9 +54,7 @@ export function buildInlinePatientScreeningFields({
       notForClinicalUseDisclaimer:
         'AI-assisted image screening only—not a diagnosis. Clinician examination is required.',
       doctorAgreement: {
-        status: isCitizenUser ? 'pending_review' : 'agreed',
-        clinicianName: signer,
-        signedAt: capturedTime,
+        status: 'pending_review',
         notes: aiResult.summaryNarrative || aiResult.clinicalImpression || '',
       },
     },
@@ -80,6 +71,7 @@ export default function InlineOralScreeningSection({
   compact = false,
   resetKey = 0,
   photoConsentGranted = false,
+  offlineOnly = false,
   onScreeningChange,
 }) {
   const { language } = useLanguage();
@@ -89,12 +81,14 @@ export default function InlineOralScreeningSection({
   const [capturedImage, updatePreview] = useState(null);
   const [reportedSite,setSite] = useState('');
   const [confirmedOral,confirmOral] = useState(false);
+  const [observations,setObservations] = useState({});
   const [outline,setOutline] = useState([]);
   const [localResult, setLocalResult] = useState(null);
   const [modelState, setModelState] = useState(hasOfflineModel ? 'loading' : 'absent');
-  const [localMode, setLocalMode] = useState(false);
   const symptomKey = JSON.stringify(reportedSymptoms ?? researchIntake?.symptoms ?? []);
   const photoVersion = useRef(0);
+  const uploadVersion = useRef(0);
+  useEffect(() => () => { uploadVersion.current++; photoVersion.current++; }, []);
   useEffect(() => {
     if (!hasOfflineModel) return;
     let active = true;
@@ -112,26 +106,26 @@ export default function InlineOralScreeningSection({
   }, []);
   useEffect(() => {
     photoVersion.current++;
+    if (!photoConsentGranted && !isSampleImage) uploadVersion.current++;
     setLocalResult(null);
     setAnalysisError(null);
-    setGeminiResult(null);
     setAnalyzing(false);
   }, [habitsSummary, photoConsentGranted, symptomKey]);
   function setCapturedImage(image) {
+    uploadVersion.current++;
+    setObservations({});
     confirmOral(false);
     setSite('');
     setOutline([]);
     photoVersion.current++;
     setLocalResult(null);
     setAnalyzing(false);
-    setGeminiResult(null);
     updatePreview(image);
   }
   const [isSampleImage, setIsSampleImage] = useState(false);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
-  const [geminiResult, setGeminiResult] = useState(null);
   const [qualityStats, setQualityStats] = useState({
     lighting: 'Not assessed',
     brightness: null,
@@ -175,14 +169,14 @@ export default function InlineOralScreeningSection({
   useEffect(() => {
     if (onScreeningChange) {
       onScreeningChange({
-        site: geminiResult?.anatomicalSite || 'Oral Cavity',
+        site: dictionary.sub_sites.find(item=>item.id===localResult?.report?.reportedSite)?.en || 'Oral Cavity',
         image: photoConsentGranted || isSampleImage ? localResult?.image || capturedImage : null,
         offlineReport: photoConsentGranted && !isSampleImage ? localResult?.report ?? null : null,
         isSampleImage,
-        aiResult: photoConsentGranted || isSampleImage ? geminiResult : null,
+        aiResult: null,
       });
     }
-  }, [capturedImage, isSampleImage, geminiResult, photoConsentGranted, localResult]);
+  }, [capturedImage, isSampleImage, photoConsentGranted, localResult]);
 
   // Reset section cleanly when parent form clears after submit
   useEffect(() => {
@@ -192,7 +186,6 @@ export default function InlineOralScreeningSection({
     setIsSampleImage(false);
     setDarkCaptureWarning(false);
     setAnalysisError(null);
-    setGeminiResult(null);
     setCameraError(null);
     setQualityStats({ lighting: 'Not assessed', brightness: null });
   }, [resetKey]);
@@ -341,7 +334,6 @@ export default function InlineOralScreeningSection({
     setCapturedImage(canvas.toDataURL('image/jpeg', 0.95));
     setIsSampleImage(false);
     setDarkCaptureWarning(isTooDark);
-    setGeminiResult(null);
     setAnalysisError(null);
     stopCamera();
   };
@@ -349,22 +341,26 @@ export default function InlineOralScreeningSection({
   const handleFileUpload = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    e.target.value = '';
+    setCapturedImage(null);
+    setIsSampleImage(false);
+    setAnalysisError(null);
+    const upload = uploadVersion.current;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setAnalysisError('Upload a JPEG, PNG, or WebP image.');
-      e.target.value = '';
       return;
     }
     const reader = new FileReader();
     reader.onload = (event) => {
+      if (upload !== uploadVersion.current) return;
       setCapturedImage(event.target.result);
       setIsSampleImage(false);
       setDarkCaptureWarning(false);
-      setGeminiResult(null);
       setAnalysisError(null);
       setQualityStats({ lighting: 'Not assessed', brightness: null });
       stopCamera();
     };
-    reader.onerror = () =>
+    reader.onerror = () => upload === uploadVersion.current &&
       setAnalysisError('The selected image could not be read. Please choose another image.');
     reader.readAsDataURL(file);
   };
@@ -373,7 +369,6 @@ export default function InlineOralScreeningSection({
     setCapturedImage(`/samples/${sampleFilename}`);
     setIsSampleImage(true);
     setDarkCaptureWarning(false);
-    setGeminiResult(null);
     setAnalysisError(null);
     setQualityStats({ lighting: 'Not assessed', brightness: null });
     stopCamera();
@@ -383,7 +378,6 @@ export default function InlineOralScreeningSection({
     setCapturedImage(null);
     setIsSampleImage(false);
     setDarkCaptureWarning(false);
-    setGeminiResult(null);
     setAnalysisError(null);
     setQualityStats({ lighting: 'Not assessed', brightness: null });
     if (reopenCamera) {
@@ -393,51 +387,27 @@ export default function InlineOralScreeningSection({
     }
   };
 
-  const handleRunAnalysis = async (deviceOnly = false) => {
-    if (!capturedImage || (!photoConsentGranted && !isSampleImage)) return;
+  const handleRunAnalysis = async () => {
+    if (!capturedImage || analyzing || (!photoConsentGranted && !isSampleImage)) return;
     const version = ++photoVersion.current;
-
     setAnalyzing(true);
-    setLocalMode(deviceOnly || !navigator.onLine);
     setLocalResult(null);
     setAnalysisError(null);
-    setGeminiResult(null);
-    const runLocal = async () => {
-      setLocalMode(true);
-      try {
-        const args = [capturedImage,JSON.parse(symptomKey),habitsSummary];
-        if (confirmedOral || isSampleImage) args.push({confirmed:true,outline,reportedSite});
-        const output = await screenOnDevice(...args);
-        if (version === photoVersion.current) {
-          setLocalResult(output);
-          if (hasOfflineModel && (output.experimentalLabel || output.vision?.classifierError)) setModelState(output.experimentalLabel ? 'ready' : 'failed');
-        }
-      } catch (error) {
-        if (version === photoVersion.current) setAnalysisError(
-          /^(Image too small|Too dark|Too much glare|Low detail|Invalid model)/.test(error.message)
-            ? error.message : 'Unable to prepare an offline report. Retake the photo or choose a different image.');
-      }
-    };
     try {
-      if (deviceOnly || !navigator.onLine) {
-        await runLocal();
-        return;
-      }
-      const result = await analyzeOralLesionWithGemini(capturedImage, {
-        habits: habitsSummary || 'Not reported',
-      });
+      const args = isSampleImage ? [capturedImage, [], ''] : [capturedImage, JSON.parse(symptomKey), habitsSummary];
+      if (confirmedOral || isSampleImage) args.push({confirmed:true, outline, reportedSite});
+      const output = await screenOnDevice(...args);
       if (version !== photoVersion.current) return;
-      if (!isValidOralScreeningReport(result)) {
-        const err = new Error('The screening service returned an incomplete report. Please retry.');
-        err.code = 'INVALID_REPORT';
-        throw err;
+      setLocalResult(confirmedOral && !isSampleImage ? {
+        ...output,report:{...output.report,observations}
+      } : output);
+      if (hasOfflineModel && (output.experimentalLabel || output.vision?.classifierError)) {
+        setModelState(output.experimentalLabel ? 'ready' : 'failed');
       }
-      setGeminiResult({ ...result, reportedHistory: habitsSummary || 'History unreported' });
     } catch (error) {
-      if (version !== photoVersion.current) return;
-      if (['NETWORK_OFFLINE','AI_NETWORK_BLOCKED','AI_PROVIDER_BUSY','AI_TIMEOUT','AI_RATE_LIMITED','AI_UNAVAILABLE'].includes(error.code)) {
-        await runLocal();
-      } else setAnalysisError(getOralScreeningErrorMessage(error));
+      if (version === photoVersion.current) setAnalysisError(
+        /^(Image too small|Too dark|Too much glare|Low detail|Invalid model)/.test(error.message)
+          ? error.message : 'Unable to prepare an offline report. Retake the photo or choose a different image.');
     } finally {
       if (version === photoVersion.current) setAnalyzing(false);
     }
@@ -446,7 +416,7 @@ export default function InlineOralScreeningSection({
   const sectionHeading =
     title ||
     (language === 'te'
-      ? `${sectionNumber}. ఏఐ నోటి క్యావిటీ స్క్రీనింగ్ (ఫోటో & జెమిని ఏఐ విశ్లేషణ)`
+      ? `${sectionNumber}. ఏఐ నోటి క్యావిటీ స్క్రీనింగ్ (ఆఫ్‌లైన్ ఫోటో పరిశీలన)`
       : `${sectionNumber}. AI Oral Cavity Screening (Camera / Photo Analysis)`);
 
   return (
@@ -493,7 +463,7 @@ export default function InlineOralScreeningSection({
           <p style={{ margin: '3px 0 0 0', fontSize: compact ? '0.72rem' : '0.8rem', color: '#64748b' }}>
             {language === 'te'
               ? 'నమోదు సమయంలోనే నోటి లోపలి భాగం ఫోటో తీసి లేదా అప్‌లోడ్ చేసి AI సహాయక స్క్రీనింగ్ పొందండి (వైద్య నిర్ధారణ కాదు).'
-              : 'Capture or upload an intraoral photo directly inside this registration form for AI-assisted screening (not a diagnosis).'}
+              : 'Take or upload a photo, confirm the view and record any observed features before generating the draft.'}
           </p>
         </div>
 
@@ -525,7 +495,7 @@ export default function InlineOralScreeningSection({
           lineHeight: 1.45,
         }}
       >
-        <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the mouth. The AI will identify the visible area; a face, selfie, teeth-only photo, or unclear image cannot be used for screening.
+        <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the mouth. Confirm the view yourself. Avoid selfies, teeth-only images and reflections.
       </div>
 
       {!photoConsentGranted && capturedImage && !isSampleImage && (
@@ -912,6 +882,22 @@ export default function InlineOralScreeningSection({
                 </div>
               )}
 
+              {photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
+                <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
+                  onChange={e=>{setObservations({});confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
+                  {language==='te' ? 'ఇది నోటి లోపలి ఫోటో అని ధృవీకరించాను' : 'I verified this is an oral cavity image for the offline report'}</label>
+                {confirmedOral && <label style={{display:'block',marginBlock:8}}>{language==='te'?'ఫోటో తీసిన ప్రాంతం':'Reported anatomical site'} <select value={reportedSite} disabled={analyzing}
+                  onChange={e=>{setSite(e.target.value);setLocalResult(null);}}>
+                  <option value="">Unknown</option>
+                  {dictionary.sub_sites.map(s=><option key={s.id} value={s.id}>{s[language==='te'?'te':'en']}</option>)}
+                </select></label>}
+                {confirmedOral && <details><summary>{language==='te'?'పరిశీలించాల్సిన ప్రాంతాన్ని గుర్తించండి':'Trace a region for colour comparison'}</summary>
+                  <Outline mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
+                    onChange={next=>{setOutline(next);setLocalResult(null);}}/>
+                </details>}
+                {confirmedOral && <ObservedFeatures te={language==='te'} disabled={analyzing}
+                  value={observations} onChange={next=>{setLocalResult(null);setObservations(next);}}/>}
+              </div>}
               <div className="oral-photo-actions">
                 <button
                   type="button"
@@ -936,7 +922,7 @@ export default function InlineOralScreeningSection({
 
                 <button
                   type="button"
-                  onClick={() => handleRunAnalysis()}
+                  onClick={handleRunAnalysis}
                   disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
                   style={{
                     padding: '7px 16px',
@@ -955,46 +941,22 @@ export default function InlineOralScreeningSection({
                 >
                   <Sparkles size={14} />
                   <span>
-                    {analyzing && localMode ? 'Checking on device…' : analyzing
-                      ? language === 'te'
-                        ? 'జెమిని ఏఐ విశ్లేషిస్తోంది...'
-                        : 'Analyzing with Gemini AI...'
-                      : language === 'te'
-                      ? 'ఏఐ నోటి స్క్రీనింగ్ నిర్వహించండి'
-                      : 'Run AI Oral Screening'}
+                    {analyzing ? (language === 'te' ? 'పరిశీలిస్తోంది…' : 'Checking on device…')
+                      : language === 'te' ? 'ఈ పరికరంలో నివేదిక తయారు చేయండి' : 'Generate offline report'}
                   </span>
                 </button>
               </div>
 
-              {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
-                <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
-                  onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
-                  I verified this is an oral cavity image for on-device research screening</label>
-                {confirmedOral && <label style={{display:'block',marginBlock:8}}>Reported anatomical site <select value={reportedSite} disabled={analyzing}
-                  onChange={e=>{setSite(e.target.value);setLocalResult(null);}}>
-                  <option value="">Unknown</option>
-                  {dictionary.sub_sites.map(s=><option key={s.id} value={s.id}>{s[language==='te'?'te':'en']}</option>)}
-                </select></label>}
-                {confirmedOral && <details><summary>Trace a region manually</summary>
-                  <Outline mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
-                    onChange={next=>{setOutline(next);setLocalResult(null);}}/>
-                </details>}
-              </div>}
-              <button type="button" onClick={() => handleRunAnalysis(true)}
-                disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
-                className="oral-device-button">
-                {language === 'te' ? 'ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్ష' : 'Run on device only'}
-              </button>
               {!localResult && (photoConsentGranted || isSampleImage) && <small>
                 {language === 'te' ? 'MedGemma కోసం ముందుగా ఈ పరికరంలో పరీక్ష చేయండి.' :
-                  'Run on device first to check photo quality and access optional MedGemma descriptions.'}
+                  'The report runs locally. Confirm the oral view above to include colour measurements and optional observations.'}
               </small>}
               {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <CheckCircle2 size={14} />
                   <span>
-                    {localResult ? 'Submit registration to save the offline report and photo. Pending uploads sync when you reconnect.' : geminiResult
-                      ? 'Photo and AI screening result are ready and will save with this patient registration.'
+                    {offlineOnly ? (language === 'te' ? 'ఫోటో ఈ పరికరంలోనే ఉంటుంది.' : 'This photo stays on this device.')
+                      : localResult ? 'Submit registration to attach this draft and photo. Pending uploads sync when connected.'
                       : 'Captured oral photo will save with this patient registration.'}
                   </span>
                 </div>
@@ -1017,6 +979,8 @@ export default function InlineOralScreeningSection({
         key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} />}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}
+      {offlineOnly && localResult?.image && (isSampleImage || (photoConsentGranted && confirmedOral)) &&
+        <PrivatePhotoPilot key={localResult.report.id} image={localResult.image}/>}
       {!analyzing && analysisError && (
         <div
           role="alert"
@@ -1034,14 +998,13 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {geminiResult && <SynopticReport sample={isSampleImage} report={geminiResult}/>}
       {researchIntake && import.meta.env.DEV && (
         <ClinicalCorePreview
           key={JSON.stringify([resetKey, researchIntake, isSampleImage])}
           history={researchIntake}
           language={language}
           sample={isSampleImage}
-          report={photoConsentGranted && !isSampleImage ? geminiResult : null}
+          report={null}
         />
       )}
     </div>

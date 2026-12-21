@@ -1728,7 +1728,7 @@ export default function PatientProfileView({
                         <SynopticReport report={srcPatient.aiAssessment} />
                       </div>
                       {srcPatient.aiAssessment.doctorAgreement?.status === 'pending_review' && (
-                        <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Patient-submitted screening awaiting clinician review.</div>
+                        <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Screening awaiting clinician review.</div>
                       )}
                     </div>
                   ) : null}

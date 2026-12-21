@@ -7,6 +7,12 @@ const outline=[{x:0,y:0},{x:.5,y:0},{x:.5,y:.5},{x:0,y:.5}];
 const labels=['NORMAL','BENIGN','OPMD_HIGH_RISK','SUSPICIOUS_MALIGNANCY'];
 const vector=(...data)=>({dims:[1,data.length],data:Float32Array.from(data)});
 const base={rgba,labels,hasGate:true,hasMapper:true};
+it('measures manual outlines without loading private weights or implying a prediction',async()=>{
+  const run=vi.fn();
+  const result=await runVision({run,rgba,labels:[],confirmed:true,outline});
+  expect(result).toMatchObject({oral:'manual',maskSource:'manual',region:{framePercent:25,meanRGB:[72,72,72]},label:null});
+  expect(run).not.toHaveBeenCalled();
+});
 it('abstains on unknown, rejected or malformed oral inputs without running downstream models',async()=>{
   for(const logits of [vector(9,0),vector(0,0),vector(NaN,5),vector(1)]){
     const run=vi.fn(async()=>({logits}));

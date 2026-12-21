@@ -76,8 +76,11 @@ export function offlineAssets({ command, mode }) {
       };
       fs.writeFileSync(path.join(options.dir,'field.webmanifest'),JSON.stringify(manifest));
       const urls = ['/medgemma.html','/samples/sample_buccal.jpg','/field.webmanifest','/index.html','/logo.png',
-        ...(include ? ['/offline-test.html','/samples/sample_tongue.jpg','/samples/sample_normal.jpg'] : []),
-        ...Object.keys(bundle).filter(k=>include ? /\.(js|css|onnx|wasm)$/.test(k) : /\.(js|css)$/.test(k)).map(k=>'/'+k)];
+        '/samples/sample_tongue.jpg','/samples/sample_normal.jpg',
+        ...(include ? ['/offline-test.html'] : []),
+        ...Object.keys(bundle).filter(k=>/\.(js|css|svg|woff2?|png|webp|jpg)$/.test(k) ||
+          /ort-wasm-simd-threaded[-.].*wasm$/.test(k) ||
+          (include && /\.(onnx|wasm)$/.test(k))).map(k=>'/'+k)];
       const code = fs.readFileSync('offlineWorker.js','utf8');
       const hash = createHash('sha256').update(JSON.stringify(urls)+code);
       for (const url of urls) hash.update(fs.readFileSync(path.join(options.dir,url)));

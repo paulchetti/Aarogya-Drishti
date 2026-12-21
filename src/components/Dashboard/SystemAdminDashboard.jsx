@@ -134,11 +134,9 @@ export default function SystemAdminDashboard({
         if (sysState.lastBenchmark) {
           const b = sysState.lastBenchmark;
           setBenchmarkResult({
-            geminiTime: b.primaryModel || 'Configured',
-            geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Not configured',
-            yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
-            yoloConcordance: `${b.rssMemoryMb} MB RSS`,
-            agreementScore: `${b.recordsIndexed} records indexed`,
+            dbTime: `${b.sqliteLatencyMs} ms (SQLite)`,
+            memory: `${b.rssMemoryMb} MB RSS`,
+            recordCount: `${b.recordsIndexed} records`,
             device: `Node.js SQLite Vault • Last Run ${new Date(b.runAt).toLocaleTimeString()}`,
           });
         }
@@ -214,70 +212,20 @@ export default function SystemAdminDashboard({
   ]);
 
   // Dynamic Audit Events State
-  const [auditEvents, setAuditEvents] = useState([
-    {
-      id: 'AUD-99482',
-      time: '15 Apr 2026, 10:42:18',
-      actor: 'dr.sandeep@phc.paderu',
-      role: 'PHC Medical Officer',
-      event: 'Oral Lesion AI Inference (Dual Model)',
-      resource: 'FHIR Observation / OralScan-001248',
-      ip: '10.142.4.18 (Paderu PHC LAN)',
-      status: 'VERIFIED',
-      statusClass: 'normal',
-    },
-    {
-      id: 'AUD-99481',
-      time: '15 Apr 2026, 10:39:04',
-      actor: 'EDGE-NODE-CHINTAPALLI-02',
-      role: 'Automated Sync Agent',
-      event: 'Offline Queue Re-sync (18 Records)',
-      resource: 'SQLite Local Edge DB -> PostgreSQL Cloud',
-      ip: '10.142.12.89 (Cellular Gateway)',
-      status: 'SYNCED',
-      statusClass: 'normal',
-    },
-    {
-      id: 'AUD-99480',
-      time: '15 Apr 2026, 10:31:55',
-      actor: 'dr.ananya@oncology.areahosp',
-      role: 'Oral Oncologist',
-      event: 'Specialist Referral Biopsy Endorsement',
-      resource: 'ABHA M3 Milestone Dispatch',
-      ip: '172.16.8.44 (Area Hosp WAN)',
-      status: 'ENCRYPTED',
-      statusClass: 'follow-up',
-    },
-    {
-      id: 'AUD-99479',
-      time: '15 Apr 2026, 10:20:12',
-      actor: 'GATEWAY-KEYCLOAK-IAM',
-      role: 'Security Service',
-      event: 'ABHA RSA Key Pair Automated Rotation',
-      resource: 'Vault Transit Engine / HSM Slot #4',
-      ip: '10.0.1.5 (Cloud K8s Pod)',
-      status: 'ROTATED',
-      statusClass: 'normal',
-    },
-    {
-      id: 'AUD-99478',
-      time: '15 Apr 2026, 09:58:33',
-      actor: 'unknown-client-probe',
-      role: 'Anonymous IP',
-      event: 'Blocked Unauthorized REST API Ping',
-      resource: 'WAF Filter / Rate-Limiter (429)',
-      ip: '198.51.100.24 (External)',
-      status: 'BLOCKED',
-      statusClass: 'suspicious',
-    },
-  ]);
+  const [auditEvents, setAuditEvents] = useState([]);
+  const eventCounts = [0,0,0];
+  for (const entry of auditEvents) {
+    const text = [entry.event,entry.resource].join(' ');
+    eventCounts[/screen|photo|scan|vision/i.test(text) ? 0 : /sync|backup|node/i.test(text) ? 1 : 2]++;
+  }
+  const eventShares = eventCounts.map(n => auditEvents.length ? Math.round(n*100/auditEvents.length) : 0);
 
   const [auditSearchQuery, setAuditSearchQuery] = useState('');
 
   const sysAdminMenuItems = [
     { name: 'Staff User Accounts', icon: <UserIcon /> },
     { name: 'Security Activity History', icon: <HistoryIcon /> },
-    { name: 'AI System Speed & Accuracy', icon: <AIIcon /> },
+    { name: 'Database performance', icon: <AIIcon /> },
     { name: 'Offline Data Sync', icon: <SettingsIcon /> },
     { name: 'Government Health ID Status', icon: <TargetIcon /> },
     { name: 'Security Keys & Passwords', icon: <WarningIcon /> },
@@ -309,9 +257,9 @@ export default function SystemAdminDashboard({
       cardBorder: 'teal-bottom',
     },
     {
-      title: language === 'te' ? 'నేటి AI స్కాన్లు' : 'AI & Audit Telemetry',
+      title: 'Audit events',
       value: String(auditEvents.length),
-      trend: systemMeta?.geminiConfigured ? 'Gemini Connected' : 'Not configured',
+      trend: 'Audit log',
       trendColor: 'green',
       subtext: systemMeta?.lastBenchmark ? `DB ${systemMeta.lastBenchmark.sqliteLatencyMs}ms` : 'Live Server Events',
       icon: <AIIcon className="w-5 h-5" />,
@@ -348,7 +296,7 @@ export default function SystemAdminDashboard({
       setIsIAMModalOpen(true);
     } else if (navName === 'Security Keys & Passwords' || navName === 'End-to-End Encryption Key Rotation') {
       setIsKeyRotationModalOpen(true);
-    } else if (navName === 'AI System Speed & Accuracy' || navName === 'AI Inference Latency & Model Provenance') {
+    } else if (navName === 'Database performance' || navName === 'Database benchmark') {
       setIsAIBenchmarkModalOpen(true);
     } else if (navName === 'Offline Data Sync' || navName === 'Offline Edge Sync & Queue Diagnostics') {
       setIsEdgeSyncModalOpen(true);
@@ -638,11 +586,9 @@ export default function SystemAdminDashboard({
     setIsBenchmarking(false);
     if (b) {
       setBenchmarkResult({
-        geminiTime: b.primaryModel || 'Configured',
-        geminiConcordance: b.geminiProxyConfigured ? 'Cloud Proxy Online' : 'Not configured',
-        yoloTime: `${b.sqliteLatencyMs} ms (SQLite)`,
-        yoloConcordance: `${b.rssMemoryMb} MB RSS`,
-        agreementScore: `${b.recordsIndexed} records indexed`,
+        dbTime: `${b.sqliteLatencyMs} ms (SQLite)`,
+        memory: `${b.rssMemoryMb} MB RSS`,
+        recordCount: `${b.recordsIndexed} records`,
         device: `Live Server Benchmark • ${new Date(b.runAt).toLocaleTimeString()}`,
       });
       const st = await fetchSystemState();
@@ -734,7 +680,7 @@ export default function SystemAdminDashboard({
             {/* Welcome Banner */}
             <WelcomeBanner
               doctorName={sysAdminName}
-              roleSubtitle={`${sysAdminRole} • Cyber Operations, AI Telemetry & IAM Governance`}
+              roleSubtitle={`${sysAdminRole} • Cyber Operations, Audit history & IAM Governance`}
               regId={sysAdminRegId}
               facility={sysAdminFacility}
               mandal={sysAdminMandal}
@@ -825,12 +771,12 @@ export default function SystemAdminDashboard({
                 className="chart-card"
                 style={{ cursor: 'pointer' }}
                 onClick={() => setIsAIBenchmarkModalOpen(true)}
-                title="Click to run AI Model Latency Benchmark"
+                title="Open database benchmark"
               >
                 <div className="chart-header">
                   <div className="chart-title-wrap">
-                    <h3>AI Model Inference & Latency Profiler</h3>
-                    <p>Edge vs Cloud Execution Time Distribution (Click to benchmark)</p>
+                    <h3>Audit activity</h3>
+                    <p>Select to check database performance</p>
                   </div>
                 </div>
 
@@ -838,36 +784,7 @@ export default function SystemAdminDashboard({
                   <div className="donut-graphic">
                     <svg viewBox="0 0 160 160" className="donut-svg">
                       <circle cx="80" cy="80" r="54" fill="none" stroke="#e2e8f0" strokeWidth="22" />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#8b5cf6"
-                        strokeWidth="22"
-                        strokeDasharray="180 340"
-                        strokeDashoffset="0"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#06b6d4"
-                        strokeWidth="22"
-                        strokeDasharray="110 340"
-                        strokeDashoffset="-180"
-                      />
-                      <circle
-                        cx="80"
-                        cy="80"
-                        r="54"
-                        fill="none"
-                        stroke="#10b981"
-                        strokeWidth="22"
-                        strokeDasharray="50 340"
-                        strokeDashoffset="-290"
-                      />
+                      {eventShares.map((share,index) => <circle key={index} cx="80" cy="80" r="54" fill="none" stroke={['#8b5cf6','#06b6d4','#10b981'][index]} strokeWidth="22" pathLength="100" strokeDasharray={share+' '+(100-share)} strokeDashoffset={-eventShares.slice(0,index).reduce((a,b)=>a+b,0)} />)}
                     </svg>
                     <div className="donut-center-label">
                       <span className="donut-big-num">{auditEvents.length}</span>
@@ -877,33 +794,27 @@ export default function SystemAdminDashboard({
 
                   <div className="donut-legend-col">
                     {(() => {
-                      const aiEvs = auditEvents.filter((e) => /ai|scan|vision|gemini/i.test(`${e.event} ${e.resource}`)).length;
-                      const syncEvs = auditEvents.filter((e) => /sync|edge|backup|node/i.test(`${e.event} ${e.resource}`)).length;
-                      const totalEvs = Math.max(1, auditEvents.length);
-                      const otherEvs = Math.max(0, auditEvents.length - aiEvs - syncEvs);
-                      const pctAi = Math.round((aiEvs / totalEvs) * 100) || 40;
-                      const pctSync = Math.round((syncEvs / totalEvs) * 100) || 30;
-                      const pctCache = Math.max(0, 100 - pctAi - pctSync) || (otherEvs ? Math.round((otherEvs / totalEvs) * 100) : 30);
+                      const [pctAi, pctSync, pctCache] = eventShares;
                       return (
                         <>
                           <div className="donut-legend-row">
                             <div className="donut-legend-left">
                               <span className="d-dot" style={{ backgroundColor: '#8b5cf6' }} />
-                              <span className="d-label">Gemini AI &amp; Auth Operations</span>
+                              <span className="d-label">Photo and screening events</span>
                             </div>
                             <span className="d-percent">{pctAi}%</span>
                           </div>
                           <div className="donut-legend-row">
                             <div className="donut-legend-left">
                               <span className="d-dot" style={{ backgroundColor: '#06b6d4' }} />
-                              <span className="d-label">Edge Nodes &amp; DB Backups</span>
+                              <span className="d-label">Sync and backup events</span>
                             </div>
                             <span className="d-percent">{pctSync}%</span>
                           </div>
                           <div className="donut-legend-row">
                             <div className="donut-legend-left">
                               <span className="d-dot" style={{ backgroundColor: '#10b981' }} />
-                              <span className="d-label">System Audit Events</span>
+                              <span className="d-label">Other audit events</span>
                             </div>
                             <span className="d-percent">{pctCache}%</span>
                           </div>
@@ -1180,7 +1091,7 @@ export default function SystemAdminDashboard({
                 <span className="hero-badge">INFRASTRUCTURE HEALTH</span>
                 <h3 className="hero-title">Zero-Trust Telemetry</h3>
                 <p className="hero-desc">
-                  ABHA Gateway M3 Connected • AES-256 End-to-End Encryption • Dual Cloud-Edge Inference
+                  Access management, audit history and server diagnostics
                 </p>
               </div>
             </div>
@@ -1218,11 +1129,11 @@ export default function SystemAdminDashboard({
                 type="button"
                 className="btn-action-hero teal-grad"
                 onClick={() => handleAction('inspect-ai')}
-                title="AI System Speed & Accuracy"
+                title="Database performance"
               >
                 <div className="btn-left">
                   <Cpu size={16} />
-                  <span>{language === 'te' ? 'AI వేగం & కచ్చితత్వం' : 'AI System Speed & Health'}</span>
+                  <span>Database performance</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1273,10 +1184,10 @@ export default function SystemAdminDashboard({
                 </div>
 
                 <div className="schedule-item" onClick={() => setIsAIBenchmarkModalOpen(true)} style={{ cursor: 'pointer' }}>
-                  <div className="schedule-time" style={{ color: '#8b5cf6' }}>AI</div>
+                  <div className="schedule-time" style={{ color: '#8b5cf6' }}>Local</div>
                   <div className="schedule-info">
-                    <span className="patient-name">Gemini 1.5 + YOLOv8n</span>
-                    <span className="consult-type">Dual Triage • 420ms Latency</span>
+                    <span className="patient-name">Photo screening drafts</span>
+                    <span className="consult-type">Review required</span>
                   </div>
                 </div>
               </div>
@@ -2219,7 +2130,7 @@ export default function SystemAdminDashboard({
       )}
 
       {/* =========================================================================
-          MODAL 3: DUAL AI MODEL BENCHMARKING & LATENCY PROFILER
+          MODAL 3: DATABASE PERFORMANCE
          ========================================================================= */}
       {isAIBenchmarkModalOpen && (
         <div className="dash-modal-backdrop" onClick={() => setIsAIBenchmarkModalOpen(false)}>
@@ -2231,10 +2142,10 @@ export default function SystemAdminDashboard({
                 </div>
                 <div>
                   <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
-                    Dual AI Inference Engine Benchmarking Sandbox
+                    Server performance
                   </h2>
                   <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                    Comparative Profiler: Gemini 1.5 Flash (Cloud) vs YOLOv8n-OralQuant (Edge)
+                    Database response time and server memory
                   </p>
                 </div>
               </div>
@@ -2245,16 +2156,14 @@ export default function SystemAdminDashboard({
 
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                {/* Cloud Model */}
                 <div style={{ background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '10px', padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 800, color: '#6d28d9', fontSize: '0.9rem' }}>Gemini 1.5 Flash (Cloud)</span>
-                    <span style={{ fontSize: '0.72rem', background: '#8b5cf6', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>MULTI-MODAL</span>
+                    <span style={{ fontWeight: 800, color: '#6d28d9', fontSize: '0.9rem' }}>Database</span>
+                    <span style={{ fontSize: '0.72rem', background: '#8b5cf6', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>SERVER</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '8px', lineHeight: 1.5 }}>
-                    <div><strong>Image-screening service:</strong> {systemMeta?.geminiConfigured ? 'Google Gemini Cloud API Proxy' : 'Not configured — image reports unavailable'}</div>
                     <div><strong>SQLite Vault Size:</strong> {systemMeta?.dbSizeKb ?? '--'} KB</div>
-                    <div><strong>Active User Sessions:</strong> {systemMeta?.activeSessions ?? 1}</div>
+                    <div><strong>Active User Sessions:</strong> {systemMeta?.activeSessions ?? '--'}</div>
                     <div><strong>Latest Latency:</strong> {systemMeta?.lastBenchmark?.sqliteLatencyMs ? `${systemMeta.lastBenchmark.sqliteLatencyMs} ms (SQLite)` : 'Click Run below'}</div>
                   </div>
                 </div>
@@ -2262,14 +2171,11 @@ export default function SystemAdminDashboard({
                 {/* Edge Model */}
                 <div style={{ background: '#ecfeff', border: '1px solid #cffafe', borderRadius: '10px', padding: '14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 800, color: '#0e7490', fontSize: '0.9rem' }}>YOLOv8n-OralQuant (Edge)</span>
-                    <span style={{ fontSize: '0.72rem', background: '#06b6d4', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>OFFLINE WASM</span>
+                    <span style={{ fontWeight: 800, color: '#0e7490', fontSize: '0.9rem' }}>Photo review</span>
+                    <span style={{ fontSize: '0.72rem', background: '#06b6d4', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>LOCAL</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '8px', lineHeight: 1.5 }}>
-                    <div><strong>Architecture:</strong> Edge CNN / Feature Pyramids</div>
-                    <div><strong>Quantization:</strong> INT8 (6.2 MB Payload)</div>
-                    <div><strong>Typical Latency:</strong> 70 - 85 ms (Zero Cloud Dependency)</div>
-                    <div><strong>Concordance:</strong> 92.4% (Triage Screening)</div>
+                    <div>On-device photo checks generate drafts for clinician review. Server tests do not measure classification accuracy or device speed.</div>
                   </div>
                 </div>
               </div>
@@ -2281,9 +2187,9 @@ export default function SystemAdminDashboard({
                     ⚡ LIVE BENCHMARK METRICS CAPTURED:
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', color: '#cbd5e1' }}>
-                    <div>Primary Gemini model: <strong style={{ color: '#38bdf8' }}>{benchmarkResult.geminiTime}</strong></div>
-                    <div>YOLOv8n Edge Latency: <strong style={{ color: '#4ade80' }}>{benchmarkResult.yoloTime}</strong></div>
-                    <div>Dual Agreement Concordance: <strong>{benchmarkResult.agreementScore}</strong></div>
+                    <div>Server memory <strong>{benchmarkResult.memory}</strong></div>
+                    <div>Database latency <strong>{benchmarkResult.dbTime}</strong></div>
+                    <div>Indexed records <strong>{benchmarkResult.recordCount}</strong></div>
                     <div>Execution Mode: <strong>{benchmarkResult.device}</strong></div>
                   </div>
                 </div>
@@ -2309,7 +2215,7 @@ export default function SystemAdminDashboard({
                 }}
               >
                 <Zap size={17} />
-                <span>{isBenchmarking ? 'Running Dual Benchmark...' : 'Run Comparative Latency Benchmark'}</span>
+                <span>{isBenchmarking ? 'Checking server...' : 'Run database benchmark'}</span>
               </button>
             </div>
           </div>

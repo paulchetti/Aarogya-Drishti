@@ -426,8 +426,8 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
     specialistName: TERTIARY_SPECIALIST_CENTER.specialistName,
     clinicalRationale:
       details.clinicalRationale ||
-      'Suspicious oral lesion detected on visual examination. Advised tertiary teleconsultation & biopsy.',
-    indicatedProcedures: details.indicatedProcedures || ['4mm Punch Biopsy (Histopathology)', 'CDx Brush Cytology', 'TNM Staging'],
+      'Clinical rationale not recorded.',
+    indicatedProcedures: details.indicatedProcedures || [],
     appointmentDate: details.appointmentDate || 'Tomorrow, 10:30 AM',
     appointmentConfirmed: true,
     status: 'Specialist Review Queued',
@@ -494,8 +494,8 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
 
   if (patient.referral) {
     patient.referral.status = 'Biopsy Endorsed & Authorized';
-    patient.referral.tnmStage = reviewData.tnmStage || 'cT2 N0 M0';
-    patient.referral.biopsyType = reviewData.biopsyType || '4mm Punch Biopsy';
+    patient.referral.tnmStage = reviewData.tnmStage || 'Not assessed';
+    patient.referral.biopsyType = reviewData.biopsyType || 'Procedure not specified';
     if (reviewData.phcAdvice) patient.referral.phcAdvice = reviewData.phcAdvice;
   }
 
@@ -503,12 +503,12 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   const labId = `LAB-2026-${globalThis.crypto.randomUUID().slice(0, 4).toUpperCase()}`;
   const newInvestigation = {
     id: labId,
-    type: reviewData.biopsyType || '4mm Punch Biopsy',
+    type: reviewData.biopsyType || 'Procedure not specified',
     lab: reviewData.labDestination || 'Area Hospital Paderu Oral Pathology Unit',
     orderedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     status: 'scheduled',
     statusLabel: 'Biopsy Scheduled • Cold-Chain Logistics Dispatched',
-    tnmStage: reviewData.tnmStage || 'cT2 N0 M0',
+    tnmStage: reviewData.tnmStage || 'Not assessed',
     specialistSignedBy: signedSpecialistName,
     regId: signedSpecialistReg,
     reportPending: true,
@@ -564,14 +564,14 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
     actor: signedSpecialistName,
     regId: signedSpecialistReg,
     action: 'Tertiary Oncological Review & Biopsy Endorsement',
-    details: `AJCC TNM Staging: ${reviewData.tnmStage || 'cT2 N0 M0'}. Authorized ${newInvestigation.type}. Digitally e-signed (${signedSpecialistReg}).`,
+    details: `AJCC TNM Staging: ${reviewData.tnmStage || 'Not assessed'}. Authorized ${newInvestigation.type}. Digitally e-signed (${signedSpecialistReg}).`,
   });
 
   savePatientObject(patient);
   pushNotification({
     recipientRole: 'phc_officer',
     title: `Biopsy Endorsed: ${patient.name}`,
-    message: `${signedSpecialistName} ordered ${newInvestigation.type} (${reviewData.tnmStage || 'cT2 N0 M0'}).`,
+    message: `${signedSpecialistName} ordered ${newInvestigation.type} (${reviewData.tnmStage || 'Not assessed'}).`,
     category: 'biopsy',
     severity: 'high',
     linkTarget: 'lab_orders',

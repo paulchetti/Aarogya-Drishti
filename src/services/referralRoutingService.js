@@ -1637,8 +1637,8 @@ export function initiateSpecialistReferral(patientId, referralDetails) {
     specialistName: TERTIARY_SPECIALIST_CENTER.specialistName,
     clinicalRationale:
       referralDetails.clinicalRationale ||
-      'Suspicious oral lesion detected on visual examination and AI review. Advised for tertiary teleconsultation and histopathological punch biopsy.',
-    indicatedProcedures: referralDetails.indicatedProcedures || ['4mm Punch Biopsy (Histopathology)', 'CDx Brush Cytology', 'TNM Staging'],
+      'Clinical rationale not recorded.',
+    indicatedProcedures: referralDetails.indicatedProcedures || [],
     appointmentDate: referralDetails.appointmentDate || '16 Apr 2025, 10:30 AM',
     appointmentConfirmed: true,
     status: 'Specialist Review Queued',
@@ -1699,8 +1699,8 @@ export function updateSpecialistReview(patientId, reviewData) {
 
   if (target.referral) {
     target.referral.status = 'Biopsy Endorsed & Authorized';
-    target.referral.tnmStage = reviewData.tnmStage || 'cT2 N0 M0';
-    target.referral.biopsyType = reviewData.biopsyType || '4mm Punch Biopsy';
+    target.referral.tnmStage = reviewData.tnmStage || 'Not assessed';
+    target.referral.biopsyType = reviewData.biopsyType || 'Procedure not specified';
   }
 
   // Create Diagnostic Investigation
@@ -1709,12 +1709,12 @@ export function updateSpecialistReview(patientId, reviewData) {
 
   const newInvestigation = {
     id: `LAB-2025-${Math.floor(100 + Math.random() * 900)}`,
-    type: reviewData.biopsyType || '4mm Punch Biopsy',
+    type: reviewData.biopsyType || 'Procedure not specified',
     lab: reviewData.labDestination || 'Area Hospital Paderu Oral Pathology Unit',
     orderedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     status: 'scheduled',
     statusLabel: 'Biopsy Scheduled • Cold-Chain Logistics Dispatched',
-    tnmStage: reviewData.tnmStage || 'cT2 N0 M0',
+    tnmStage: reviewData.tnmStage || 'Not assessed',
     specialistSignedBy: signedSpecialistName,
     regId: signedSpecialistReg,
     reportPending: true,

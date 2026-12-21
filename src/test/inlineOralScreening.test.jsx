@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   })),
   syncPatientsFromServer: vi.fn().mockResolvedValue([]),
   getAllPatients: vi.fn(() => []),
-  analyzeOralLesionWithGemini: vi.fn(),
+  screenOnDevice: vi.fn(),
 }));
 
 vi.mock('../services/referralRoutingService.js', async () => {
@@ -32,8 +32,8 @@ vi.mock('../services/referralRoutingService.js', async () => {
   };
 });
 
-vi.mock('../services/geminiOralCancerService.js', () => ({
-  analyzeOralLesionWithGemini: mocks.analyzeOralLesionWithGemini,
+vi.mock('../services/offlineOral', () => ({
+  hasOfflineModel: false, prepareOfflineModel: vi.fn(), screenOnDevice: mocks.screenOnDevice
 }));
 
 import { LanguageProvider } from '../context/LanguageContext.jsx';
@@ -110,11 +110,8 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     mocks.syncPatientsFromServer.mockResolvedValue([]);
     mocks.getAllPatients.mockReset();
     mocks.getAllPatients.mockReturnValue([]);
-    mocks.analyzeOralLesionWithGemini.mockReset();
-    mocks.analyzeOralLesionWithGemini.mockResolvedValue({
-      ...validReport,
-      modelUsed: 'gemini-3.5-flash',
-      timestamp: '2026-11-11T10:00:00.000Z',
+    mocks.screenOnDevice.mockReset().mockResolvedValue({
+      report:{id:'offline',status:'pending_clinician_review',symptoms:[],model:'unavailable'},
     });
   });
 
@@ -144,7 +141,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(screen.getByText(/4\. AI Oral Cavity Screening/i)).toBeInTheDocument();
   });
 
-  it('runs inline AI screening and saves real uploaded oral photo and AI assessment on registration submit', async () => {
+  it('attaches a local photo and pending draft without signing any clinical assessment', async () => {
     const user = userEvent.setup();
     renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
 
@@ -158,64 +155,28 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     const fakePhoto = new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' });
     await user.upload(fileInput, fakePhoto);
 
-    expect(screen.queryByLabelText(/I confirm this is a close-up image/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Select Oral Cavity Anatomical Site/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
-
-    expect(mocks.analyzeOralLesionWithGemini).toHaveBeenCalledTimes(1);
-    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).toEqual({ habits: expect.any(String) });
-    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).not.toHaveProperty('site');
-    const history = mocks.analyzeOralLesionWithGemini.mock.calls[0][1].habits;
-    expect(history).toContain('I smoke beedis or cigarettes');
-    expect(history).toContain('Reported symptom: A white patch');
-    expect(history).not.toContain('A red patch');
-    expect(await screen.findByRole('heading', { name: /Oncology Triage/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name:'Clinical parameters'})).toBeInTheDocument();
-    expect(screen.queryByText('Quick pre-scan checks')).toBeNull();
-    expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Visual findings for referral' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Critical features present' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Patient-reported symptoms & context' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Biopsy recommendation' })).toBeInTheDocument();
-
-    // Submit the registration form
+    await user.click(screen.getByRole('button', { name: /Generate offline report/i }));
+    await screen.findByRole('heading', {name:/Oncology triage/i});
+    expect(mocks.screenOnDevice).toHaveBeenCalledTimes(1);
+    expect(mocks.screenOnDevice.mock.calls[0][2]).toContain('I smoke beedis or cigarettes');
     await user.click(screen.getByRole('button', { name: /Register & Auto-Route to PHC/i }));
-
-    expect(mocks.registerPatient).toHaveBeenCalledTimes(1);
     const payload = mocks.registerPatient.mock.calls[0][0];
-    expect(payload.oralPhotos).toHaveLength(1);
-    expect(payload.oralPhotos[0].site).toBe('Buccal Mucosa (Cheek)');
-    expect(payload.aiAssessment).toMatchObject({
-      classification: 'OPMD_LOW_RISK',
-      finding: 'suspicious_finding',
-    });
+    expect(payload.oralPhotos[0].offlineReport.status).toBe('pending_clinician_review');
+    expect(payload.aiAssessment).toBeNull();
   });
 
-  it('shows the photo retry message only when analysis rejects the image, not on temporary service errors', async () => {
+  it('requires consent and shows a retake message on failed local quality checks', async () => {
     const user = userEvent.setup();
-    const unsuitableError = new Error('No clear oral-cavity image was detected.');
-    unsuitableError.code = 'UNSUITABLE_ORAL_IMAGE';
-    unsuitableError.status = 422;
-    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(unsuitableError);
+    mocks.screenOnDevice.mockRejectedValueOnce(Error('Too dark. Retake the photo.'));
     renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
-
     const fileInput = document.querySelector('input[type="file"][accept*="image/jpeg"]');
-    await user.upload(fileInput, new File(['photo-bytes'], 'oral.jpg', { type: 'image/jpeg' }));
-    expect(screen.getByRole('button', { name: /Run AI Oral Screening/i })).toBeDisabled();
+    await user.upload(fileInput,new File(['photo-bytes'],'oral.jpg',{type:'image/jpeg'}));
+    const run = await screen.findByRole('button',{name:/Generate offline report/i});
+    expect(run).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /Consent for Oral Photography/i }));
-    await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
-
-    const photoAlert = await screen.findByRole('alert');
-    expect(photoAlert).toHaveTextContent("We couldn't generate a report for this image.");
-    expect(photoAlert).toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
-
-    mocks.analyzeOralLesionWithGemini.mockRejectedValueOnce(new Error('No Gemini API key configured on server.'));
-    await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
-
-    const serviceAlert = await screen.findByRole('alert');
-    expect(serviceAlert).toHaveTextContent(/temporarily unavailable/i);
-    expect(serviceAlert).not.toHaveTextContent('Please try again with a clear, well-lit photo of the inside of the mouth.');
-    expect(serviceAlert).not.toHaveTextContent('Gemini API key');
+    await user.click(run);
+    expect(await screen.findByText(/Too dark. Retake/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Offline screening report')).toBeNull();
   });
 
   it('never attaches sample demo images to patient registration records', () => {

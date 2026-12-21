@@ -32,30 +32,16 @@ export default function InitiateReferralModal({
   const clinicianCtx = getActiveClinicianContext(currentUser);
   const signedDoctorLabel = formatClinicianSignature(currentUser);
   const [priority, setPriority] = useState('urgent');
-  const [clinicalRationale, setClinicalRationale] = useState(
-    patient
-      ? `${patient.name} (${patient.ageSex}) from ${patient.village}, ${patient.mandal} Mandal presents with persistent oral lesion. Habit history: ${patient.exposureHistory?.map((h) => h.label).join(', ') || 'Tobacco chewing'}. Gemini AI triage indicates elevated suspicion. Urgent tele-oncology consult and diagnostic punch biopsy requested.`
-      : ''
-  );
-  const [indicatedWorkups, setIndicatedWorkups] = useState([
-    'Punch Biopsy (Histopathology)',
-    'Brush Cytology Review',
-    'Clinical Staging',
-  ]);
+  const [clinicalRationale, setClinicalRationale] = useState('');
+  const [indicatedWorkups, setIndicatedWorkups] = useState([]);
   const [isSuccess, setIsSuccess] = useState(false);
   const [createdReferral, setCreatedReferral] = useState(null);
 
   useEffect(() => {
     if (!isOpen || !patient) return;
     setPriority('urgent');
-    setClinicalRationale(
-      `${patient.name} (${patient.ageSex}) from ${patient.village}, ${patient.mandal} Mandal presents with persistent oral lesion. Habit history: ${patient.exposureHistory?.map((h) => h.label).join(', ') || 'Tobacco chewing'}. Gemini AI triage indicates elevated suspicion. Urgent tele-oncology consult and diagnostic punch biopsy requested.`
-    );
-    setIndicatedWorkups([
-      'Punch Biopsy (Histopathology)',
-      'Brush Cytology Review',
-      'Clinical Staging',
-    ]);
+    setClinicalRationale('');
+    setIndicatedWorkups([]);
     setIsSuccess(false);
     setCreatedReferral(null);
   }, [isOpen, patient?.id]);

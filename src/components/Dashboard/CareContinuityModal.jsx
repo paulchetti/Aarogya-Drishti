@@ -311,7 +311,7 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
               ))}
             </div>
 
-            {/* AI Model Provenance Box */}
+            {/* Screening limitations */}
             <div
               style={{
                 marginTop: '20px',
@@ -325,9 +325,9 @@ export default function CareContinuityModal({ isOpen, onClose, initialPatient = 
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
                 <ShieldCheck size={14} color="#0d9488" />
-                <strong style={{ color: '#0f172a' }}>AI Model Provenance & Regulatory Notice:</strong>
+                <strong style={{ color: '#0f172a' }}>Screening limitations</strong>
               </div>
-              Model: Gemini 1.5 Flash Vision Multimodal (Oncology Fine-Tuned Weights v2.4) • NOT FOR INDEPENDENT CLINICAL DIAGNOSIS. Photographs and AI suspicion scores supplement, but NEVER substitute for, a qualified clinician-ordered histopathological punch biopsy.
+              On-device photo checks and draft reports require clinician review. A photograph alone cannot confirm a diagnosis.
             </div>
           </div>
         )}

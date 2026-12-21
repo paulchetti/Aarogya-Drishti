@@ -1,4 +1,5 @@
 import {deviceCheck, installed, loadEngine, prepareRuntime, describe, photoPixels} from './deviceMedGemma';
+import {guideLines, selectGuideLine} from './guideHighlight';
 
 export async function screeningModel() {
   const file = await installed(await deviceCheck());
@@ -17,7 +18,7 @@ export function createScreeningRunner() {
     engine = null;
   }
 
-  return async function run(image, signal, progress) {
+  return async function run(image, signal, progress, guideAnswer) {
     if (busy) throw Error('Previous request still finishing.');
     clearTimeout(timer);
     busy = true;
@@ -26,18 +27,27 @@ export function createScreeningRunner() {
       signal.throwIfAborted();
       const file = await screeningModel();
       signal.throwIfAborted();
-      if (!image?.startsWith('data:image/jpeg;base64,')) throw Error('Run the device photo check again.');
-      const bytes = Uint8Array.from(atob(image.split(',')[1]), c => c.charCodeAt(0));
-      const photo = await photoPixels(new Blob([bytes], {type:'image/jpeg'}),512);
+      let photo;
+      if (guideAnswer !== undefined) {
+        if (!guideLines(guideAnswer)) throw Error('Unsupported guide topic.');
+      } else {
+        if (!image?.startsWith('data:image/jpeg;base64,')) throw Error('Run the device photo check again.');
+        const bytes = Uint8Array.from(atob(image.split(',')[1]), c => c.charCodeAt(0));
+        photo = await photoPixels(new Blob([bytes], {type:'image/jpeg'}),512);
+      }
       signal.throwIfAborted();
       if (!engine) {
         const urls = __LITERT_URLS__;
-        if (import.meta.env.PROD) await prepareRuntime(urls,signal);
+        if (import.meta.env.PROD && guideAnswer !== undefined) {
+          const cache = await caches.open('aarogya-medgemma-runtime');
+          for (const url of urls) if (!await cache.match(url)) throw Error('Runtime unavailable');
+        } else if (import.meta.env.PROD) await prepareRuntime(urls,signal);
         const sdk = await import('@litert-lm/core');
         signal.throwIfAborted();
         engine = await loadEngine(sdk,file,new URL('.',new URL(urls[0],location.origin)).href,signal);
       }
       signal.throwIfAborted();
+      if (guideAnswer !== undefined) return await selectGuideLine(engine,guideAnswer,signal);
       progress('describing');
       return await describe(engine,photo,signal,24);
     } catch (error) {
@@ -51,3 +61,7 @@ export function createScreeningRunner() {
 }
 
 export const runScreeningDescription = createScreeningRunner();
+
+export function runGuideHighlight(answer, signal) {
+  return runScreeningDescription(null, signal, null, answer);
+}

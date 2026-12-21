@@ -58,7 +58,6 @@ import {
   ClipboardList,
   MapPin,
   Search,
-  Sparkles,
   ShieldCheck,
   Check,
   FileSpreadsheet,
@@ -145,24 +144,20 @@ export default function SpecialistDashboard({
       ageSex: p.ageSex || `${p.age || 46} / ${p.gender === 'Female' ? 'F' : 'M'}`,
       phc: p.assignedPhc?.name || `${p.mandal || 'Paderu'} PHC`,
       doctor: p.referral?.referringDoctor || p.assignedPhc?.medicalOfficer || 'Attending PHC Doctor',
-      lesion: p.symptoms?.[0]?.label || p.aiAssessment?.classification || 'Oral Mucosal Lesion',
+      lesion: p.symptoms?.[0]?.label || p.aiAssessment?.classification || 'Not recorded',
       risk: p.aiAssessment?.finding === 'suspicious_finding' ? 'High Suspicion' : 'Under Review',
       riskClass: p.aiAssessment?.finding === 'suspicious_finding' ? 'suspicious' : 'under-review',
-      aiConfidence: p.aiAssessment?.concordanceScore != null
-        ? `${p.aiAssessment.concordanceScore}%`
-        : 'Not reported',
+      photoStatus: p.oralPhotos?.[0]?.url ? 'Available' : 'Missing',
       triageDate: p.referral?.referralDate || p.registrationDate || 'Active',
       status: p.status === 'biopsy_endorsed' ? 'Biopsy Endorsed' : 'Urgent Review',
       statusClass: p.status === 'biopsy_endorsed' ? 'follow-up' : 'under-review',
-      habits: p.exposureHistory?.map((h) => h.label).join(', ') || 'Habit history recorded',
-      opening: p.symptoms?.find((s) => s.type === 'trismus')?.label || '30 mm',
-      lesionImg:
-        resolveMediaUrl(p.oralPhotos?.[0]?.url) ||
-        'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=600&q=80',
-      doctorNotes: p.referral?.clinicalRationale || p.aiAssessment?.summaryNarrative || 'Queued for tertiary oncology review.',
+      habits: p.exposureHistory?.map((h) => h.label).join(', ') || 'Not recorded',
+      opening: p.symptoms?.find((s) => s.type === 'trismus')?.label || 'Not recorded',
+      lesionImg: p.oralPhotos?.[0]?.url ? resolveMediaUrl(p.oralPhotos[0].url) : null,
+      doctorNotes: p.referral?.clinicalRationale || 'No referral notes recorded.',
       biopsyEndorsed: p.status === 'biopsy_endorsed',
-      tnmStage: p.referral?.tnmStage || 'cT2 N0 M0',
-      biopsyType: p.referral?.biopsyType || '4mm Punch Biopsy',
+      tnmStage: p.referral?.tnmStage || 'TX NX MX',
+      biopsyType: p.referral?.biopsyType || '',
       labDestination: 'Area Hospital Paderu Oral Pathology Lab',
       _rawPatient: p,
     }));
@@ -287,18 +282,10 @@ export default function SpecialistDashboard({
   // Form State: Active Case Review
   const [reviewFormData, setReviewFormData] = useState({
     activeTab: 'clinical',
-    showAiHeatmap: true,
-    tnmStage: 'cT2 N0 M0',
-    biopsyType: '4mm Punch Biopsy',
+    tnmStage: 'TX NX MX',
+    biopsyType: '',
     labDestination: 'Area Hospital Paderu Histopathology Unit',
-    anesthesia: 'Local Infiltration (2% Lignocaine + 1:200,000 Epinephrine)',
-    prescriptions: [
-      { med: 'Cap. Lycopene 10mg', dose: '1 Capsule Once Daily (Post Meal)', duration: '30 Days' },
-      { med: 'Triamcinolone Acetonide 0.1% Paste', dose: 'Topical Application TDS', duration: '14 Days' },
-      { med: 'Zinc & Vitamin B-Complex with L-Lysine', dose: '1 Tablet Daily', duration: '30 Days' },
-    ],
-    phcAdvice:
-      'Advised strict cessation of reverse smoking (Adda Poga) and Gutkha. Instruct ASHA worker to supervise compliance weekly. Schedule tele-review post-biopsy.',
+    anesthesia: '', prescriptions: [], phcAdvice: '',
   });
 
   // Navigation Click Handler
@@ -368,7 +355,12 @@ export default function SpecialistDashboard({
   // 1. Authorize / Endorse Biopsy Action (Full SQLite Persistence)
   const handleEndorseBiopsy = async (caseItem) => {
     const ptId = caseItem.patientId || caseItem.id;
-    updateSpecialistReview(ptId, {
+    if (!reviewFormData.biopsyType) {
+      setReviewFormData(prev => ({ ...prev, activeTab: 'staging' }));
+      onToast?.('Choose a biopsy type before endorsing.');
+      return;
+    }
+    const updated = updateSpecialistReview(ptId, {
       tnmStage: reviewFormData.tnmStage,
       biopsyType: reviewFormData.biopsyType,
       labDestination: reviewFormData.labDestination,
@@ -378,9 +370,10 @@ export default function SpecialistDashboard({
       specialistRegId: specialistRegId,
     });
 
+    if (!updated) { onToast?.('Could not record the review.'); return; }
     await refreshAllSpecialistData();
     if (onToast) {
-      onToast(`Biopsy, lab order & Rx authorized for ${caseItem.name}! Requisition sent to ${caseItem.phc}.`);
+      onToast(`Biopsy review recorded for ${caseItem.name}.`);
     }
     setSelectedReviewCase(null);
   };
@@ -595,7 +588,7 @@ export default function SpecialistDashboard({
                           <th>{language === 'te' ? 'రోగి పేరు' : 'Patient Name'}</th>
                           <th>{language === 'te' ? 'రిఫర్ చేసిన పీహెచ్‌సీ' : 'Referring PHC'}</th>
                           <th>{language === 'te' ? 'అనుమానిత గాయం' : 'Suspected Lesion'}</th>
-                          <th>{language === 'te' ? 'ఏఐ స్కోరు' : 'AI score'}</th>
+                          <th>{language === 'te' ? 'ఫోటో' : 'Photo'}</th>
                           <th>{language === 'te' ? 'ట్రయాజ్ స్థితి' : 'Triage Status'}</th>
                           <th style={{ textAlign: 'right' }}>{language === 'te' ? 'స్పెషలిస్ట్ చర్య' : 'Specialist Action'}</th>
                         </tr>
@@ -621,7 +614,7 @@ export default function SpecialistDashboard({
                                 {r.risk}
                               </span>
                             </td>
-                            <td style={{ fontWeight: 800, color: '#ea580c' }}>{r.aiConfidence}</td>
+                            <td style={{ fontWeight: 800, color: '#ea580c' }}>{r.photoStatus}</td>
                             <td>
                               <span className={`status-pill ${r.statusClass}`}>{r.status}</span>
                             </td>
@@ -657,17 +650,10 @@ export default function SpecialistDashboard({
                                   setSelectedReviewCase(r);
                                   setReviewFormData({
                                     activeTab: 'clinical',
-                                    showAiHeatmap: true,
-                                    tnmStage: r.tnmStage || 'cT2 N0 M0',
-                                    biopsyType: r.biopsyType || '4mm Punch Biopsy',
+                                    tnmStage: r.tnmStage || 'TX NX MX',
+                                    biopsyType: r.biopsyType || '',
                                     labDestination: r.labDestination || 'Area Hospital Paderu Histopathology Unit',
-                                    anesthesia: 'Local Infiltration (2% Lignocaine + 1:200,000 Epinephrine)',
-                                    prescriptions: [
-                                      { med: 'Cap. Lycopene 10mg', dose: '1 Capsule Once Daily (Post Meal)', duration: '30 Days' },
-                                      { med: 'Triamcinolone Acetonide 0.1% Paste', dose: 'Topical Application TDS', duration: '14 Days' },
-                                      { med: 'Zinc & Vitamin B-Complex with L-Lysine', dose: '1 Tablet Daily', duration: '30 Days' },
-                                    ],
-                                    phcAdvice: `Advised strict cessation of habits for ${r.name}. Instruct ASHA worker to supervise compliance weekly. Biopsy sample to be preserved in 10% neutral formalin.`,
+                                    anesthesia: '', prescriptions: [], phcAdvice: '',
                                   });
                                 }}
                                 style={{
@@ -938,7 +924,7 @@ export default function SpecialistDashboard({
             <div className="citizen-review-tabs" style={{ padding: '16px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', gap: '8px' }}>
                 {[
-                  { key: 'clinical', label: '1. Clinical Presentation & AI Vision', icon: <Eye size={14} /> },
+                  { key: 'clinical', label: '1. Clinical Presentation & Photo Review', icon: <Eye size={14} /> },
                   { key: 'staging', label: '2. TNM Staging & Biopsy Order', icon: <Microscope size={14} /> },
                   { key: 'rx', label: '3. Treatment & Pre-Op Rx', icon: <FileCheck size={14} /> },
                   { key: 'notes', label: '4. Inter-Provider PHC Advisory', icon: <Send size={14} /> },
@@ -971,88 +957,23 @@ export default function SpecialistDashboard({
             </div>
 
             <div className="citizen-review-body" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '18px', maxHeight: '70vh', overflowY: 'auto' }}>
-              {/* TAB 1: Clinical Presentation & AI Vision */}
+              {/* TAB 1: Clinical Presentation & Photo Review */}
               {reviewFormData.activeTab === 'clinical' && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', gap: '16px' }}>
-                  {/* Left: Lesion Photo & AI Segmentation */}
+                  {/* Left: Original oral photograph */}
                   <div style={{ background: '#07191e', borderRadius: '12px', padding: '12px', color: '#fff' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                       <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#f97316' }}>
-                        HIGH-RES ORAL INSPECTION
+                        ORAL PHOTO
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setReviewFormData((prev) => ({ ...prev, showAiHeatmap: !prev.showAiHeatmap }))}
-                        style={{
-                          background: reviewFormData.showAiHeatmap ? '#ea580c' : '#334155',
-                          border: 'none',
-                          color: '#fff',
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          fontSize: '0.72rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <Sparkles size={11} />
-                        <span>AI Heatmap Overlay: {reviewFormData.showAiHeatmap ? 'ON' : 'OFF'}</span>
-                      </button>
                     </div>
 
                     <div style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', height: '220px', background: '#000' }}>
-                      <img
-                        src={selectedReviewCase.lesionImg}
-                        alt="Oral Lesion Inspection"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                      {reviewFormData.showAiHeatmap && (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: '18% 28% 22% 24%',
-                            border: '2px dashed #ea580c',
-                            borderRadius: '8px',
-                            background: 'rgba(234, 88, 12, 0.25)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            padding: '6px',
-                          }}
-                        >
-                          <span
-                            style={{
-                              background: '#dc2626',
-                              color: '#fff',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              fontSize: '0.68rem',
-                              fontWeight: 800,
-                              alignSelf: 'flex-start',
-                            }}
-                          >
-                            AI score: {selectedReviewCase.aiConfidence}
-                          </span>
-                          <span
-                            style={{
-                              background: 'rgba(0,0,0,0.7)',
-                              color: '#f97316',
-                              padding: '2px 4px',
-                              borderRadius: '4px',
-                              fontSize: '0.64rem',
-                              alignSelf: 'flex-end',
-                            }}
-                          >
-                            Focal Margin Induration (8.4mm)
-                          </span>
-                        </div>
-                      )}
+                      {selectedReviewCase.lesionImg ? <img src={selectedReviewCase.lesionImg} alt="Submitted oral photo" style={{width:'100%',height:'100%',objectFit:'contain'}} /> : <p style={{color:'white', padding:16}}>No oral photo recorded.</p>}
                     </div>
 
                     <div style={{ marginTop: '10px', fontSize: '0.75rem', color: '#94a3b8', lineHeight: 1.4 }}>
-                      Gemini 1.5 Flash Vision Segmentation: Localized epithelial thickening with central erythematous erosion.
-                      Margins irregular, indurated. Suggestive of high-grade dysplastic leukoerythroplakia.
+                      Review the original photo and the reported history. Draft findings require confirmation.
                     </div>
                   </div>
 
@@ -1072,7 +993,7 @@ export default function SpecialistDashboard({
                           <span style={{ color: '#ea580c', fontWeight: 700 }}>{selectedReviewCase.opening}</span>
                         </div>
                         <div>
-                          <strong style={{ color: '#475569' }}>Suspected Diagnosis:</strong>{' '}
+                          <strong style={{ color: '#475569' }}>Reported symptom or screening category:</strong>{' '}
                           <span style={{ color: '#0f172a', fontWeight: 700 }}>{selectedReviewCase.lesion}</span>
                         </div>
                         <div>
@@ -1146,7 +1067,7 @@ export default function SpecialistDashboard({
                           }
                           style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                         >
-                          <option value="cT1">cT1 (Lesion ≤ 2 cm, DOI ≤ 5 mm)</option>
+                          <option value="TX">Not assessed</option><option value="cT1">cT1 (Lesion ≤ 2 cm, DOI ≤ 5 mm)</option>
                           <option value="cT2">cT2 (Lesion 2-4 cm, or DOI 5-10 mm)</option>
                           <option value="cT3">cT3 (Lesion &gt; 4 cm, or DOI &gt; 10 mm)</option>
                           <option value="cT4a">cT4a (Moderately advanced local disease)</option>
@@ -1167,7 +1088,7 @@ export default function SpecialistDashboard({
                           }
                           style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                         >
-                          <option value="N0">cN0 (No regional lymph node metastasis)</option>
+                          <option value="NX">Not assessed</option><option value="N0">cN0 (No regional lymph node metastasis)</option>
                           <option value="N1">cN1 (Single ipsilateral node ≤ 3 cm, ENE-)</option>
                           <option value="N2a">cN2a (Single ipsilateral node 3-6 cm)</option>
                           <option value="N2b">cN2b (Multiple ipsilateral nodes ≤ 6 cm)</option>
@@ -1188,7 +1109,7 @@ export default function SpecialistDashboard({
                           }
                           style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                         >
-                          <option value="M0">cM0 (No distant metastasis detected)</option>
+                          <option value="MX">Not assessed</option><option value="M0">cM0 (No distant metastasis detected)</option>
                           <option value="M1">cM1 (Distant metastasis present)</option>
                         </select>
                       </div>
@@ -1210,6 +1131,7 @@ export default function SpecialistDashboard({
                           onChange={(e) => setReviewFormData((prev) => ({ ...prev, biopsyType: e.target.value }))}
                           style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                         >
+                          <option value="">Choose biopsy type</option>
                           <option value="4mm Punch Biopsy">4mm Punch Biopsy (Mucosal Induration)</option>
                           <option value="Incisional Wedge Biopsy">Incisional Wedge Biopsy (Deep Tumors)</option>
                           <option value="Oral CDx Brush Cytology">Oral CDx Brush Cytology (Pre-Malignant Screening)</option>
@@ -1270,6 +1192,7 @@ export default function SpecialistDashboard({
                           </tr>
                         </thead>
                         <tbody>
+                          {!reviewFormData.prescriptions.length && <tr><td colSpan={3}>No medication entered for this review.</td></tr>}
                           {reviewFormData.prescriptions.map((rx, idx) => (
                             <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
                               <td style={{ padding: '8px', fontWeight: 700, color: '#1e293b' }}>{rx.med}</td>
@@ -1284,11 +1207,10 @@ export default function SpecialistDashboard({
 
                   <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '12px' }}>
                     <h4 style={{ margin: '0 0 6px 0', fontSize: '0.82rem', color: '#991b1b' }}>
-                      Addiction De-Addiction Counseling Directives
+                      Patient counselling
                     </h4>
                     <p style={{ margin: 0, fontSize: '0.76rem', color: '#7f1d1d' }}>
-                      Direct instruction for patient {selectedReviewCase.name}: Complete avoidance of Adda Poga (reverse smoking),
-                      commercial gutkha, and chillies. Provide nicotine replacement therapy (NRT 2mg gum) at Koyyuru PHC kiosk.
+                      Document advice given to the patient in the notes section.
                     </p>
                   </div>
                 </div>
@@ -1911,8 +1833,8 @@ export default function SpecialistDashboard({
                     <span>{selectedEmrPatient.mandal || 'ASR District'} • {selectedEmrPatient.village || 'Catchment'}</span>
                   </div>
                   <div>
-                    <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>CHRONIC EXPOSURE</span>
-                    <span style={{ color: '#dc2626', fontWeight: 700 }}>{selectedEmrPatient.primaryRisk || selectedEmrPatient.exposureHistory?.[0]?.label || 'Oral Risk Screening'}</span>
+                    <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>REPORTED HISTORY</span>
+                    <span style={{ color: '#dc2626', fontWeight: 700 }}>{selectedEmrPatient.primaryRisk || selectedEmrPatient.exposureHistory?.[0]?.label || 'Not recorded'}</span>
                   </div>
                 </div>
               </div>

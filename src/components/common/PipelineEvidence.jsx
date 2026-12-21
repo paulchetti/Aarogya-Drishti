@@ -52,9 +52,9 @@ export default function PipelineEvidence({vision,review,te}) {
         :vision.mappingError?'Mapping failed':'No usable mask. Trace an area manually.'}</dd>
       {region && <><dt>Mean image RGB</dt><dd>{region.meanRGB.join(', ')} · Uncalibrated pixels</dd></>}
       <dt>Site and features</dt><dd>{!accepted?'Skipped':vision.mappingError?'Model failed':vision.mapperRan?'Research model ran':'Model unavailable'}</dd>
-      <dt>Classification</dt><dd>{!accepted?'Skipped':vision.classifierError?'Unavailable':vision.label==='INDETERMINATE'?'Indeterminate':'Research model ran'}</dd>
+      <dt>Classification</dt><dd>{!accepted?'Skipped':!vision.label?'Unavailable':vision.label==='INDETERMINATE'?'Indeterminate':'Research model ran'}</dd>
     </dl>
-    {!accepted && <p>{vision.oral==='unverified'?'Verify the oral image and run again to enable the classifier.':'Review or retake the image before further analysis.'}</p>}
+    {!accepted && <p>{vision.oral==='unverified'?'Confirm the oral image and run again to measure a manually traced region.':'Review or retake the image before further analysis.'}</p>}
     {review?.checked && <div data-no-print="true">{decision ? <>
       <strong>Simulated intake only · {decision.tier} · Dictionary {decision.version}</strong>
       {decision.flags.map(f=><p key={f.id}>{f.id} · {f[te?'te':'en']}</p>)}

@@ -91,3 +91,7 @@
   .oral-offline article dl { grid-template-columns:minmax(0,1fr) }
   .oral-offline header>div { min-width:0; max-width:100% }
 }
+.oral-review { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); line-height:1.5; margin-block:12px }
+.oral-synoptic .oral-review article { padding:14px; margin:0; overflow-wrap:anywhere }
+.oral-review p { margin:7px 0 }
+.oral-review small { color:#475569 }

@@ -4,22 +4,19 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {LanguageProvider} from '../context/LanguageContext';
 import Inline, {buildInlinePatientScreeningFields} from '../components/common/InlineOralScreeningSection';
-import {analyzeOralLesionWithGemini} from '../services/geminiOralCancerService';
 import {screenOnDevice} from '../services/offlineOral';
 
-vi.mock('../services/geminiOralCancerService',()=>({analyzeOralLesionWithGemini:vi.fn()}));
 vi.mock('../services/offlineOral',()=>({
   hasOfflineModel:false,prepareOfflineModel:async()=>{},screenOnDevice:vi.fn(),
 }));
 
-it('shows the structured offline draft on a network failure without packaged weights', async()=>{
+it('shows the structured offline draft even when online without packaged weights', async()=>{
   const user = userEvent.setup();
   localStorage.setItem('aarogya_language','en');
-  analyzeOralLesionWithGemini.mockRejectedValueOnce(Object.assign(new Error('Disconnected'),{code:'NETWORK_OFFLINE'}));
   screenOnDevice.mockResolvedValueOnce({report:{status:'pending_clinician_review',model:'unavailable',symptoms:['burning'],history:'Test history'}});
   render(<LanguageProvider><Inline photoConsentGranted habitsSummary="Test history" reportedSymptoms={['burning']}/></LanguageProvider>);
   await user.upload(document.querySelector('input[type=file]'),new File(['test'],'test.jpg',{type:'image/jpeg'}));
-  await user.click(await screen.findByRole('button',{name:/Run AI Oral Screening/}));
+  await user.click(await screen.findByRole('button',{name:/Generate offline report/}));
   await screen.findByText(/No lesion analysis performed/);
   for(const name of [/Clinical parameters/,/Clinical differentials/,/Biopsy recommendation/,/Visual findings for referral/,/Oncology triage/]){
     expect(screen.getByRole('heading',{name})).toBeInTheDocument();
@@ -30,7 +27,7 @@ it('shows the structured offline draft on a network failure without packaged wei
   vi.clearAllMocks();
 });
 
-it('runs offline without calling Gemini, attaches only the pending report and clears on retake',async()=>{
+it('runs offline without network access, attaches only the pending report and clears on retake',async()=>{
   const user=userEvent.setup();
   localStorage.setItem('aarogya_language','en');
   const onChange=vi.fn();
@@ -42,9 +39,8 @@ it('runs offline without calling Gemini, attaches only the pending report and cl
     await waitFor(()=>expect(screen.queryByText(/Preparing offline model/)).not.toBeInTheDocument());
     expect(screen.queryByText(/Offline model ready/)).not.toBeInTheDocument();
     await user.upload(document.querySelector('input[type=file]'),new File(['test'],'test.jpg',{type:'image/jpeg'}));
-    await user.click(await screen.findByRole('button',{name:/Run AI Oral Screening/}));
+    await user.click(await screen.findByRole('button',{name:/Generate offline report/}));
     await screen.findByText(/Offline report · Clinician review needed/);
-    expect(analyzeOralLesionWithGemini).not.toHaveBeenCalled();
     const saved=buildInlinePatientScreeningFields(onChange.mock.lastCall[0]);
     expect(saved.aiAssessment).toBeNull();
     expect(saved.oralPhotos[0].offlineReport).toEqual(report);

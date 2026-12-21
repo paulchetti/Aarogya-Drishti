@@ -43,10 +43,9 @@ self.addEventListener('fetch', event => {
   if (!shell && (!assets.includes(url.pathname) || url.search)) return;
   const cached = async key => (await caches.open(cacheName)).match(key);
   if (shell) {
-    // Keep the production site current. Use its cached shell only on network failure.
-    event.respondWith(assets.includes('/offline-test.html')
-      ? cached('/index.html').then(hit=>hit || fetch(request))
-      : fetch(request).catch(()=>cached('/index.html')));
+    // Serve the same build as the cached chunks. This also works on a connected
+    // phone with no usable mobile data. Worker updates replace the complete set.
+    event.respondWith(cached('/index.html').then(hit=>hit || fetch(request)));
   } else {
     event.respondWith(cached(url.pathname).then(hit=>hit || fetch(request)));
   }

@@ -1,4 +1,5 @@
 import OfflineSummary from './components/common/OfflineSummary';
+import FieldScreening, { FieldEntry } from './components/common/FieldScreening';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLanguage } from './context/LanguageContext';
 import Header from './components/Header';
@@ -31,6 +32,16 @@ import { changeEmployeePasswordAsync } from './services/employeeAuthService';
 import { syncPatientsFromServer } from './services/referralRoutingService';
 
 export default function App() {
+  const [field, setField] = useState(() => window.location.hash === '#offline');
+  useEffect(() => {
+    const navigate = () => setField(window.location.hash === '#offline');
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+  return field ? <FieldScreening /> : <Portal />;
+}
+
+function Portal() {
   const [initialSession] = useState(() => restoreActiveSession());
   const [mode, setMode] = useState('login');
   const [demoMode, setDemoModeState] = useState(() => getDemoMode());
@@ -695,6 +706,7 @@ export default function App() {
     if (authStatus === 'checking') {
       return (
         <main className="page-shell">
+          <FieldEntry />
           <p role="status" aria-live="polite">
             {language === 'te' ? 'మీ సురక్షిత సెషన్‌ను ధృవీకరిస్తోంది…' : 'Verifying your secure session…'}
           </p>
@@ -868,6 +880,7 @@ export default function App() {
   return (
     <main className="page-shell">
       <Header />
+      <FieldEntry />
 
       {import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
         <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer" style={{ alignSelf: 'center', color: '#0f766e' }}>
@@ -877,7 +890,7 @@ export default function App() {
       {typeof __ORAL_ASSETS__ !== 'undefined' && (
         <a href="/offline-test.html" style={{ alignSelf:'center',color:'#0f766e' }}>Test offline screening with a sample</a>
       )}
-      <a href="/medgemma.html" style={{alignSelf:"center",color:"#0f766e"}}>Offline photo check &amp; MedGemma research</a>
+      <a href="/medgemma.html" style={{alignSelf:"center",color:"#0f766e"}}>Optional MedGemma device setup</a>
       <OfflineSummary />
       <AuthCard
         mode={mode}

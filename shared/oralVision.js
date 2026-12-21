@@ -80,6 +80,7 @@ export async function runVision({run,labels,rgba,hasGate,hasMapper,confirmed=fal
   }
   result.region=describeRegion(mask,rgba);
   if(result.region) result.mask=mask;
+  if(!labels?.length) return result;
   try {
     const logits=values((await run('classifier')).logits,[1,labels.length]);
     result.label=winner(logits,labels,.7) || 'INDETERMINATE';

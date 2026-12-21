@@ -6,20 +6,19 @@ import {LanguageProvider} from '../context/LanguageContext';
 import Inline from '../components/common/InlineOralScreeningSection';
 import * as device from '../services/deviceMedGemma';
 import {screenOnDevice} from '../services/offlineOral';
-import {analyzeOralLesionWithGemini} from '../services/geminiOralCancerService';
 import {createScreeningRunner} from '../services/screeningMedGemma';
 
 vi.mock('@litert-lm/core',()=>({}));
 vi.mock('../services/deviceMedGemma',()=>({
   deviceCheck:vi.fn(),installed:vi.fn(),loadEngine:vi.fn(),prepareRuntime:vi.fn(),describe:vi.fn(),photoPixels:vi.fn(),
 }));
-vi.mock('../services/geminiOralCancerService',()=>({analyzeOralLesionWithGemini:vi.fn()}));
 vi.mock('../services/offlineOral',()=>({hasOfflineModel:false,screenOnDevice:vi.fn(),prepareOfflineModel:vi.fn()}));
 
 const image = 'data:image/jpeg;base64,AAAA';
 const report = {id:'draft',status:'pending_clinician_review',cards:[],symptoms:[]};
 const engine = {close:vi.fn(async()=>{})};
 beforeEach(()=>{
+  vi.stubGlobal('fetch',vi.fn());
   localStorage.setItem('aarogya_language','en');
   vi.stubGlobal('__LITERT_URLS__',['/runtime/sdk.js']);
   screenOnDevice.mockResolvedValue({image,report});
@@ -35,7 +34,7 @@ async function setup(){
   const change=vi.fn();
   render(<LanguageProvider><Inline photoConsentGranted onScreeningChange={change}/></LanguageProvider>);
   await user.upload(document.querySelector('input[type=file]'),new File(['test'],'test.jpg',{type:'image/jpeg'}));
-  await user.click(await screen.findByRole('button',{name:'Run on device only'}));
+  await user.click(await screen.findByRole('button',{name:'Generate offline report'}));
   return {user,change};
 }
 
@@ -48,7 +47,7 @@ it('requires permission and keeps the description out of the report and cloud',a
   await user.click(permission);
   await user.click(button);
   await screen.findByText('Even lighting.');
-  expect(analyzeOralLesionWithGemini).not.toHaveBeenCalled();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
   expect(change.mock.lastCall[0]).toMatchObject({offlineReport:report,aiResult:null});
   expect(JSON.stringify(change.mock.calls)).not.toContain('Even lighting.');
   await user.click(permission);
@@ -74,7 +73,7 @@ it('preserves the offline draft when model storage is empty',async()=>{
   const {change}=await setup();
   await screen.findByText(/not installed in this browser/);
   expect(change.mock.lastCall[0].offlineReport).toEqual(report);
-  expect(analyzeOralLesionWithGemini).not.toHaveBeenCalled();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
 it('never passes an image that failed the quality check to MedGemma',async()=>{

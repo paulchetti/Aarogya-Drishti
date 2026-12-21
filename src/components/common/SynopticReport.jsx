@@ -34,7 +34,10 @@ export default function SynopticReport({ report, sample }) {
   const list = (items) => <ul>{[...new Set(items || [])].map((item) => <li key={item}>{item}</li>)}</ul>;
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
-    <ReportPrint sample={sample}/>
+    <ReportPrint sample={sample} createdAt={report.timestamp}/>
+    <p style={{fontWeight:700, color:'#854d0e'}}>AI screening draft · Clinician review required</p>
+    {typeof report.modelUsed === 'string' && <p>Analysis model · {report.modelUsed}</p>}
+    {limited && <p role="alert">Unable to assess this photo reliably. {report.imageRejectionReason && report.imageRejectionReason !== 'None' ? report.imageRejectionReason : 'Request an in-person review.'}</p>}
     <header data-tier={limited ? 'unknown' : urgent ? 'urgent' : report.urgency}>
       <div><AlertTriangle /><span><small>Triage &amp; referral urgency</small><strong>{tier}</strong></span></div>
       <div className="oral-criticality" data-severity={overallSeverity}><span className="oral-severity-dot" aria-hidden="true" /><span><small>Visual criticality</small><strong>{severityLabel[overallSeverity]}</strong><small>Colour-coded visual screening result</small></span></div>
@@ -46,25 +49,25 @@ export default function SynopticReport({ report, sample }) {
         <dt>Anatomical sub-site</dt><dd>{report.anatomicalSite}</dd>
         <dt>OPMD mapping</dt><dd>{limited ? 'Indeterminate on this view.' : report.opmdMapping || 'Mapping unavailable for this report.'}</dd>
       </dl></article>
-      <article><h4><List />Clinical differentials (not diagnoses)</h4>{list(report.possibleConditions || report.differentialConsiderations)}</article>
+      <article><h4><List />Clinical differentials (not diagnoses)</h4>{limited ? <p>Insufficient evidence for a differential.</p> : list(report.possibleConditions || report.differentialConsiderations)}</article>
       <article className="oral-biopsy-recommendation" data-recommended={biopsyRecommended}><h4><FileText />Biopsy recommendation</h4>
         {biopsyRecommended ? <dl>
-          <dt>Diagnostic step</dt><dd>Urgent specialist-selected incisional biopsy</dd>
+          <dt>Diagnostic step</dt><dd>Specialist assessment to determine whether a biopsy is needed</dd>
           <dt>Referral specialty</dt><dd>Oral and maxillofacial surgery / ENT head and neck</dd>
-          <dt>Sampling approach</dt><dd>Representative viable tissue selected after in-person examination</dd>
+          <dt>Sampling approach</dt><dd>To be determined during clinical examination</dd>
           <dt>Pathology status</dt><dd>Histopathology required for definitive diagnosis</dd>
         </dl> : <p>No urgent biopsy recommendation is generated from this visual screen. The treating clinician determines follow-up, referral, or biopsy after examination.</p>}
         <small>The photograph cannot determine the exact biopsy site or replace clinical examination.</small>
       </article>
     </div><article className="oral-rubric"><h4><Award />Visual findings for referral</h4><div className="oral-indicator-groups">
-      <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>No escalation-driving visual feature identified from this image.</p>}</section>
+      <section className="oral-indicator-group" data-group="critical"><h5>Critical features present</h5>{escalationIndicators.length ? <ul>{escalationIndicators.map(({ key, label, severity, rationale }) => <li key={key} title={rationale}><span className="oral-severity-dot" data-severity={severity} aria-hidden="true" />{label}</li>)}</ul> : <p>{limited ? 'Visual features could not be assessed.' : 'No escalation-driving visual feature identified from this image.'}</p>}</section>
       <section className="oral-indicator-group" data-group="context"><h5>Patient-reported symptoms &amp; context</h5>{reportedSymptoms.length ? <ul>{reportedSymptoms.map((item) => <li key={item}><span className="oral-severity-dot" data-severity="yellow" aria-hidden="true" />{item.replace(/^reported symptom:\s*/i, '')}</li>)}</ul> : <p>No patient-reported symptoms were recorded.</p>}{reportedExposures.length > 0 && <p className="oral-context-exposures"><strong>Reported context:</strong> {reportedExposures.join('; ')}</p>}<p className="oral-context-note">These symptoms can be associated with irritation or mucosal disease, but their cause cannot be determined from a photograph and requires clinical examination.</p></section>
     </div>
       <section style={{ marginTop: 14 }}><h4><FileText />Oncology Triage</h4>
         <Observations subjective={report.reportedHistory}
           objective={<>{report.clinicalObservation || report.clinicalCaseDescription} {report.imageRejectionReason !== 'None' && report.imageRejectionReason}</>}
-          assessment={<>{report.clinicalImpression} {report.warningSigns?.join(' ')}</>}
-          plan={list(report.clinicalActionPlan)}/>
+          assessment={limited ? 'Indeterminate. Clinician review required.' : <>{report.clinicalImpression} {report.warningSigns?.join(' ')}</>}
+          plan={limited ? 'Arrange clinician review and obtain a clearer image if possible.' : list(report.clinicalActionPlan)}/>
       </section></article></div>
     <section className="oral-severity-legend" aria-label="Visual criticality colour legend"><strong>Visual criticality legend</strong><span><i data-severity="red" />Red: critical - urgent specialist review</span><span><i data-severity="yellow" />Yellow: concern - clinician review needed</span><span><i data-severity="green" />Green: no high-risk visual feature - routine review</span></section>
     <footer><Info />Visual screening only - cannot assess induration (palpation), lesion chronicity, or cervical lymph nodes. Not a diagnostic test; biopsy is required for confirmation.</footer>

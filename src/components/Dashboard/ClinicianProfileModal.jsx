@@ -175,7 +175,7 @@ export default function ClinicianProfileModal({
                     { title: 'Live Clinical Directory & Teleconsultation', desc: 'Can join & invite clinicians into encrypted WebRTC calls' },
                   ]
                 : [
-                    { title: 'Oral Pre-Cancer Triage & AI Screening Sign-Off', desc: 'Authorized to review clinical oral photos & sign Gemini visual assessments' },
+                    { title: 'Oral screening review', desc: 'Review oral photographs and screening drafts' },
                     { title: 'Tertiary Tele-Oncology Referral & Biopsy Authorization', desc: 'Escalates high-suspicion cases directly to Area Hospital Paderu specialist queue' },
                     { title: 'Prescriptions, Lab Orders & Care Continuity Logging', desc: 'Manages patient EHR documents, OPD slots, and follow-up navigation' },
                   ]

@@ -1,4 +1,5 @@
 import {inspectFrame} from './photoQuality';
+import {measureAppearance} from './oralReview';
 export {inspectFrame};
 import {runVision} from '../../shared/oralVision.js';
 import { dictionary } from '../../aarogya-drishti-ai/src/dictionary.ts';
@@ -66,7 +67,7 @@ export async function screenOnDevice(source, symptoms = [], history = '', {confi
     ctx.drawImage(photo,0,0,size,size);
     return ctx.getImageData(0,0,size,size).data;
   };
-  const quality=inspectFrame(pixels(256),256,256);
+  const quality={...inspectFrame(pixels(256),256,256),width:photo.naturalWidth,height:photo.naturalHeight};
   if (quality.issue) throw Error(quality.issue+' Retake the photo.');
   const rgba=pixels(128);
   let tensor;
@@ -80,11 +81,15 @@ export async function screenOnDevice(source, symptoms = [], history = '', {confi
     }
   });
   const experimentalLabel=vision.label;
+  const appearance = ['manual','model accepted'].includes(vision.oral)
+    ? measureAppearance(rgba,vision.maskSource==='manual' ? vision.mask : null) : null;
   // Keep unvalidated output out of the record and any automated routing.
   const report={
     id:crypto.randomUUID(), status:'pending_clinician_review', createdAt:new Date().toISOString(),
     model:experimentalLabel ? assets.model.split('/').pop() : 'unavailable',
     dictionaryVersion:dictionary.version, history, symptoms,
+    ...(appearance ? {appearance} : {}),
+    ...(vision.maskSource==='manual' && vision.region ? {region:vision.region} : {}),
     ...(confirmed && ['manual','model accepted'].includes(vision.oral) &&
       dictionary.sub_sites.some(s=>s.id===reportedSite) ? {reportedSite} : {}),
     cards:relatedCards(symptoms).map(card=>card.id), quality,
