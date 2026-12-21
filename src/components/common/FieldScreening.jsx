@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import Header from '../Header';
-import InlineOralScreeningSection from './InlineOralScreeningSection';
+import InlineOralScreeningSection from './FieldPhotoSection';
 import OfflineGuide from './OfflineGuide';
 import OfflineReady from './OfflineReady';
 

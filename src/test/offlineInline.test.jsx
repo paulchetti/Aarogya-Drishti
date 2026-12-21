@@ -3,7 +3,7 @@ import {it, expect, vi} from 'vitest';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {LanguageProvider} from '../context/LanguageContext';
-import Inline, {buildInlinePatientScreeningFields} from '../components/common/InlineOralScreeningSection';
+import Inline, {buildInlinePatientScreeningFields} from '../components/common/FieldPhotoSection';
 import {screenOnDevice} from '../services/offlineOral';
 
 vi.mock('../services/offlineOral',()=>({

@@ -126,7 +126,7 @@ export function createApp() {
         persistence: getSupabasePersistenceStatus(),
         employeesCount: empCnt,
         patientsCount: ptCnt,
-        screeningMode: 'device',
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
         uptimeSeconds: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
       });

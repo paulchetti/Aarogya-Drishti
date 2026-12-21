@@ -399,6 +399,20 @@ export async function runSystemBenchmark() {
   return res.ok && res.data?.success ? res.data.benchmark : null;
 }
 
+export async function fetchAiChatHistory(patientId = '') {
+  const qs = patientId ? `?patientId=${encodeURIComponent(patientId)}` : '';
+  const res = await apiRequest(`/ai/chat${qs}`);
+  return res.ok && res.data?.success ? res.data.messages || [] : [];
+}
+
+export async function sendAiChatMessage({ message, patientContext = null, language = 'en' }) {
+  const res = await apiRequest('/ai/chat', {
+    method: 'POST',
+    body: { message, patientContext, language },
+  });
+  return res.ok && res.data?.success ? res.data : null;
+}
+
 export async function fetchClinicalChat({ channel = '', patientId = '' } = {}) {
   const params = new URLSearchParams();
   if (channel) params.set('channel', channel);

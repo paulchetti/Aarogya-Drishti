@@ -276,7 +276,7 @@ router.get('/admin/system-state', requireRole('system_admin', 'district_admin'),
     lastBackup,
     lastBenchmark,
     dbSizeKb: Math.round((dbSizeBytes / 1024) * 10) / 10,
-    screeningMode: 'device',
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     activeSessions: db.prepare('SELECT COUNT(*) AS cnt FROM sessions').get().cnt,
     auditCount: db.prepare('SELECT COUNT(*) AS cnt FROM audit_logs').get().cnt,
   });
@@ -332,12 +332,14 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
   const docCnt = db.prepare('SELECT COUNT(*) AS cnt FROM ehr_documents').get().cnt;
   const dbQueryMs = Math.max(1, Math.round(Number(process.hrtime.bigint() - startNs) / 1e5) / 10);
   const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  const geminiReady = Boolean(process.env.GEMINI_API_KEY);
 
   const benchmark = {
     runAt: new Date().toISOString(),
     runBy: req.auth.user.name,
     sqliteLatencyMs: dbQueryMs,
-    primaryModel: 'On-device report draft',
+    geminiProxyConfigured: geminiReady,
+    primaryModel: geminiReady ? 'Gemini (configured)' : 'Not configured',
     rssMemoryMb: memMb,
     recordsIndexed: ptCnt + docCnt,
   };
@@ -347,7 +349,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
     actor: `${req.auth.user.name} (${req.auth.user.regId})`,
     role: 'System Administrator',
     event: `Executed System Diagnostics & AI Benchmark`,
-    resource: `SQLite ${dbQueryMs}ms • Memory ${memMb} MB • On-device screening`,
+    resource: `SQLite ${dbQueryMs}ms • Memory ${memMb} MB • Gemini ${geminiReady ? 'Ready' : 'Offline'}`,
     ip: getClientIp(req),
     status: 'BENCHMARKED',
     statusClass: 'normal',

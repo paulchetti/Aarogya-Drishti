@@ -16,6 +16,7 @@ it('keeps every guide topic aligned in both languages and declines prescription 
 
 it('answers locally and clears the conversation on context change',()=>{
   localStorage.setItem('aarogya_language','en');
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
   const fetch = vi.spyOn(window,'fetch').mockRejectedValue(new Error('offline'));
   try {
     const view=id=><LanguageProvider><AIChatBot activePatient={{id}}/></LanguageProvider>;
@@ -28,7 +29,7 @@ it('answers locally and clears the conversation on context change',()=>{
     rerender(view('b'));
     expect(screen.queryByText(/Get consent/)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
-  }finally{fetch.mockRestore();}
+  }finally{fetch.mockRestore();online.mockRestore();}
 });
 
 it('allows only a valid local sentence index and rejects arbitrary prompts',async()=>{

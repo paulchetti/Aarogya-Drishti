@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { LanguageProvider } from '../context/LanguageContext';
 
-vi.mock('../components/common/InlineOralScreeningSection', () => ({
+vi.mock('../components/common/FieldPhotoSection', () => ({
   default: ({offlineOnly, photoConsentGranted, reportedSymptoms, habitsSummary}) =>
     <output>{JSON.stringify({offlineOnly, photoConsentGranted, reportedSymptoms, habitsSummary})}</output>,
 }));

@@ -3,7 +3,7 @@ import {it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {render, screen, act} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {LanguageProvider} from '../context/LanguageContext';
-import Inline from '../components/common/InlineOralScreeningSection';
+import Inline from '../components/common/FieldPhotoSection';
 import * as device from '../services/deviceMedGemma';
 import {screenOnDevice} from '../services/offlineOral';
 import {createScreeningRunner} from '../services/screeningMedGemma';
