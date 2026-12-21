@@ -1,7 +1,16 @@
 import {deviceCheck, installed, loadEngine, prepareRuntime, describe, photoPixels} from './deviceMedGemma';
 import {guideLines, selectGuideLine} from './guideHighlight';
 
+// Only the app served by the local desktop engine may call its API. A hosted
+// web page never probes the user's loopback interface or transmits the photo.
+export const desktopVision = globalThis.location?.origin === 'http://127.0.0.1:8765';
+
 export async function screeningModel() {
+  if (desktopVision) {
+    const response = await fetch('/status',{cache:'no-store'});
+    if (!response.ok || !(await response.json()).ready) throw Error('Local model is starting. Recheck in a moment.');
+    return null;
+  }
   const file = await installed(await deviceCheck());
   if (!file) throw Error('MedGemma is not installed in this browser.');
   return file;
@@ -27,6 +36,22 @@ export function createScreeningRunner() {
       signal.throwIfAborted();
       const file = await screeningModel();
       signal.throwIfAborted();
+      if (desktopVision) {
+        if (guideAnswer !== undefined) throw Error('Guide highlighting requires a browser model.');
+        if (!image?.startsWith('data:image/jpeg;base64,')) throw Error('Run the photo check again.');
+        progress('describing');
+        const response = await fetch('/analyze', {
+          method:'POST', signal, cache:'no-store', redirect:'error', credentials:'omit',
+          headers:{'Content-Type':'image/jpeg','X-Deidentified':'yes'},
+          body:Uint8Array.from(atob(image.split(',')[1]),c=>c.charCodeAt(0)),
+        });
+        if (!response.ok) throw Error('Local output withheld.');
+        const data = await response.json();
+        if (data.researchOnly !== true || typeof data.description !== 'string' || !data.description.trim()) {
+          throw Error('Local output withheld.');
+        }
+        return data.description;
+      }
       let photo;
       if (guideAnswer !== undefined) {
         if (!guideLines(guideAnswer)) throw Error('Unsupported guide topic.');
@@ -49,7 +74,7 @@ export function createScreeningRunner() {
       signal.throwIfAborted();
       if (guideAnswer !== undefined) return await selectGuideLine(engine,guideAnswer,signal);
       progress('describing');
-      return await describe(engine,photo,signal,24);
+      return await describe(engine,photo,signal,128);
     } catch (error) {
       if (!signal.aborted && !error.message?.includes('withheld')) release();
       throw error;

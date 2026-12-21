@@ -81,8 +81,9 @@ export async function screenOnDevice(source, symptoms = [], history = '', {confi
     }
   });
   const experimentalLabel=vision.label;
-  const appearance = ['manual','model accepted'].includes(vision.oral)
-    ? measureAppearance(rgba,vision.maskSource==='manual' ? vision.mask : null) : null;
+  // Descriptive pixel values need no assertion about the subject of the photo.
+  const traced = vision.maskSource==='manual' && vision.mask;
+  const appearance = (traced && measureAppearance(rgba,traced)) || measureAppearance(rgba);
   // Keep unvalidated output out of the record and any automated routing.
   const report={
     id:crypto.randomUUID(), status:'pending_clinician_review', createdAt:new Date().toISOString(),

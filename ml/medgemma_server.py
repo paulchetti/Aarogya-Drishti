@@ -10,6 +10,7 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -69,7 +70,8 @@ async def private(request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'unsafe-inline'; media-src 'self' blob:; "
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; "
+        "img-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     )
     response.headers["Permissions-Policy"] = "camera=(self), microphone=()"
@@ -97,12 +99,17 @@ def descriptive_only(text):
         r"\b(?:abnormal\w*|normal\w*|healthy|disease\w*|lesions?|cancer\w*|diagnos\w*|"
         r"benign|malignan\w*|risks?|referr\w*|treat\w*|consult\w*|recommend\w*|"
         r"infection\w*|cavit(?:y|ies)|caries|gingivitis|patholog\w*|suspicious|"
-        r"ulcers?|concerning|evidence of|signs of)\b", re.I)
+        r"ulcers?|concerning|evidence of|signs of|leukoplakia|erythroplakia|carcinoma|"
+        r"fibrosis|oscc|opmd|biopsy|candidiasis|consistent with|suggestive of|indicat\w*)\b", re.I)
     return " ".join(s for s in re.split(r"(?<=[.!?])\s+|\n+", text) if not clinical.search(s))
 
 
 def infer(image):
-    prompt = "Name visible anatomy and colors in 6 words. No diagnosis or advice."
+    prompt = ("Describe the visible mouth photograph in up to three short sentences. "
+              "Name the visible anatomical area, colours and where they occur, the shape, "
+              "border and surface if clear. Only describe what you can see. "
+              "Do not provide diagnoses, risk, treatment, measurements or advice. "
+              "Do not transcribe text. If the view is unclear say so.")
     if backend == "LiteRT CPU":
         import litert_lm as lm
         buffer = io.BytesIO()
@@ -112,7 +119,7 @@ def infer(image):
             sampler_config=lm.SamplerConfig(top_k=1), visual_token_budget=280,
             extra_context={"enable_thinking": False}
         ) as conversation:
-            return str(conversation.send_message(contents, max_output_tokens=16)).strip()
+            return str(conversation.send_message(contents, max_output_tokens=120)).strip()
     import torch
     messages = [{"role": "user", "content": [
         {"type": "image", "image": image}, {"type": "text", "text": prompt}]}]
@@ -218,6 +225,12 @@ async def analyze(request: Request):
     finally:
         lock.release()
 
+
+# The optional local build shares the camera server's strict loopback origin.
+# Never expose the workspace, model directory or patient archives.
+DIST = ROOT.parent / "dist"
+if (DIST / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=DIST), name="field")
 
 if __name__ == "__main__":
     threading.Thread(target=load, daemon=True).start()

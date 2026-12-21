@@ -1,7 +1,7 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {guideAnswer, topics} from '../../services/offlineGuide';
 import {guideLines} from '../../services/guideHighlight';
-import {screeningModel, runGuideHighlight} from '../../services/screeningMedGemma';
+import {screeningModel, runGuideHighlight, desktopVision} from '../../services/screeningMedGemma';
 
 function LatestAnswer({answer,te}) {
   const [phase,setPhase] = useState('hidden');
@@ -10,7 +10,7 @@ function LatestAnswer({answer,te}) {
   const guide = guideLines(answer);
   useEffect(()=>{
     let active=true;
-    if (guideLines(answer)) screeningModel().then(()=>{
+    if (!desktopVision && guideLines(answer)) screeningModel().then(()=>{
       if (active) setPhase('ready');
     }).catch(()=>{});
     return ()=>{active=false;job.current?.abort();};

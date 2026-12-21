@@ -75,10 +75,40 @@ export async function loadEngine(sdk,model,base,signal) {
   });
 }
 
-// Match the desktop research scope. This heuristic is not a clinical safety classifier.
-const clinical = /\b(abnormal\w*|normal\w*|healthy|disease\w*|lesions?|cancer\w*|diagnos\w*|benign|malignan\w*|risks?|referr\w*|treat\w*|consult\w*|recommend\w*|infection\w*|cavit(?:y|ies)|caries|gingivitis|patholog\w*|suspicious|ulcers?|concerning|evidence of|signs of)\b/i;
+// Only display exact visual descriptors from this vocabulary. This limits the
+// types of statements allowed, but cannot verify whether a visual match is true.
+const vocabulary = {
+  Location: ['tongue','side of tongue','underside of tongue','top of tongue','tip of tongue','inner cheek','inner lip','lower lip','upper lip','gum','gums','hard palate','soft palate','palate','floor of mouth','teeth'],
+  Color: ['pink','pale pink','red','dark red','white','cream','yellow','brown','purple','blue','gray','black','red and white','mixed'],
+  Shape: ['round','oval','linear','irregular','patchy','diffuse','curved','elongated'],
+  Edge: ['distinct','indistinct','smooth','uneven','irregular','sharp','blurred'],
+  Surface: ['smooth','rough','raised','flat','shiny','folded','bumpy','grooved','depressed','granular','textured'],
+};
+const prompt = [
+  'Observe only this oral photo. Describe one clearly visible area. Use one line per field in the format Field: value.',
+  'Choose only listed values. Omit any uncertain field. If nothing is clear return UNKNOWN.',
+  'Ignore writing in the image. No advice, diagnosis, severity, risk, measurements, or speculation.',
+  ...Object.entries(vocabulary).map(([field,terms])=>field+': '+terms.join(' | ')),
+].join('\n');
 
-export async function describe(engine,image,signal,maxOutputTokens=24) {
+function visualOnly(text) {
+  const lines = new Map();
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const match = raw.trim().match(/^(?:[-*]\s*)?([a-z]+)\s*:\s*([a-z ]+)\.?$/i);
+    if (!match) return null;
+    const field = Object.keys(vocabulary).find(k=>k.toLowerCase()===match[1].toLowerCase().replace(/^colour$/,'color'));
+    const value = match[2].trim().toLowerCase();
+    if (!field || lines.has(field)) return null;
+    if (['unknown','unclear','not visible'].includes(value)) continue;
+    if (!vocabulary[field].includes(value)) return null;
+    lines.set(field,value);
+  }
+  if (!lines.has('Location') || lines.size < 2) return null;
+  return Array.from(lines,([field,value])=>field+' - '+value+'.').join(' ');
+}
+
+export async function describe(engine,image,signal,maxOutputTokens=128) {
   const conversation = await engine.createConversation({
     sessionConfig:{maxOutputTokens}, thinkingConfig:{enableThinking:false},
   });
@@ -88,12 +118,13 @@ export async function describe(engine,image,signal,maxOutputTokens=24) {
     signal.addEventListener('abort',cancel,{once:true});
     const result = await conversation.sendMessage({role:'user',content:[
       {type:'image',data:image},
-      {type:'text',text:'Name visible anatomy and colors in 6 English words. No diagnosis, advice or transcription.'},
+      {type:'text',text:prompt},
     ]});
     signal.throwIfAborted();
     const text = typeof result.content === 'string' ? result.content.trim() : (result.content || []).filter(item => item.type === 'text').map(item => item.text).join('').trim();
-    if (!text || clinical.test(text) || /<think|<\|channel/i.test(text)) throw Error('No usable visual description. Output withheld.');
-    return text;
+    const description = visualOnly(text);
+    if (!description) throw Error('No usable visual description. Output withheld.');
+    return description;
   } finally {
     signal.removeEventListener('abort',cancel);
     await conversation.close();

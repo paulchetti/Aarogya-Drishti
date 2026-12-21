@@ -1,15 +1,23 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {runScreeningDescription, screeningModel} from '../../services/screeningMedGemma';
+import {runScreeningDescription, screeningModel, desktopVision} from '../../services/screeningMedGemma';
 
-export default function ScreeningMedGemma({image, sample, language}) {
+export default function ScreeningMedGemma({image, sample, language, auto = false}) {
   const te = language === 'te';
   const [check,setCheck] = useState(0);
   const [phase,setPhase] = useState('checking');
-  const [approved,setApproved] = useState(false);
+  const [approved,setApproved] = useState(auto);
+  const started = useRef(false);
   const [text,setText] = useState('');
   const [seconds,setSeconds] = useState(0);
   const current = useRef(null);
   const busy = phase === 'loading' || phase === 'describing';
+
+  useEffect(() => {
+    if (phase === 'ready' && (auto || sample) && !started.current) {
+      started.current = true;
+      analyze();
+    }
+  }, [phase, auto, sample]);
 
   useEffect(() => {
     let active = true;
@@ -65,14 +73,15 @@ export default function ScreeningMedGemma({image, sample, language}) {
     }
   }
 
-  return <section className="oral-medgemma" aria-label="MedGemma">
-    <strong>{te ? 'ఈ పరికరంలో MedGemma · పరిశోధన' : 'MedGemma · On-device research'}</strong>
+  return <section className="oral-medgemma" aria-label="MedGemma" data-no-print="true">
+    <strong>{te ? 'ఈ పరికరంలో MedGemma · పరిశోధన' : 'Visual description · Local MedGemma'}{desktopVision && ' · CPU'}</strong>
+    {phase==='done' && <p role="status" style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-line',padding:12,background:'white',borderLeft:'4px solid #0f766e'}}>{text}</p>}
     <p>{te ? 'ఫోటో వివరణ మాత్రమే. ఇది నిర్ధారణ కాదు. ఈ వివరణ రికార్డులో నిల్వ చేయబడదు.'
       : 'Optional research description. It may be wrong. The description stays out of the patient record.'}</p>
     {phase === 'checking' ? <p role="status">Checking this browser…</p> :
      phase === 'unavailable' ? <div>
-       <p role="status">{text} Your offline draft is available.</p>
-       <a href="/medgemma.html" target="_blank" rel="noreferrer">Device setup ↗</a>{' '}
+       <p role="status">{text} No AI interpretation of anatomy or surface features was generated.</p>
+       {!desktopVision && <a href="/medgemma.html" target="_blank" rel="noreferrer">Set up local vision model ↗</a>}{' '}
        <button type="button" onClick={() => {
          setText('');
          setPhase('checking');
@@ -92,7 +101,7 @@ export default function ScreeningMedGemma({image, sample, language}) {
         {text && <button type="button" onClick={reset}>{te ? 'తొలగించండి' : 'Clear description'}</button>}
       </div>
       {busy && <p>{phase === 'loading' ? 'Preparing MedGemma' : 'Describing on this device'} · {seconds}s. This can take several minutes.</p>}
-      {text && <p role="status">{text}</p>}
+      {text && phase!=='done' && <p role="status">{text}</p>}
       {phase === 'error' && <a href="/medgemma.html" target="_blank" rel="noreferrer">Check device setup ↗</a>}
      </>}
   </section>;

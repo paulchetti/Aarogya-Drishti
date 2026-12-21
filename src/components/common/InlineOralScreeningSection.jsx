@@ -82,6 +82,7 @@ export default function InlineOralScreeningSection({
   const [reportedSite,setSite] = useState('');
   const [confirmedOral,confirmOral] = useState(false);
   const [observations,setObservations] = useState({});
+  const [describePhoto,setDescribePhoto] = useState(false);
   const [outline,setOutline] = useState([]);
   const [localResult, setLocalResult] = useState(null);
   const [modelState, setModelState] = useState(hasOfflineModel ? 'loading' : 'absent');
@@ -112,6 +113,7 @@ export default function InlineOralScreeningSection({
     setAnalyzing(false);
   }, [habitsSummary, photoConsentGranted, symptomKey]);
   function setCapturedImage(image) {
+    setDescribePhoto(false);
     uploadVersion.current++;
     setObservations({});
     confirmOral(false);
@@ -884,7 +886,7 @@ export default function InlineOralScreeningSection({
 
               {photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
                 <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
-                  onChange={e=>{setObservations({});confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
+                  onChange={e=>{setDescribePhoto(false);setObservations({});confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
                   {language==='te' ? 'ఇది నోటి లోపలి ఫోటో అని ధృవీకరించాను' : 'I verified this is an oral cavity image for the offline report'}</label>
                 {confirmedOral && <label style={{display:'block',marginBlock:8}}>{language==='te'?'ఫోటో తీసిన ప్రాంతం':'Reported anatomical site'} <select value={reportedSite} disabled={analyzing}
                   onChange={e=>{setSite(e.target.value);setLocalResult(null);}}>
@@ -895,6 +897,13 @@ export default function InlineOralScreeningSection({
                   <Outline mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
                     onChange={next=>{setOutline(next);setLocalResult(null);}}/>
                 </details>}
+                {confirmedOral && <label style={{display:'flex',gap:8,marginBlock:10,alignItems:'center',padding:10,background:'#ecfdf5'}}>
+                  <input type="checkbox" checked={describePhoto} disabled={analyzing} onChange={e=>{
+                    setDescribePhoto(e.target.checked);setLocalResult(null);
+                  }}/>
+                  {language==='te' ? 'ఈ గుర్తింపు వివరాలు లేని ఫోటోను స్థానిక MedGemma పరిశోధనకు వాడటానికి అనుమతి ఉంది.' :
+                    'Run local MedGemma with this report. I have permission for research use of this de-identified image.'}
+                </label>}
                 {confirmedOral && <ObservedFeatures te={language==='te'} disabled={analyzing}
                   value={observations} onChange={next=>{setLocalResult(null);setObservations(next);}}/>}
               </div>}
@@ -949,7 +958,7 @@ export default function InlineOralScreeningSection({
 
               {!localResult && (photoConsentGranted || isSampleImage) && <small>
                 {language === 'te' ? 'MedGemma కోసం ముందుగా ఈ పరికరంలో పరీక్ష చేయండి.' :
-                  'The report runs locally. Confirm the oral view above to include colour measurements and optional observations.'}
+                  'Photo measurements run automatically. For a visual description, confirm the oral view and select local MedGemma. A compatible model must be installed.'}
               </small>}
               {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -975,9 +984,9 @@ export default function InlineOralScreeningSection({
         {modelState === 'loading' ? 'Preparing offline model (15 MB)… Keep internet connected.'
           : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
-      {localResult?.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
-        key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} />}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
+        visualReview={localResult.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
+          key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} auto={describePhoto}/>}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}
       {offlineOnly && localResult?.image && (isSampleImage || (photoConsentGranted && confirmedOral)) &&
         <PrivatePhotoPilot key={localResult.report.id} image={localResult.image}/>}

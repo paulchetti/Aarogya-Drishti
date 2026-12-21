@@ -8,7 +8,7 @@ import ReportPrint from './ReportPrint';
 import Observations from './Observations';
 import { dictionary } from '../../../aarogya-drishti-ai/src/dictionary.ts';
 
-export default function OfflineOralReport({report, language, experimentalLabel, sample, review, vision}) {
+export default function OfflineOralReport({report, language, experimentalLabel, sample, review, vision, visualReview}) {
   if (report?.status !== 'pending_clinician_review') return null;
   const te=language==='te';
   const cards = dictionary.version === report.dictionaryVersion && Array.isArray(report.cards)
@@ -40,14 +40,16 @@ export default function OfflineOralReport({report, language, experimentalLabel, 
         {checked?<CircleCheck/>:<Info/>}<div>Image quality<strong>{checked?'Basic checks passed':pending}</strong></div>
       </div>
     </header>
+    {visualReview}
     <article aria-label="Local report summary" style={{padding:16, background:'#f0fdfa', borderRadius:12, marginBlock:12, lineHeight:1.55}}>
-      <h4>{te ? 'ఈ పరికరంలో తయారైన సారాంశం' : 'On-device summary'}</h4>
+      <h4>{te ? 'ఫోటో వివరాలు మరియు లక్షణాలు' : 'Photo and intake summary'}</h4>
       <p>{summarizeDraft({quality:q, region:report.region, site:site?.[te?'te':'en'], symptoms},te)}</p>
       <small>{te ? 'ఇవి ఫోటో కొలతలు మరియు నమోదు చేసిన వివరాలు మాత్రమే. వ్యాధి నిర్ధారణ కాదు.' :
         'Photo measurements and reported information only. A clear photo cannot rule out disease.'}</small>
     </article>
     <OralReview report={report} te={te}/>
     {vision && <details data-no-print="true"><summary>{te?'పరిశీలన వివరాలు':'Technical details'}</summary><PipelineEvidence vision={vision} review={review} te={te}/></details>}
+    <details data-worksheet="" open={!!review}><summary>{te?'వైద్య సమీక్ష వివరాలు':'Clinical review worksheet'}</summary>
     <div className="oral-columns"><div>
       <article><h4><MapPin/>Clinical parameters</h4><dl>
         <dt>Approximate lesion dimensions</dt><dd>{/^[0-9]+([.][0-9]+)? x [0-9]+([.][0-9]+)?$/.test(review?.dimensions) ? review.dimensions+' mm (manual)' : 'Unmeasured'}</dd>
@@ -75,10 +77,11 @@ export default function OfflineOralReport({report, language, experimentalLabel, 
       <h4><FileText/>Oncology triage</h4>
       <Observations subjective={review?.history || symptoms || history}
         objective={<>{review?.observations} {checked ? `Brightness ${q.brightness} / 255 · Glare ${q.glare}% · Detail ${q.detail}` : pending}.
-          {' '}{modelRan?'Research model ran. Its output is excluded from clinical assessment.':'No lesion analysis performed.'}</>}
+          {' '}{modelRan?'Research model ran. Its output is excluded from clinical assessment.':'No validated lesion classification available.'}</>}
         assessment={te ? 'వ్యాధి ప్రమాద స్థాయిని అంచనా వేయలేదు.' : 'No disease risk level assigned. Clinical review pending.'}
         plan="Share the photo and intake with a clinician for review."/>
-    </article></div>
+    </article></div></details>
+    {!review && <p>{te?'నమోదైన వివరాలు':'Reported history'} · {history || pending}</p>}
     <footer><Info/>{te?'ఇది నిర్ధారణ కాదు. వైద్య సమీక్ష అవసరం.':'Offline draft only. Photo quality checks cannot establish a diagnosis or referral urgency.'}</footer>
     {cards.map(card=><p key={card.id}><strong>{card.question[te?'te':'en']}</strong> {card.answer[te?'te':'en']} <small>{card.id} / {card.source}</small></p>)}
     {(experimentalLabel || (review && vision?.mapperRan)) && <details><summary>Research output · Unvalidated</summary>

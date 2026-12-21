@@ -93,7 +93,7 @@ it('reuses the GPU engine but releases it after two idle minutes',async()=>{
   await run(image,signal,vi.fn());
   expect(device.loadEngine).toHaveBeenCalledTimes(1);
   expect(device.describe).toHaveBeenCalledTimes(2);
-  expect(device.describe.mock.lastCall[3]).toBe(24);
+  expect(device.describe.mock.lastCall[3]).toBe(128);
   expect(device.photoPixels.mock.lastCall[1]).toBe(512);
   await vi.advanceTimersByTimeAsync(119999);
   expect(engine.close).not.toHaveBeenCalled();

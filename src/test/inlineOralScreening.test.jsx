@@ -156,6 +156,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     await user.upload(fileInput, fakePhoto);
 
     await user.click(screen.getByRole('button', { name: /Generate offline report/i }));
+    await user.click(await screen.findByText('Clinical review worksheet'));
     await screen.findByRole('heading', {name:/Oncology triage/i});
     expect(mocks.screenOnDevice).toHaveBeenCalledTimes(1);
     expect(mocks.screenOnDevice.mock.calls[0][2]).toContain('I smoke beedis or cigarettes');

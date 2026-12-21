@@ -17,7 +17,8 @@ it('shows the structured offline draft even when online without packaged weights
   render(<LanguageProvider><Inline photoConsentGranted habitsSummary="Test history" reportedSymptoms={['burning']}/></LanguageProvider>);
   await user.upload(document.querySelector('input[type=file]'),new File(['test'],'test.jpg',{type:'image/jpeg'}));
   await user.click(await screen.findByRole('button',{name:/Generate offline report/}));
-  await screen.findByText(/No lesion analysis performed/);
+  await user.click(await screen.findByText('Clinical review worksheet'));
+  await screen.findByText(/No validated lesion classification available/);
   for(const name of [/Clinical parameters/,/Clinical differentials/,/Biopsy recommendation/,/Visual findings for referral/,/Oncology triage/]){
     expect(screen.getByRole('heading',{name})).toBeInTheDocument();
   }

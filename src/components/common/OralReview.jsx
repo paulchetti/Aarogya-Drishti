@@ -42,6 +42,26 @@ const references = {
   ulcer:['Oral squamous cell carcinoma (OSCC)','An unexplained persistent ulcer or lump needs examination to exclude serious causes. A photo cannot establish OSCC.','తగ్గని పుండు లేదా గడ్డకు వైద్య పరీక్ష అవసరం. ఫోటోతో OSCC నిర్ధారించలేం.'],
 };
 
+const position = [
+  ['upper left','upper centre','upper right','middle left','centre','middle right','lower left','lower centre','lower right'],
+  ['పైన ఎడమ','పైన మధ్య','పైన కుడి','మధ్య ఎడమ','మధ్య','మధ్య కుడి','కింద ఎడమ','కింద మధ్య','కింద కుడి'],
+];
+const telugu = {red:'ఎరుపు',pink:'గులాబీ',orange:'నారింజ',yellow:'పసుపు',green:'ఆకుపచ్చ',blue:'నీలం',
+  purple:'ఊదా',grey:'బూడిద',brown:'గోధుమ',cream:'లేత పసుపు'};
+
+function FrameDescription({frame,te}) {
+  if (!Array.isArray(frame?.colours)) return null;
+  const colours = frame.colours.filter(c=>c && Object.hasOwn(telugu,c.name) && Number.isFinite(c.percent))
+    .map(c=>(te?telugu[c.name]:c.name)+' ('+c.percent+'%)').join(', ');
+  const bright = position[Number(te)][frame.contrast?.brightest];
+  const dark = position[Number(te)][frame.contrast?.darkest];
+  return <>
+    {colours && <p>{te?'ఫోటోలో ప్రధాన రంగులు':'Most common colours across usable pixels'} · {colours}</p>}
+    {bright && dark && <p>{te ? 'ప్రకాశవంతమైన భాగం ' + bright + '. ముదురు భాగం ' + dark + '.' :
+      'The ' + bright + ' is brighter than the ' + dark + ' of the photograph. These positions refer to the image, not the patient’s left or right.'}</p>}
+  </>;
+}
+
 export function OralReview({report,te}) {
   const i=Number(te);
   const obs=report.observations || {};
@@ -61,6 +81,7 @@ export function OralReview({report,te}) {
       <h4>{te?'ఫోటోలో కనిపించే లక్షణాలు':'Visual feature description'}</h4>
       {usable ? <>
         <strong>{tones[appearance.tone][i]}</strong>
+        <FrameDescription frame={appearance.frame} te={te}/>
         <p>{appearance.area==='outline' ? (te?'చేతితో గుర్తించిన భాగం':'Manually outlined area') : (te?'మొత్తం ఫోటో':'Whole photograph')}
           {' · '}{te?'మధ్యస్థ ప్రకాశం':'Median brightness'} {appearance.brightness}/255</p>
         <small>{te?'వెలుతురు, పళ్లు, నీడల వల్ల రంగు మారవచ్చు.':'Lighting, teeth and shadows affect colour. These are pixel measurements only.'}</small>

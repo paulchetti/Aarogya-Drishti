@@ -4,7 +4,8 @@ import styles from './synoptic.css?inline';
 // Isolate one report from registration fields, photos and other records.
 export function printReport(section) {
   const copy = section.cloneNode(true);
-  copy.querySelectorAll('button, details, [data-no-print]').forEach(node => node.remove());
+  copy.querySelectorAll('button, details:not([data-worksheet]), [data-no-print]').forEach(node => node.remove());
+  copy.querySelectorAll('[data-worksheet]').forEach(node => { node.open = true; });
   const frame = document.createElement('iframe');
   frame.title = 'Screening print preview';
   frame.style.cssText = 'position:fixed;left:-10000px;width:800px;height:1000px;border:0';
