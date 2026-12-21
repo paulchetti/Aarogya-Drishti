@@ -1,0 +1,45 @@
+body:has(#authCard) {
+  background: radial-gradient(ellipse at 8% 0%,#f9e8ce,transparent 50%),
+              radial-gradient(ellipse at 98% 100%,#d6e6d5,transparent 50%),#f6f6ed;
+}
+.page-shell:has(#authCard) {
+  --orange:#ae4929;
+  --orange-dark:#853518;
+  --ink:#173b32;
+  --muted:#52685e;
+}
+#authCard {border-color:#e3dfce; box-shadow:0 22px 60px #153e301c;}
+#authCard h1 {color:#123f34}
+#authCard .form-intro {color:#54675e}
+#authCard .primary-btn {
+  background:linear-gradient(105deg,#16735b,#095246);
+  box-shadow:0 7px 16px #06544224;
+}
+#authCard .primary-btn:hover {box-shadow:0 9px 19px #06544238}
+#authCard .input-wrap:focus-within {border-color:#29755b;box-shadow:0 0 0 3px #20735319}
+#authCard .welcome-side {
+  background:#083e36;
+  padding:0;
+  flex-direction:column;
+}
+#authCard .welcome-side::before,#authCard .welcome-side::after {display:none}
+.araku-landscape {
+  position:absolute; inset:0 0 238px;
+  background:#ec996e url('./araku.svg') center bottom / cover no-repeat;
+}
+#authCard .panel-content {bottom:62px;width:78%}
+#authCard .panel-content h2 {font-size:clamp(26px,2.5vw,36px);line-height:1.22;letter-spacing:-.7px}
+#authCard .panel-content br {display:none}
+#authCard .panel-content p {color:#ecf4e8;margin-bottom:15px;font-size:13px}
+#authCard .panel-kicker {color:#ffda95;margin-top:0}
+#authCard .outline-btn {background:#ffdf9d;color:#163f32;border-color:#ffdf9d;font-size:13px;padding-inline:19px}
+#authCard .outline-btn:hover {background:#fff2ce}
+.valley-caption {position:absolute;bottom:21px;left:24%;right:6%;color:#e6daba;font-size:11px;text-align:center;letter-spacing:.45px}
+#authCard.login-mode .valley-caption {left:6%;right:24%}
+@media(max-width:760px) {
+  #authCard .welcome-side {padding:clamp(154px,49vw,268px) 16px 12px}
+  .araku-landscape {bottom:63px;background-position:center 67%}
+  #authCard .panel-content {bottom:auto;width:100%}
+  #authCard .panel-content p {margin:0;font-size:12px}
+  .valley-caption {display:none}
+}

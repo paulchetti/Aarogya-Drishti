@@ -1,4 +1,5 @@
 import React from 'react';
+import '../styles/araku.css';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function WelcomePanel({ onSwitchMode }) {
@@ -6,49 +7,24 @@ export default function WelcomePanel({ onSwitchMode }) {
 
   return (
     <aside className="welcome-side" id="welcomeSide">
-      <div className="orb orb-one"></div>
-      <div className="orb orb-two"></div>
+      <div className="araku-landscape" role="img" aria-label={language==='te'
+        ? 'అరకు లోయ కొండలు, కాఫీ తోటలు, గ్రామం, ధింసా నృత్యం'
+        : 'Illustration of Araku Valley hills, coffee plants, a village and Dhimsa dancers'} />
 
       {/* Visible in register mode */}
       <div className="panel-content register-prompt">
-        <div
-          className="welcome-logo-container"
-          style={{
-            borderRadius: '50%',
-            border: '4px solid #f97316',
-            background: '#ffffff',
-            boxShadow: '0 10px 28px rgba(249, 115, 22, 0.45), 0 4px 14px rgba(0, 0, 0, 0.15)',
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <img
-            src="/logo.png"
-            alt="Aarogya Drishti Logo"
-            className="welcome-brand-logo"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              borderRadius: '50%',
-              display: 'block'
-            }}
-          />
-        </div>
         <span className="panel-kicker">
           {language === 'te' ? 'మీ ఆరోగ్యం, మా దృష్టి' : 'YOUR HEALTH, IN FOCUS'}
         </span>
         <h2>
           {language === 'te' ? (
             <>
-              తిరిగి<br />
+              తిరిగి <br />
               స్వాగతం!
             </>
           ) : (
             <>
-              Welcome<br />
+              Welcome <br />
               back!
             </>
           )}
@@ -67,32 +43,6 @@ export default function WelcomePanel({ onSwitchMode }) {
 
       {/* Visible in login mode */}
       <div className="panel-content login-prompt">
-        <div
-          className="welcome-logo-container"
-          style={{
-            borderRadius: '50%',
-            border: '4px solid #f97316',
-            background: '#ffffff',
-            boxShadow: '0 10px 28px rgba(249, 115, 22, 0.45), 0 4px 14px rgba(0, 0, 0, 0.15)',
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <img
-            src="/logo.png"
-            alt="Aarogya Drishti Logo"
-            className="welcome-brand-logo"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              borderRadius: '50%',
-              display: 'block'
-            }}
-          />
-        </div>
         <span className="panel-kicker">
           {t('healthierTomorrow', 'A HEALTHIER TOMORROW STARTS HERE')}
         </span>
@@ -104,7 +54,7 @@ export default function WelcomePanel({ onSwitchMode }) {
             </>
           ) : (
             <>
-              Hello,<br />
+              Hello, <br />
               there!
             </>
           )}
@@ -121,9 +71,7 @@ export default function WelcomePanel({ onSwitchMode }) {
         </button>
       </div>
 
-      <div className="panel-footer">
-        <span>✳</span> {t('compassionateCare', 'Compassionate care. Connected communities.')}
-      </div>
+      <div className="valley-caption">{language==='te' ? 'అరకు లోయ · అల్లూరి సీతారామరాజు జిల్లా' : 'Araku Valley · Alluri Sitharama Raju District'}</div>
     </aside>
   );
 }
