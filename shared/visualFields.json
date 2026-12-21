@@ -1,0 +1,13 @@
+{
+  "View": ["oral", "nonoral", "unclear"],
+  "Framing": ["complete", "partial", "unclear"],
+  "Location": ["tongue", "side of tongue", "underside of tongue", "top of tongue", "tip of tongue", "inner cheek", "inner lip", "lower lip", "upper lip", "gum", "gums", "hard palate", "soft palate", "palate", "floor of mouth", "teeth", "unclear"],
+  "Finding": ["visible", "uncertain", "not visible"],
+  "Position": ["upper left", "upper center", "upper right", "middle left", "center", "middle right", "lower left", "lower center", "lower right", "unclear"],
+  "Color": ["pink", "pale pink", "red", "dark red", "white", "cream", "yellow", "brown", "purple", "blue", "gray", "black", "red and white", "mixed", "dark", "unclear"],
+  "Surface": ["smooth", "rough", "raised", "flat", "shiny", "folded", "bumpy", "grooved", "depressed", "granular", "textured", "velvety", "fissured", "pebbled", "nodular", "unclear"],
+  "Form": ["round", "oval", "linear", "irregular", "patchy", "diffuse", "curved", "elongated", "flat patch", "raised plaque", "ulcer like depression", "swelling", "lump", "outward growth", "unclear"],
+  "Edge": ["distinct", "indistinct", "smooth", "uneven", "irregular", "sharp", "blurred", "rolled", "raised", "diffuse", "unclear"],
+  "Count": ["one", "two", "multiple", "unclear"],
+  "Warning": ["visible bleeding", "crusting", "breakdown", "asymmetric swelling", "crater", "unclear"]
+}

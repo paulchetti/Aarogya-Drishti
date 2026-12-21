@@ -117,9 +117,11 @@ function analyze(file) {
       return;
     }
     status('Describing this image on your device...');
-    const text = await describe(engine,image,signal);
+    const fields = await describe(engine,image,signal);
     signal.throwIfAborted();
-    el('result').textContent = text;
+    el('result').textContent = Object.entries(fields)
+      .filter(([,value])=>value!==null)
+      .map(([key,value])=>key+' - '+value+'.').join(' ');
     status('Local description complete. Research use only.');
   });
 }

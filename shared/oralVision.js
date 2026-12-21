@@ -36,6 +36,34 @@ export function describeRegion(mask,rgba) {
   return {framePercent:Number((100*count/mask.length).toFixed(2)),meanRGB:sums.map(x=>Math.round(x/count))};
 }
 
+// Coordinates are fractions of the original frame. Keep the box separate
+// from the measured area, which comes from the filled mask, not its bounds.
+export function outlineBox(points) {
+  if (!outlineMask(points)) return null;
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+export function regionPreview(vision, outline) {
+  if (!vision?.region || !vision.mask) return null;
+  if (vision.maskSource === 'manual') {
+    const box = outlineBox(outline);
+    return box && {...vision.region, source:'manual', box, polygon:outline.map(({x,y}) => ({x,y}))};
+  }
+  if (vision.maskSource !== 'model' || vision.mask.length !== side*side) return null;
+  let left = side, top = side, right = 0, bottom = 0;
+  vision.mask.forEach((v,i) => {
+    if (!v) return;
+    const x = i % side, y = Math.floor(i/side);
+    left = Math.min(left,x);
+    top = Math.min(top,y);
+    right = Math.max(right,x+1);
+    bottom = Math.max(bottom,y+1);
+  });
+  if (right <= left || bottom <= top) return null;
+  return {...vision.region, source:'experimental', box:[left,top,right,bottom].map(n=>n/side)};
+}
+
 function values(output,shape){
   if (output?.dims?.join()!==shape.join() || output.data.length!==shape.reduce((n,v)=>n*v,1)
       || !output.data.every(Number.isFinite)) throw Error('Invalid model output');

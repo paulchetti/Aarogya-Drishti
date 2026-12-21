@@ -1,7 +1,7 @@
 import {inspectFrame} from './photoQuality';
 import {measureAppearance} from './oralReview';
 export {inspectFrame};
-import {runVision} from '../../shared/oralVision.js';
+import {runVision, regionPreview} from '../../shared/oralVision.js';
 import { dictionary } from '../../aarogya-drishti-ai/src/dictionary.ts';
 
 const assets = typeof __ORAL_ASSETS__ === 'undefined' ? null : __ORAL_ASSETS__;
@@ -81,6 +81,7 @@ export async function screenOnDevice(source, symptoms = [], history = '', {confi
     }
   });
   const experimentalLabel=vision.label;
+  vision.previewRegion = regionPreview(vision, outline);
   // Descriptive pixel values need no assertion about the subject of the photo.
   const traced = vision.maskSource==='manual' && vision.mask;
   const appearance = (traced && measureAppearance(rgba,traced)) || measureAppearance(rgba);
@@ -90,7 +91,7 @@ export async function screenOnDevice(source, symptoms = [], history = '', {confi
     model:experimentalLabel ? assets.model.split('/').pop() : 'unavailable',
     dictionaryVersion:dictionary.version, history, symptoms,
     ...(appearance ? {appearance} : {}),
-    ...(vision.maskSource==='manual' && vision.region ? {region:vision.region} : {}),
+    ...(vision.previewRegion?.source==='manual' ? {region:vision.previewRegion} : {}),
     ...(confirmed && ['manual','model accepted'].includes(vision.oral) &&
       dictionary.sub_sites.some(s=>s.id===reportedSite) ? {reportedSite} : {}),
     cards:relatedCards(symptoms).map(card=>card.id), quality,

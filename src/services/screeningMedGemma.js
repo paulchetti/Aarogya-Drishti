@@ -1,5 +1,6 @@
 import {deviceCheck, installed, loadEngine, prepareRuntime, describe, photoPixels} from './deviceMedGemma';
 import {guideLines, selectGuideLine} from './guideHighlight';
+import {parseVisualFields} from './visualFields';
 
 // Only the app served by the local desktop engine may call its API. A hosted
 // web page never probes the user's loopback interface or transmits the photo.
@@ -40,17 +41,20 @@ export function createScreeningRunner() {
         if (guideAnswer !== undefined) throw Error('Guide highlighting requires a browser model.');
         if (!image?.startsWith('data:image/jpeg;base64,')) throw Error('Run the photo check again.');
         progress('describing');
-        const response = await fetch('/analyze', {
+        const response = await fetch('/review', {
           method:'POST', signal, cache:'no-store', redirect:'error', credentials:'omit',
           headers:{'Content-Type':'image/jpeg','X-Deidentified':'yes'},
           body:Uint8Array.from(atob(image.split(',')[1]),c=>c.charCodeAt(0)),
         });
+        if (response.status === 409) throw Error('Previous request still finishing.');
         if (!response.ok) throw Error('Local output withheld.');
         const data = await response.json();
-        if (data.researchOnly !== true || typeof data.description !== 'string' || !data.description.trim()) {
+        const fields = parseVisualFields(data.fields);
+        if (data.researchOnly !== true || !fields || !['accepted','uncertain'].includes(data.gate)) {
           throw Error('Local output withheld.');
         }
-        return data.description;
+        const showRegion = data.gate==='accepted' && fields.Framing==='complete' && fields.Finding==='visible';
+        return {...fields,gate:data.gate,previewRegion:showRegion ? data.region : null};
       }
       let photo;
       if (guideAnswer !== undefined) {

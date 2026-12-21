@@ -1,7 +1,8 @@
+import VisionChecklist from './VisionChecklist';
 import React, {useEffect, useRef, useState} from 'react';
 import {runScreeningDescription, screeningModel, desktopVision} from '../../services/screeningMedGemma';
 
-export default function ScreeningMedGemma({image, sample, language, auto = false}) {
+export default function ScreeningMedGemma({image, report, expectedSite, sample, language, auto = false}) {
   const te = language === 'te';
   const [check,setCheck] = useState(0);
   const [phase,setPhase] = useState('checking');
@@ -75,9 +76,11 @@ export default function ScreeningMedGemma({image, sample, language, auto = false
 
   return <section className="oral-medgemma" aria-label="MedGemma" data-no-print="true">
     <strong>{te ? 'ఈ పరికరంలో MedGemma · పరిశోధన' : 'Visual description · Local MedGemma'}{desktopVision && ' · CPU'}</strong>
-    {phase==='done' && <p role="status" style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-line',padding:12,background:'white',borderLeft:'4px solid #0f766e'}}>{text}</p>}
+    {phase==='done' && <p role="status" style={{fontSize:16,lineHeight:1.6,whiteSpace:'pre-line',padding:12,background:'white',borderLeft:'4px solid #0f766e'}}>{typeof text === "string" ? text : "Research observations ready for review."}</p>}
     <p>{te ? 'ఫోటో వివరణ మాత్రమే. ఇది నిర్ధారణ కాదు. ఈ వివరణ రికార్డులో నిల్వ చేయబడదు.'
       : 'Optional research description. It may be wrong. The description stays out of the patient record.'}</p>
+    {report && <VisionChecklist report={report} image={image} expectedSite={expectedSite} te={te}
+      fields={phase==='done' && typeof text==='object' ? text : null}/>}
     {phase === 'checking' ? <p role="status">Checking this browser…</p> :
      phase === 'unavailable' ? <div>
        <p role="status">{text} No AI interpretation of anatomy or surface features was generated.</p>

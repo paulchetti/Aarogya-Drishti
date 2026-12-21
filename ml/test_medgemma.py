@@ -42,6 +42,21 @@ class CameraTests(unittest.TestCase):
         self.frame = bytes(server.LIMIT + 1)
         self.assertEqual(self.post().status_code, 413)
 
+    def test_review_guards(self):
+        def review():
+            return self.client.post("/review", headers=self.headers, content=self.frame)
+        with patch.object(server, "state", "Ready"), patch("local_region.check_view") as check, \
+                patch("local_region.locate") as locate, patch.object(server, "infer") as infer:
+            check.return_value = "rejected"
+            self.assertEqual(review().status_code, 422)
+            infer.assert_not_called()
+            check.return_value = "accepted"
+            infer.return_value = "View: oral\nFraming: partial\nLocation: tongue\nFinding: visible"
+            self.assertIsNone(review().json()["region"])
+            locate.assert_not_called()
+            infer.return_value = "View: nonoral"
+            self.assertEqual(review().status_code, 422)
+
     def test_local_scan(self):
         self.assertEqual(server.descriptive_only("Bright lighting. No obvious abnormalities are visible."), "Bright lighting.")
         with patch.object(server, "state", "Ready"), patch.object(server, "infer", return_value="Blue frame") as infer:

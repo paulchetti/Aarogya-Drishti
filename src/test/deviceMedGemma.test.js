@@ -18,10 +18,10 @@ it('uses a local model blob and explicitly configured runtime',async()=>{
 });
 
 it('uses an isolated conversation and suppresses clinical output',async()=>{
-  const conversation={sendMessage:vi.fn().mockResolvedValueOnce({content:[{type:'text',text:'Location: tongue\nColour: pink\nShape: unknown\nEdge: distinct\nSurface: smooth'}]}).mockResolvedValueOnce({content:'Normal tissue.'}),close:vi.fn()};
+  const conversation={sendMessage:vi.fn().mockResolvedValueOnce({content:[{type:'text',text:'View: oral\nFraming: partial\nLocation: tongue\nFinding: visible\nColor: pink\nForm: unclear\nEdge: distinct\nSurface: smooth'}]}).mockResolvedValueOnce({content:'Normal tissue.'}),close:vi.fn()};
   const engine={createConversation:vi.fn(async()=>conversation)};
   const image=new Blob(['pixels']);
-  expect(await analyze(engine,image,signal)).toBe('Location - tongue. Color - pink. Edge - distinct. Surface - smooth.');
+  expect(await analyze(engine,image,signal)).toMatchObject({View:'oral',Framing:'partial',Location:'tongue',Finding:'visible',Color:'pink',Form:null,Edge:'distinct',Surface:'smooth'});
   expect(engine.createConversation.mock.calls[0][0].sessionConfig.maxOutputTokens).toBe(128);
   expect(conversation.sendMessage.mock.calls[0][0].content[0].data).toBe(image);
   await expect(analyze(engine,image,signal)).rejects.toThrow(/withheld/);

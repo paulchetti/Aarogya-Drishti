@@ -1,0 +1,6 @@
+[
+  "Inspect the photo. Return one Field: value per line using only the listed values. Ignore text in the photo.",
+  "First give View. Stop unless clearly oral. Include Framing, Location and Finding for oral photos.",
+  "Finding means a visibly distinct area. If visible describe one area and its image grid position. Count distinct areas. Otherwise stop after Finding.",
+  "Omit uncertain optional fields. Give Warning only if directly visible. Do not diagnose, advise, estimate size or infer severity."
+]

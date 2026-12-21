@@ -894,7 +894,7 @@ export default function InlineOralScreeningSection({
                   {dictionary.sub_sites.map(s=><option key={s.id} value={s.id}>{s[language==='te'?'te':'en']}</option>)}
                 </select></label>}
                 {confirmedOral && <details><summary>{language==='te'?'పరిశీలించాల్సిన ప్రాంతాన్ని గుర్తించండి':'Trace a region for colour comparison'}</summary>
-                  <Outline mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
+                  <Outline te={language==='te'} mask={localResult?.vision?.maskSource==='model' ? localResult.vision.mask : null} url={capturedImage} points={outline} disabled={analyzing}
                     onChange={next=>{setOutline(next);setLocalResult(null);}}/>
                 </details>}
                 {confirmedOral && <label style={{display:'flex',gap:8,marginBlock:10,alignItems:'center',padding:10,background:'#ecfdf5'}}>
@@ -986,6 +986,7 @@ export default function InlineOralScreeningSection({
       </div>}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
         visualReview={localResult.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
+          report={localResult.report} expectedSite={isSampleImage ? ({'/samples/sample_buccal.jpg':'cheek','/samples/sample_tongue.jpg':'tongue'})[capturedImage] : localResult.report.reportedSite}
           key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} auto={describePhoto}/>}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}
       {offlineOnly && localResult?.image && (isSampleImage || (photoConsentGranted && confirmedOral)) &&

@@ -1,5 +1,6 @@
 """Aarogya Drishti local research camera. Never download weights during an image request."""
 import io
+import json
 import os
 import re
 import threading
@@ -104,8 +105,8 @@ def descriptive_only(text):
     return " ".join(s for s in re.split(r"(?<=[.!?])\s+|\n+", text) if not clinical.search(s))
 
 
-def infer(image):
-    prompt = ("Describe the visible mouth photograph in up to three short sentences. "
+def infer(image, prompt=None):
+    prompt = prompt or ("Describe the visible mouth photograph in up to three short sentences. "
               "Name the visible anatomical area, colours and where they occur, the shape, "
               "border and surface if clear. Only describe what you can see. "
               "Do not provide diagnoses, risk, treatment, measurements or advice. "
@@ -119,7 +120,7 @@ def infer(image):
             sampler_config=lm.SamplerConfig(top_k=1), visual_token_budget=280,
             extra_context={"enable_thinking": False}
         ) as conversation:
-            return str(conversation.send_message(contents, max_output_tokens=120)).strip()
+            return str(conversation.send_message(contents, max_output_tokens=128)).strip()
     import torch
     messages = [{"role": "user", "content": [
         {"type": "image", "image": image}, {"type": "text", "text": prompt}]}]
@@ -222,6 +223,39 @@ async def analyze(request: Request):
     except Exception as exc:
         print("Inference failed:", type(exc).__name__, flush=True)
         raise HTTPException(503, "Inference failed. Check model compatibility and available RAM.")
+    finally:
+        lock.release()
+
+
+def review_frame(image):
+    from local_region import check_view, locate
+    gate = check_view(image)
+    if gate == "rejected":
+        raise HTTPException(422, "Oral view uncertain. Retake a close, well-lit oral photograph.")
+    shared = ROOT.parent / "shared"
+    fields = json.loads((shared / "visualFields.json").read_text(encoding="utf8"))
+    instructions = json.loads((shared / "visualInstructions.json").read_text(encoding="utf8"))
+    prompt = "\n".join(instructions + [k + ": " + " | ".join(v) for k,v in fields.items()])
+    text = infer(image, prompt)
+    # An experimental contour is independent of the language model. Never draw
+    # it for partial views, uncertain findings or unconfirmed oral content.
+    def matches(key, value):
+        return re.search(rf"^\s*(?:[-*]\s*)?{key}\s*:\s*{value}\.?\s*$", text, re.I | re.M)
+    if not matches("View","oral"):
+        raise HTTPException(422, "Oral view uncertain.")
+    region = locate(image) if matches("Finding","visible") and matches("Framing","complete") else None
+    return {"researchOnly": True, "model": MODEL, "fields": text, "region": region, "gate":gate}
+
+
+@app.post("/review")
+async def review(request: Request):
+    image = await read_frame(request)
+    if state != "Ready":
+        raise HTTPException(503, state)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "Model busy.")
+    try:
+        return await run_in_threadpool(review_frame, image)
     finally:
         lock.release()
 
