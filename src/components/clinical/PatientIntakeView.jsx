@@ -103,9 +103,9 @@ export default function PatientIntakeView({
     dysphagia: false,
     symptomDurationWeeks: '',
     // Consents
-    examinationConsent: true,
+    examinationConsent: false,
     photoConsent: false,
-    teleconsultConsent: true,
+    teleconsultConsent: false,
     dataProcessingConsent: true,
   });
 
@@ -315,9 +315,9 @@ export default function PatientIntakeView({
       bleedingOrGrowth: false,
       dysphagia: false,
       symptomDurationWeeks: '8',
-      examinationConsent: true,
-      photoConsent: true,
-      teleconsultConsent: true,
+      examinationConsent: false,
+      photoConsent: false,
+      teleconsultConsent: false,
       dataProcessingConsent: true,
     });
   };
@@ -714,6 +714,12 @@ export default function PatientIntakeView({
                 <span>{language === 'te' ? 'స్పెషలిస్ట్ టెలికన్సల్టేషన్ (వీడియో కాల్)కు సమ్మతి' : 'Consent for Specialist Video Teleconsultation'}</span>
               </label>
             </div>
+            <button type="button"
+              style={{marginTop:12,padding:'9px 14px',borderRadius:8,border:'1px solid #075e53',background:'white',color:'#075e53',fontWeight:700}}
+              disabled={formData.examinationConsent && formData.photoConsent && formData.teleconsultConsent}
+              onClick={() => setFormData(prev => ({...prev,examinationConsent:true,photoConsent:true,teleconsultConsent:true}))}>
+              {language === 'te' ? 'రోగి మూడు అంశాలకూ సమ్మతించినట్లు ధృవీకరిస్తున్నాను' : 'I confirm the patient agreed to all three'}
+            </button>
           </div>
 
           {/* Submit Action */}

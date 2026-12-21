@@ -956,7 +956,7 @@ export default function InlineOralScreeningSection({
                 </button>
               </div>
 
-              <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు Google AI సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis sends the photo and reported habits to Google’s AI service. Use only with permission.'}</p>
+              <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు బాహ్య సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis shares the photo and reported habits with an external service. Get the patient’s permission first.'}</p>
               {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
                 <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
                   onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
@@ -977,8 +977,8 @@ export default function InlineOralScreeningSection({
                 {language === 'te' ? 'ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్ష' : 'Run on device only'}
               </button>
               {!localResult && (photoConsentGranted || isSampleImage) && <small>
-                {language === 'te' ? 'MedGemma కోసం ముందుగా ఈ పరికరంలో పరీక్ష చేయండి.' :
-                  'Run on device first to check photo quality and access optional MedGemma descriptions.'}
+                {language === 'te' ? 'ఫోటో నాణ్యతను తనిఖీ చేయడానికి, అందుబాటులో ఉంటే ఫోటో వివరణ పొందడానికి ఈ పరికరంలో పరీక్ష చేయండి.' :
+                  'Choose “Run on device only” to check photo quality and get a description if available.'}
               </small>}
               {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
                 <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>

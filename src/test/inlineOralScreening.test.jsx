@@ -148,8 +148,17 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     const user = userEvent.setup();
     renderWithLang(<PatientIntakeView currentUser={{ name: 'Dr. PHC', designation: 'Medical Officer' }} />);
 
+    const consents = () => screen.getAllByRole('checkbox',{name:/^Consent for /i});
+    expect(consents()).toHaveLength(3);
+    consents().forEach(box=>expect(box).not.toBeChecked());
     // Fill required fields using Demo Case loader button
     await user.click(screen.getByRole('button', { name: /Load 46yo Demo Case/i }));
+    consents().forEach(box=>expect(box).not.toBeChecked());
+    await user.click(screen.getByRole('button',{name:/patient agreed to all three/i}));
+    consents().forEach(box=>expect(box).toBeChecked());
+    await user.click(consents()[2]);
+    expect(consents()[2]).not.toBeChecked();
+    await user.click(consents()[2]);
     await user.click(screen.getByRole('checkbox', {name:/I smoke beedis or cigarettes/i}));
 
     // Upload a real oral photo via hidden file input
