@@ -43,3 +43,24 @@ body:has(#authCard) {
   #authCard .panel-content p {margin:0;font-size:12px}
   .valley-caption {display:none}
 }
+
+@media (min-width:761px) {
+  #authCard {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:628px;
+  }
+  #authCard .form-side {
+    min-height:0;
+    overflow-y:auto;
+    align-items:safe center;
+  }
+  #authCard:not(.login-mode) .form-side {padding-block:18px}
+  #authCard .register-form .eyebrow {margin-bottom:6px}
+  #authCard .register-form h1 {font-size:30px}
+  #authCard .register-form .form-intro {margin:6px 0 12px;line-height:1.4}
+  #authCard .register-form .field {margin-bottom:9px}
+  #authCard .register-form .field label {margin-bottom:4px}
+  #authCard .register-form .input-wrap {height:42px}
+  #authCard .register-form .primary-btn {margin-top:10px;height:44px}
+  #authCard .register-form .auth-bottom-row {margin-top:10px}
+}
