@@ -1,3 +1,4 @@
+import {displayAiLabel} from './aiDisplay';
 /**
  * Aarogya Drishti - Gemini AI-assisted Oral Image Screening Service
  *
@@ -138,7 +139,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
   const err = new Error(
     proxyRes.data?.message ||
       proxyRes.errorMessage ||
-      'Live image analysis is unavailable. Configure GEMINI_API_KEY on the server and retry.'
+      'Live image analysis is unavailable. Please retry later.'
   );
   err.status = proxyRes.status || 0;
   err.code =
@@ -208,7 +209,7 @@ export function getOfflineClinicalChatResponse(query = '', dashboardType = 'phc_
 **1. 📱 యాప్‌లోనే తక్షణ ఏఐ స్క్రీనింగ్ (ఇక్కడే చేయవచ్చు!):**
 • మీరు ఎక్కడికీ వెళ్లకుండానే ఇప్పుడే మీ నోటిని పరీక్షించుకోవచ్చు!
 • రోగి నమోదు ఫారమ్ (Patient Registration Form) తెరిచి అందులోని **AI Oral Cavity Screening** విభాగంలో లేదా దిగువ ఉన్న **📷 కెమెరా బటన్** ద్వారా ఫోటో తీయండి.
-• మీ నోటి లోపలి భాగం (బుగ్గ, నాలుక, అంగిలి లేదా చిగుళ్ళు) ఫోటో తీసి అప్‌లోడ్ చేయండి. మా జెమిని ఏఐ (Gemini AI) ఇంజిన్ తక్షణమే మచ్చలు, రంగు మార్పులు మరియు క్యాన్సర్ రిస్క్‌ను విశ్లేషించి రిపోర్ట్ ఇస్తుంది.
+• మీ నోటి లోపలి భాగం (బుగ్గ, నాలుక, అంగిలి లేదా చిగుళ్ళు) ఫోటో తీసి అప్‌లోడ్ చేయండి. మా ఏఐ ఇంజిన్ తక్షణమే మచ్చలు, రంగు మార్పులు మరియు క్యాన్సర్ రిస్క్‌ను విశ్లేషించి రిపోర్ట్ ఇస్తుంది.
 
 **2. 👩‍⚕️ గ్రామ స్థాయి (ఏఎన్‌ఎం & ఆశా వర్కర్):**
 • మీ గ్రామ **ఆరోగ్య ఉప కేంద్రం (Village Health Sub-Centre) / ఆయుష్మాన్ ఆరోగ్య మందిర్** వద్ద స్థానిక **ఏఎన్‌ఎం (ANM) లేదా ఆశా (ASHA) కార్యకర్త**ను సంప్రదించండి.
@@ -238,7 +239,7 @@ You have several convenient options depending on your location and immediate nee
 **1. 📱 Instant In-App AI Screening (Right Here in This App!):**
 • You don't have to travel anywhere to get a preliminary screening!
 • Open the **Patient Registration Form** (**Register New Patient** / **My Details & Registration**) and use its built-in **AI Oral Cavity Screening** section, or click the **📷 camera icon** at the bottom of this chat window.
-• Take or upload a clear, well-lit photo of the inside of your mouth (cheek, tongue, palate, or gums). Our Gemini AI oncology engine will analyze the mucosal texture, margins, and lesion risk within seconds.
+• Take or upload a clear, well-lit photo of the inside of your mouth (cheek, tongue, palate, or gums). The online AI service will analyze the mucosal texture, margins, and lesion risk within seconds.
 
 **2. 👩‍⚕️ Village Level (Frontline Doorstep Care):**
 • Visit your local **Village Health Sub-Centre / Ayushman Arogya Mandir** or meet your village **ANM (Auxiliary Nurse Midwife)** or **ASHA worker**.
@@ -661,7 +662,7 @@ export async function askDrishtiClinicalAssistant(
   prompt,
   { dashboardType = 'phc_dashboard', language = 'en', chatHistory = [], patientContext = null } = {}
 ) {
-  let connectionIssue = 'Gemini AI is not configured on the backend.';
+  let connectionIssue = 'Online AI is not configured on the backend.';
   const conversationMessages = Array.isArray(chatHistory)
     ? chatHistory.filter((message) => message?.sender === 'user' || message?.sender === 'bot')
     : [];
@@ -686,7 +687,7 @@ export async function askDrishtiClinicalAssistant(
     if (proxyRes.ok && proxyRes.data?.success && (proxyRes.data.answer || proxyRes.data.reply)) {
       return {
         text: proxyRes.data.answer || proxyRes.data.reply,
-        citation: proxyRes.data.citation || 'Drishti AI · Gemini',
+        citation: proxyRes.data.citation || 'Drishti AI · Online',
         mode: 'gemini',
       };
     }
@@ -711,7 +712,7 @@ export async function askDrishtiClinicalAssistant(
     : getOfflineClinicalChatResponse(prompt, dashboardType, language);
   return {
     ...offlineResponse,
-    text: navigator.onLine === false ? offlineResponse.text : `${offlineResponse.text}\n\n**AI connection:** ${connectionIssue} For open-ended answers and follow-up chat, configure a valid \`GEMINI_API_KEY\` on the backend and restart the server.`,
+    text: navigator.onLine === false ? offlineResponse.text : `${offlineResponse.text}\n\n**AI connection:** ${displayAiLabel(connectionIssue)} Please try again later.`,
     citation: `${offlineResponse.citation} · Offline workflow guidance`,
     mode: 'offline',
   };

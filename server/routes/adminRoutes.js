@@ -339,7 +339,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
     runBy: req.auth.user.name,
     sqliteLatencyMs: dbQueryMs,
     geminiProxyConfigured: geminiReady,
-    primaryModel: geminiReady ? 'Gemini (configured)' : 'Not configured',
+    primaryModel: geminiReady ? 'Online AI (configured)' : 'Not configured',
     rssMemoryMb: memMb,
     recordsIndexed: ptCnt + docCnt,
   };
@@ -349,7 +349,7 @@ router.post('/admin/ai-benchmark', requireRole('system_admin'), (req, res) => {
     actor: `${req.auth.user.name} (${req.auth.user.regId})`,
     role: 'System Administrator',
     event: `Executed System Diagnostics & AI Benchmark`,
-    resource: `SQLite ${dbQueryMs}ms • Memory ${memMb} MB • Gemini ${geminiReady ? 'Ready' : 'Offline'}`,
+    resource: `SQLite ${dbQueryMs}ms • Memory ${memMb} MB • Online AI ${geminiReady ? 'Ready' : 'Offline'}`,
     ip: getClientIp(req),
     status: 'BENCHMARKED',
     statusClass: 'normal',

@@ -1,3 +1,4 @@
+import {displayAiLabel} from '../../services/aiDisplay';
 import OfflineChatBot from './OfflineChatBot';
 import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/aiChatBot.css';
@@ -487,7 +488,7 @@ function GeminiChat({ dashboardType = 'phc_dashboard', activePatient = null }) {
             sender: m.role === 'user' ? 'user' : 'bot',
             time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             text: m.text,
-            citation: m.role === 'assistant' ? 'Gemini Clinical Copilot • Saved History' : undefined,
+            citation: m.role === 'assistant' ? 'Clinical AI assistant • Saved History' : undefined,
           }));
           setMessages([...initial, ...mapped]);
         } else {
@@ -562,7 +563,7 @@ function GeminiChat({ dashboardType = 'phc_dashboard', activePatient = null }) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    if (!window.confirm(language==='te' ? 'ఈ ఫోటోను Google Geminiకి పంపడానికి అనుమతి ఉందా?' : 'Do you have permission to send this photo to Google Gemini for analysis?')) return;
+    if (!window.confirm(language==='te' ? 'ఈ ఫోటోను Google AI సేవకు పంపడానికి అనుమతి ఉందా?' : 'Do you have permission to send this photo to Google AI for analysis?')) return;
     const reader = new FileReader();
     reader.onload = async (event) => {
       const dataUrl = event.target.result;
@@ -666,10 +667,10 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
       ? (language === 'te' ? 'ఆఫ్‌లైన్ మార్గదర్శకం' : 'Offline guidance · AI unavailable')
       : (language === 'te' ? 'సహాయం చేయడానికి సిద్ధంగా ఉంది' : 'Ready to help');
   const aiModeLabel = responseMode === 'gemini'
-    ? 'Gemini connected'
+    ? 'Online AI connected'
     : responseMode === 'offline'
       ? 'Offline answers'
-      : 'Google Gemini · Omit personal identifiers';
+      : 'Google AI · Omit personal identifiers';
 
   const quickChips = getQuickChips(dashboardType);
 
@@ -848,7 +849,7 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
                 <span>🩺</span> {contextLabel}
               </span>
               <span className={`ai-model-tag ${responseMode === 'offline' ? 'is-offline' : ''}`} title={aiStatus}>
-                {responseMode === 'gemini' ? '✨ Gemini AI' : responseMode === 'offline' ? '⚠ Offline' : '✨ AI assistant'}
+                {responseMode === 'gemini' ? '✨ Online AI' : responseMode === 'offline' ? '⚠ Offline' : '✨ AI assistant'}
               </span>
             </div>
 
@@ -894,13 +895,13 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
                     <div
                       style={{ whiteSpace: 'pre-line' }}
                       dangerouslySetInnerHTML={{
-                        __html: formatChatMessage(m.text),
+                        __html: formatChatMessage(m.sender === "bot" ? displayAiLabel(m.text) : m.text),
                       }}
                     />
 
                     {m.citation && (
                       <div className="ai-citation-pill">
-                        📑 {m.citation}
+                        📑 {displayAiLabel(m.citation)}
                       </div>
                     )}
                     <div className="ai-msg-time">{m.time}</div>
@@ -959,7 +960,7 @@ Image-based screening cannot confirm or rule out cancer. A low visual score also
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isTyping}
-                title="Upload oral photo for Gemini AI analysis"
+                title="Upload oral photo for online AI analysis"
                 style={{
                   background: '#f1f5f9',
                   border: '1px solid #cbd5e1',

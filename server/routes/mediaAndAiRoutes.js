@@ -268,7 +268,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
 
   const provider = String(process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
   if (!['gemini', 'local', 'hybrid'].includes(provider)) {
-    return res.status(500).json({ success: false, message: 'AI_PROVIDER must be gemini, local, or hybrid.' });
+    return res.status(500).json({ success: false, message: 'Invalid AI provider configuration.' });
   }
   if (provider === 'local' || provider === 'hybrid') {
     try {
@@ -291,7 +291,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     return res.status(503).json({
       success: false,
       code: 'AI_UNAVAILABLE',
-      message: 'No Gemini API key configured on server.',
+      message: 'No online AI API key configured on server.',
     });
   }
 
@@ -359,7 +359,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         }
         if (response.status === 429) rateLimitedCount += 1;
         if (response.status >= 500) unavailableCount += 1;
-        lastError = new Error(`Gemini request failed with status ${response.status}.`);
+        lastError = new Error(`Online AI request failed with status ${response.status}.`);
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
         continue;
       }
@@ -369,7 +369,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
         parts[0]?.text;
       if (!rawText) {
-        lastError = new Error('Gemini returned an empty screening report.');
+        lastError = new Error('Online AI returned an empty screening report.');
         continue;
       }
 
@@ -377,7 +377,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       const parsed = reconcileGeminiReport(JSON.parse(cleaned));
       const result = normalizeOralScreeningReport(parsed);
       if (!result) {
-        throw new Error('Gemini returned an incomplete or invalid screening report.');
+        throw new Error('Online AI returned an incomplete or invalid screening report.');
       }
       if (!result.isOralCavityImage) {
         return res.status(422).json({
@@ -435,7 +435,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     success: false,
     code: 'AI_UNAVAILABLE',
     message: lastError
-      ? 'Live image analysis could not be completed. Check the Gemini configuration and retry.'
+      ? 'Live image analysis could not be completed. Check the online AI configuration and retry.'
       : 'The AI service returned no screening report. Please retry or arrange a clinician examination.',
   });
 });
@@ -522,7 +522,7 @@ Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer t
     return res.status(503).json({
       success: false,
       fallbackRecommended: true,
-      message: 'Gemini is not configured on the server.',
+      message: 'Online AI is not configured on the server.',
     });
   }
 
@@ -591,7 +591,7 @@ Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer t
         success: true,
         reply: rawText.trim(),
         answer: rawText,
-        citation: `Drishti AI · ${model}`,
+        citation: 'Drishti AI · Online',
         mode: 'gemini',
         createdAt,
       });
@@ -605,7 +605,7 @@ Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer t
   return res.status(502).json({
     success: false,
     fallbackRecommended: true,
-    message: `Gemini could not answer (${lastUpstreamError || 'no usable response'}).`,
+    message: 'Online AI could not answer. Please try again later.',
   });
 });
 export default router;

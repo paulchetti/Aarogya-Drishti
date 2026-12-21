@@ -1,3 +1,4 @@
+import {displayAiLabel} from '../../services/aiDisplay';
 import React from 'react';
 import { SCORE_PARAMETERS } from '../../../shared/oralScreening.js';
 import { AlertTriangle, CircleCheck, FileText, List, Award, MapPin, Info } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function SynopticReport({ report, sample }) {
   return <section className="oral-synoptic" aria-label="Oral screening results">
     <ReportPrint sample={sample} createdAt={report.timestamp}/>
     <p style={{fontWeight:700, color:'#854d0e'}}>AI screening draft · Clinician review required</p>
-    {typeof report.modelUsed === 'string' && <p>Analysis model · {report.modelUsed}</p>}
+    {typeof report.modelUsed === 'string' && <p>Analysis model · {displayAiLabel(report.modelUsed)}</p>}
     {limited && <p role="alert">Unable to assess this photo reliably. {report.imageRejectionReason && report.imageRejectionReason !== 'None' ? report.imageRejectionReason : 'Request an in-person review.'}</p>}
     <header data-tier={limited ? 'unknown' : urgent ? 'urgent' : report.urgency}>
       <div><AlertTriangle /><span><small>Triage &amp; referral urgency</small><strong>{tier}</strong></span></div>

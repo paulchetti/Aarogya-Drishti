@@ -1,3 +1,4 @@
+import {displayAiLabel} from '../../services/aiDisplay';
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import DashboardNavbar from './DashboardNavbar';
@@ -1062,7 +1063,7 @@ export default function SystemAdminDashboard({
                         <td style={{ color: '#64748b', fontSize: '0.78rem' }}>{ev.time}</td>
                         <td style={{ fontWeight: 600, color: '#0f172a' }}>{ev.actor}</td>
                         <td style={{ fontWeight: 600 }}>{ev.event}</td>
-                        <td style={{ color: '#475569', fontSize: '0.78rem' }}>{ev.resource}</td>
+                        <td style={{ color: '#475569', fontSize: '0.78rem' }}>{displayAiLabel(ev.resource ?? '')}</td>
                         <td style={{ color: '#64748b', fontSize: '0.75rem', fontFamily: 'monospace' }}>{ev.ip}</td>
                         <td style={{ textAlign: 'right' }}>
                           <span className={`status-pill ${ev.statusClass}`}>{ev.status}</span>
@@ -2345,7 +2346,7 @@ export default function SystemAdminDashboard({
                       auditEvents
                         .map(
                           (a) =>
-                            `"${a.id}","${a.time}","${a.actor}","${a.role}","${a.event}","${a.resource}","${a.ip}","${a.status}"`
+                            `"${a.id}","${a.time}","${a.actor}","${a.role}","${a.event}","${displayAiLabel(a.resource ?? '')}","${a.ip}","${a.status}"`
                         )
                         .join('\n');
                     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -2402,7 +2403,7 @@ export default function SystemAdminDashboard({
                           <td style={{ color: '#64748b', fontSize: '0.78rem' }}>{ev.time}</td>
                           <td style={{ fontWeight: 600, color: '#0f172a' }}>{ev.actor}</td>
                           <td style={{ fontWeight: 600 }}>{ev.event}</td>
-                          <td style={{ color: '#475569', fontSize: '0.78rem' }}>{ev.resource}</td>
+                          <td style={{ color: '#475569', fontSize: '0.78rem' }}>{displayAiLabel(ev.resource ?? '')}</td>
                           <td style={{ color: '#64748b', fontSize: '0.75rem', fontFamily: 'monospace' }}>{ev.ip}</td>
                           <td style={{ textAlign: 'right' }}>
                             <span className={`status-pill ${ev.statusClass}`}>{ev.status}</span>

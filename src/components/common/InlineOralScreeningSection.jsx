@@ -436,7 +436,7 @@ export default function InlineOralScreeningSection({
   const sectionHeading =
     title ||
     (language === 'te'
-      ? `${sectionNumber}. ఏఐ నోటి క్యావిటీ స్క్రీనింగ్ (ఫోటో & జెమిని ఏఐ విశ్లేషణ)`
+      ? `${sectionNumber}. ఏఐ నోటి క్యావిటీ స్క్రీనింగ్ (ఫోటో & ఏఐ విశ్లేషణ)`
       : `${sectionNumber}. AI Oral Cavity Screening (Camera / Photo Analysis)`);
 
   return (
@@ -947,16 +947,16 @@ export default function InlineOralScreeningSection({
                   <span>
                     {analyzing && localMode ? 'Checking on device…' : analyzing
                       ? language === 'te'
-                        ? 'జెమిని ఏఐ విశ్లేషిస్తోంది...'
-                        : 'Analyzing with Gemini AI...'
+                        ? 'ఏఐ విశ్లేషిస్తోంది...'
+                        : 'Analyzing with AI...'
                       : language === 'te'
-                      ? 'జెమిని ఏఐతో నోటి స్క్రీనింగ్ నిర్వహించండి'
-                      : 'Run AI Oral Screening with Gemini'}
+                      ? 'ఏఐతో నోటి స్క్రీనింగ్ నిర్వహించండి'
+                      : 'Run AI Oral Screening'}
                   </span>
                 </button>
               </div>
 
-              <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు Google Geminiకి పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis sends the photo and reported habits to Google Gemini. Use only with permission.'}</p>
+              <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు Google AI సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis sends the photo and reported habits to Google’s AI service. Use only with permission.'}</p>
               {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
                 <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
                   onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>

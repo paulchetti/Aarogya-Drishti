@@ -173,6 +173,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     expect(screen.getByRole('heading', {name:'Clinical parameters'})).toBeInTheDocument();
     expect(screen.queryByText('Quick pre-scan checks')).toBeNull();
     expect(screen.getByText(/Moderate concern — priority clinician review/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/gemini|జెమిని/i);
     expect(screen.getByRole('heading', { name: 'Visual findings for referral' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Critical features present' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Patient-reported symptoms & context' })).toBeInTheDocument();
@@ -185,6 +186,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     const payload = mocks.registerPatient.mock.calls[0][0];
     expect(payload.oralPhotos).toHaveLength(1);
     expect(payload.oralPhotos[0].site).toBe('Buccal Mucosa (Cheek)');
+    expect(payload.aiAssessment.modelUsed).toBe('gemini-3.5-flash');
     expect(payload.aiAssessment.doctorAgreement.status).toBe('pending_review');
     expect(payload.aiAssessment.doctorAgreement.signedAt).toBeUndefined();
     expect(payload.aiAssessment).toMatchObject({
