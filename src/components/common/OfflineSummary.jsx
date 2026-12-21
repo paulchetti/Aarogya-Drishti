@@ -44,7 +44,7 @@ export function SaveOfflineSummary({patient}) {
     <summary style={{cursor:'pointer', color:'#0f766e'}}>Offline summary</summary>
     <div style={panel}>
       {code ? <>
-        <p>Keep this code separately. Anyone with it on this device can read the summary from the login page.</p>
+        <p>Keep this code separately. Anyone with it on this device can read the summary through Offline screening.</p>
         <code style={{userSelect:'all'}}>{code}</code>
         <button type="button" onClick={() => setCode(null)}>Hide code</button>
       </> : <>

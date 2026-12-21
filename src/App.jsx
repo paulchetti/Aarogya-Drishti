@@ -1,4 +1,3 @@
-import OfflineSummary from './components/common/OfflineSummary';
 import FieldScreening, { FieldEntry } from './components/common/FieldScreening';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLanguage } from './context/LanguageContext';
@@ -706,10 +705,10 @@ function Portal() {
     if (authStatus === 'checking') {
       return (
         <main className="page-shell">
-          <FieldEntry />
           <p role="status" aria-live="polite">
             {language === 'te' ? 'మీ సురక్షిత సెషన్‌ను ధృవీకరిస్తోంది…' : 'Verifying your secure session…'}
           </p>
+          <FieldEntry />
         </main>
       );
     }
@@ -880,18 +879,6 @@ function Portal() {
   return (
     <main className="page-shell">
       <Header />
-      <FieldEntry />
-
-      {import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname) && (
-        <a href="http://127.0.0.1:8765/" target="_blank" rel="noreferrer" style={{ alignSelf: 'center', color: '#0f766e' }}>
-          Open local MedGemma research camera
-        </a>
-      )}
-      {typeof __ORAL_ASSETS__ !== 'undefined' && (
-        <a href="/offline-test.html" style={{ alignSelf:'center',color:'#0f766e' }}>Test offline screening with a sample</a>
-      )}
-      <a href="/medgemma.html" style={{alignSelf:"center",color:"#0f766e"}}>Optional MedGemma device setup</a>
-      <OfflineSummary />
       <AuthCard
         mode={mode}
         onSwitchMode={setMode}
@@ -902,6 +889,7 @@ function Portal() {
         initialDesignation={pendingDesignation}
         teleconsultNotice={teleconsultNotice}
       />
+      <FieldEntry />
 
       <Footer
         onHelpClick={handleHelpClick}

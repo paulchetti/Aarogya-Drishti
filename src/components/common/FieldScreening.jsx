@@ -1,3 +1,4 @@
+import OfflineSummary from './OfflineSummary';
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import Header from '../Header';
@@ -22,11 +23,11 @@ const primary = {
 
 export function FieldEntry() {
   const te = useLanguage().language === 'te';
-  return <div style={{textAlign:'center', margin:'12px auto', display:'grid', gap:6}}>
-    <a href="#offline" style={primary}>{te ? 'ఆఫ్‌లైన్ స్క్రీనింగ్ తెరవండి' : 'Open offline screening'}</a>
-    <small>{te ? 'కొత్త ఫోటో కోసం లాగిన్ అవసరం లేదు' : 'New photo and local guide · No login needed'}</small>
-    <OfflineReady language={te ? 'te' : 'en'} />
-  </div>;
+  return <a href="#offline" style={{...primary,alignSelf:'center',display:'inline-flex',
+    alignItems:'center',width:'fit-content',minHeight:36,margin:'12px auto 4px',
+    padding:'7px 15px',fontSize:13,borderRadius:8}}>
+    {te ? 'ఆఫ్‌లైన్ స్క్రీనింగ్' : 'Offline screening'}
+  </a>;
 }
 
 export default function FieldScreening() {
@@ -53,6 +54,7 @@ export default function FieldScreening() {
       <p>{te ? 'వైద్యుని సమీక్ష కోసం ముసాయిదా. ఇది వ్యాధి నిర్ధారణ కాదు. తదుపరి వ్యక్తికి ముందు వివరాలు తొలగించండి.' :
         'Prepare a draft for clinician review. This cannot diagnose disease. No patient record is opened or created. Clear the screen before the next person.'}</p>
       <FieldVisit key={session} language={language} />
+      <OfflineSummary key={session + "-summary"} />
     </section>
   </main>;
 }

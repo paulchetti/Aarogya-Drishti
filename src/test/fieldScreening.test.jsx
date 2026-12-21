@@ -16,8 +16,9 @@ it('links to a standalone field visit and clears context, consent and local ques
   localStorage.setItem('aarogya_language','en');
   const user = userEvent.setup();
   render(<LanguageProvider><App/></LanguageProvider>);
-  const entry = screen.getByRole('link',{name:'Open offline screening'});
+  const entry = screen.getByRole('link',{name:'Offline screening'});
   expect(entry).toHaveAttribute('href','#offline');
+  expect(screen.queryByText(/New photo and local guide|Optional MedGemma device setup|Open offline patient summary/)).toBeNull();
   await user.click(entry);
   await screen.findByRole('heading',{name:'Offline oral screening'});
   expect(document.querySelector('output')).toBeNull();
@@ -39,5 +40,5 @@ it('links to a standalone field visit and clears context, consent and local ques
   expect(screen.getByLabelText('Guide question')).toHaveValue('');
   expect(document.querySelector('output')).toBeNull();
   await user.click(screen.getByRole('link',{name:/Back to sign-in/}));
-  await screen.findByRole('link',{name:'Open offline screening'});
+  await screen.findByRole('link',{name:'Offline screening'});
 });
