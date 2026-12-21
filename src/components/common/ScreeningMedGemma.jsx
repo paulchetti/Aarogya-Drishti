@@ -84,6 +84,13 @@ export default function ScreeningMedGemma({image, report, expectedSite, sample, 
     {phase === 'checking' ? <p role="status">Checking this browser…</p> :
      phase === 'unavailable' ? <div>
        <p role="status">{text} No AI interpretation of anatomy or surface features was generated.</p>
+       {!desktopVision && <div style={{marginBlock:12}}>
+         <p>{te ? 'ల్యాప్‌టాప్‌లో Start Offline Vision.cmd తెరవండి. కొత్త ట్యాబ్‌లో ఫోటో, లక్షణాలు మళ్లీ నమోదు చేయండి.' :
+           'Using the installed laptop model? Start Offline Vision.cmd on this laptop, then open the desktop workspace. Select the photo and enter symptoms again there. This registration stays in this tab.'}</p>
+         <a href="http://127.0.0.1:8765/index.html#offline" target="_blank" rel="noopener noreferrer">
+           {te ? 'ల్యాప్‌టాప్‌లో ఆఫ్‌లైన్ స్క్రీనింగ్ తెరవండి ↗' : 'Open offline screening on this laptop ↗'}
+         </a>
+       </div>}
        {!desktopVision && <a href="/medgemma.html" target="_blank" rel="noreferrer">Set up local vision model ↗</a>}{' '}
        <button type="button" onClick={() => {
          setText('');

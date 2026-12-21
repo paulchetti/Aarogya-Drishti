@@ -83,7 +83,8 @@ export function reviewPriority(symptoms, observations = {}) {
   if (observations.red === true || observations.mixed === true) reasons.push('red');
   if (observations.growth === true) reasons.push('growth');
   if (reasons.length) return {level:'urgent',reasons};
-  if (observations.persistent === true || observations.white === true ||
+  if (reported.has('white_patch') || reported.has('red_patch') || reported.has('ulcer') ||
+      observations.persistent === true || observations.white === true ||
       observations.blanching === true || reported.has('neckLump') || reported.has('growth')) {
     return {level:'prompt',reasons:['exam']};
   }

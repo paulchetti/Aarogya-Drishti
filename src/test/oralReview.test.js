@@ -29,3 +29,11 @@ it('measures contrast against the border and abstains on clipped images or tiny 
   mask.fill(0);mask[1]=1;
   expect(measureAppearance(pixels,mask)).toBeNull();
 });
+
+it('routes reported oral patches and ulcers for exam without inferring a clinical finding',()=>{
+  for(const symptom of ['white_patch','red_patch','ulcer']){
+    expect(reviewPriority([symptom,'burning']).level).toBe('prompt');
+    expect(reviewPriority([symptom,'swallowingDifficulty']).level).toBe('urgent');
+    expect(referenceTopics({},[symptom])).toEqual([]);
+  }
+});
