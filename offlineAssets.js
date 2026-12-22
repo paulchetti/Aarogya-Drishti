@@ -81,7 +81,9 @@ export function offlineAssets({ command, mode }) {
         ...Object.keys(bundle).filter(k=>/\.(js|css|svg|woff2?|png|webp|jpg)$/.test(k) ||
           /ort-wasm-simd-threaded[-.].*wasm$/.test(k) ||
           (include && /\.(onnx|wasm)$/.test(k))).map(k=>'/'+k)];
-      const code = fs.readFileSync('offlineWorker.js','utf8');
+      // A separate navigation path bypasses older workers' cached / and /index.html.
+      if (!include) fs.copyFileSync(path.join(options.dir,'index.html'), path.join(options.dir,'latest.html'));
+      const code = 'const activateOnInstall = '+JSON.stringify(!include)+';\n'+fs.readFileSync('offlineWorker.js','utf8');
       const hash = createHash('sha256').update(JSON.stringify(urls)+code);
       for (const url of urls) hash.update(fs.readFileSync(path.join(options.dir,url)));
       const key = hash.digest('hex').slice(0,16);

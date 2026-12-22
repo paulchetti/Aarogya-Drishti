@@ -7,7 +7,7 @@ import ErrorBoundary from './components/common/ErrorBoundary';
 import './styles/mobile.css';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/oral-sw.js').catch(() => {
+  navigator.serviceWorker.register('/oral-sw.js', { updateViaCache: 'none' }).catch(() => {
     console.warn('Offline app shell was not installed. Keep this tab open.');
   });
 }

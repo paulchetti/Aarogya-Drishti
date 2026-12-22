@@ -2402,20 +2402,6 @@ export default function TeleconsultationSuite({
                         color: '#f8fafc',
                       }}
                     >
-                      {participant.avatar ? (
-                        <img
-                          src={resolveMediaUrl(participant.avatar)}
-                          alt={participant.name}
-                          className="telemed-ringing-avatar"
-                          style={{
-                            width: '74px',
-                            height: '74px',
-                            borderRadius: '50%',
-                            objectFit: 'cover',
-                            border: `3px solid ${participant.status === 'ringing' ? '#38bdf8' : '#10b981'}`,
-                          }}
-                        />
-                      ) : (
                         <div
                           className="telemed-ringing-avatar"
                           style={{
@@ -2432,7 +2418,6 @@ export default function TeleconsultationSuite({
                         >
                           {getInitials(participant.name)}
                         </div>
-                      )}
                       <div style={{ fontSize: '13px', fontWeight: 800 }}>
                         {participant.status === 'ringing' ? `Calling ${participant.name}...` : `Waiting for video`}
                       </div>

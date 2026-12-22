@@ -1,6 +1,11 @@
 // The build supplies assets and cacheName. Never cache API responses or user images.
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(assets.map(path => new Request(path, { cache: 'reload' })));
+    // Activate only a complete release. Never interrupt an open consultation by reloading it.
+    if (activateOnInstall) await self.skipWaiting();
+  })());
 });
 self.addEventListener('message', event => {
   if (event.data !== 'check-offline' || !event.ports[0]) return;
