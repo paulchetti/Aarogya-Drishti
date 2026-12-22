@@ -222,13 +222,9 @@
   gap: 16px;
 }
 
-.telemed-video-grid.three-way {
-  grid-template-columns: 1fr 1fr;
-}
-
 @media (max-width: 768px) {
   .telemed-video-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -43,6 +43,7 @@ import {
   PhoneCall
 } from 'lucide-react';
 import Peer from 'peerjs';
+import { watchMediaCall, microphoneMessage } from '../../services/callMedia';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   TERTIARY_SPECIALIST_CENTER,
@@ -122,7 +123,7 @@ function RemoteStreamPlayer({ stream, roleName }) {
           inset: 0,
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
+          objectFit: 'contain',
         }}
       />
       <audio ref={audioRef} autoPlay playsInline style={{ display: 'none' }} />
@@ -667,6 +668,7 @@ export default function TeleconsultationSuite({
       facingMode: requestedFacing,
     };
     let stream;
+    let micError;
     let newAudioTracks = retainedAudioTracks;
 
     if (mediaDevices?.getUserMedia) {
@@ -680,7 +682,7 @@ export default function TeleconsultationSuite({
             const audioOnlyStream = await mediaDevices.getUserMedia({ audio: true });
             newAudioTracks = audioOnlyStream.getAudioTracks();
           } catch (error) {
-            console.warn('Microphone capture failed:', error);
+            micError = error;
           }
         }
         try {
@@ -740,7 +742,7 @@ export default function TeleconsultationSuite({
     setMicrophoneAvailable(hasMicrophone);
     setMicOn(hasMicrophone && newAudioTrack.enabled);
     if (!hasMicrophone) {
-      setMediaNotice('Microphone unavailable. Check browser microphone permission and retry media setup.');
+      setMediaNotice(microphoneMessage(micError));
     } else {
       setMediaNotice('');
     }
@@ -765,12 +767,15 @@ export default function TeleconsultationSuite({
   const setupCallStreamListeners = (call, remotePeerId) => {
     if (!call || !remotePeerId) return;
 
+    const isCurrent = () => activeCallsRef.current[remotePeerId] === call;
     call.on('stream', (remoteStream) => {
+      if (!isCurrent()) return;
       attachRemoteStream(remotePeerId, remoteStream);
     });
 
     if (call.peerConnection) {
       call.peerConnection.addEventListener('track', (e) => {
+        if (!isCurrent()) return;
         if (e.streams && e.streams[0]) {
           attachRemoteStream(remotePeerId, e.streams[0]);
         } else if (e.track) {
@@ -780,10 +785,8 @@ export default function TeleconsultationSuite({
       });
     }
 
-    call.on('close', () => {
-      if (activeCallsRef.current[remotePeerId] === call) {
-        delete activeCallsRef.current[remotePeerId];
-      }
+    watchMediaCall(call, isCurrent, () => {
+      delete activeCallsRef.current[remotePeerId];
       setRemoteStreams((prev) => {
         const next = { ...prev };
         delete next[remotePeerId];
@@ -889,8 +892,11 @@ export default function TeleconsultationSuite({
     if (!assignedPeerId) return;
 
     if (peerRef.current) {
-      try { peerRef.current.destroy(); } catch {}
-      peerRef.current = null;
+      peerRef.current.destroy();
+      activeCallsRef.current = {};
+      activeConnsRef.current = {};
+      setRemoteStreams({});
+      setConnectedPeers([]);
     }
 
     setWebrtcStatus('connecting');
@@ -902,17 +908,8 @@ export default function TeleconsultationSuite({
     }
 
     try {
-      const peer = new Peer(assignedPeerId, {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:global.stun.twilio.com:3478' },
-          ],
-        },
-      });
+      // Keep PeerJS's built-in TURN relays for networks that block direct media.
+      const peer = new Peer(assignedPeerId, { debug: 1 });
 
       peerRef.current = peer;
 
@@ -927,16 +924,20 @@ export default function TeleconsultationSuite({
       peer.on('call', async (incomingCall) => {
         const existingCall = activeCallsRef.current[incomingCall.peer];
         if (existingCall && existingCall !== incomingCall) {
-          incomingCall.close();
-          return;
+          // The caller may have rejoined before the old connection timed out.
+          if (shouldInitiatePeerCall(incomingCall.peer)) {
+            incomingCall.close();
+            return;
+          }
+          existingCall.close();
         }
         let myStreamToSend = localStreamRef.current || stream;
         if (!myStreamToSend) {
           myStreamToSend = await initializeMediaStream(facingMode);
         }
         activeCallsRef.current[incomingCall.peer] = incomingCall;
-        setupCallStreamListeners(incomingCall, incomingCall.peer);
         incomingCall.answer(myStreamToSend);
+        setupCallStreamListeners(incomingCall, incomingCall.peer);
       });
 
       peer.on('connection', (conn) => {
@@ -1215,12 +1216,39 @@ export default function TeleconsultationSuite({
     }
   };
 
+  const retryMicrophone = async () => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    try {
+      const capture = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const track = capture.getAudioTracks()[0];
+      if (stream !== localStreamRef.current || stream.getAudioTracks().some(
+        item => item !== silentAudioTrackRef.current && item.readyState === 'live'
+      )) {
+        capture.getTracks().forEach(item => item.stop());
+        return;
+      }
+      stream.getAudioTracks().forEach(item => stream.removeTrack(item));
+      stream.addTrack(track);
+      await replaceOutgoingTrack(track);
+      if (stream !== localStreamRef.current) return;
+      silentAudioCleanupRef.current?.();
+      silentAudioCleanupRef.current = null;
+      silentAudioTrackRef.current = null;
+      setMicrophoneAvailable(true);
+      setMicOn(true);
+      setMediaNotice('');
+    } catch (error) {
+      setMediaNotice(microphoneMessage(error));
+    }
+  };
+
   // Media Controls
   const handleToggleMic = () => {
     const audioTracks = localStreamRef.current?.getAudioTracks()
       .filter((track) => track !== silentAudioTrackRef.current && track.readyState === 'live') || [];
     if (!audioTracks.length) {
-      initializeMediaStream(facingMode);
+      retryMicrophone();
       return;
     }
     const nextMicOn = !micOn;
@@ -2066,7 +2094,7 @@ export default function TeleconsultationSuite({
           <span>{mediaNotice || 'Microphone unavailable. Allow microphone access to send audio.'}</span>
           <button
             type="button"
-            onClick={() => initializeMediaStream(facingMode)}
+            onClick={retryMicrophone}
             style={{
               background: '#b91c1c',
               color: '#ffffff',
@@ -2252,7 +2280,7 @@ export default function TeleconsultationSuite({
             </div>
           )}
           {/* Video Grid Area (Dynamic Real Participants Only — Zero Fake Static Tiles) */}
-          <div className={`telemed-video-grid ${remoteParticipantTiles.length >= 2 ? 'three-way' : ''}`}>
+          <div className="telemed-video-grid">
             {/* TILE 1: LOCAL USER VIDEO (ALWAYS RENDERED WITH ROBUST REF SYNC) */}
             <div className="telemed-video-tile active-speaking">
               <div className="telemed-tile-top">
@@ -2277,7 +2305,7 @@ export default function TeleconsultationSuite({
                     inset: 0,
                     width: '100%',
                     height: '100%',
-                    objectFit: 'cover',
+                    objectFit: 'contain',
                     transform: facingMode === 'user' && cameraMode === 'physical' ? 'scaleX(-1)' : 'none',
                   }}
                 />
@@ -2376,7 +2404,7 @@ export default function TeleconsultationSuite({
                     >
                       {participant.avatar ? (
                         <img
-                          src={participant.avatar}
+                          src={resolveMediaUrl(participant.avatar)}
                           alt={participant.name}
                           className="telemed-ringing-avatar"
                           style={{
@@ -2406,12 +2434,12 @@ export default function TeleconsultationSuite({
                         </div>
                       )}
                       <div style={{ fontSize: '13px', fontWeight: 800 }}>
-                        {participant.status === 'ringing' ? `Calling ${participant.name}...` : `Connecting to ${participant.name}...`}
+                        {participant.status === 'ringing' ? `Calling ${participant.name}...` : `Waiting for video`}
                       </div>
                       <div style={{ fontSize: '11px', color: '#94a3b8' }}>
                         {participant.status === 'ringing'
                           ? 'Ringing notification sent to their dashboard'
-                          : 'Establishing direct WebRTC video channel'}
+                          : 'Retrying automatically if the connection stalls'}
                       </div>
                     </div>
                   )}
