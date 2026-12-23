@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -148,6 +148,19 @@ describe('patient medical record workflows', () => {
     expect(screen.getByRole('img', { name: /Original oral photo for screening 2/i })).toHaveAttribute('src', '/api/media/latest-photo');
     await user.click(screen.getByText(/Screening 1 · NORMAL/i));
     expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Lateral tongue/i })).toHaveAttribute('src', '/api/media/earlier-photo');
+    const earlier = screen.getByRole('img', {name:/Original oral photo for screening 1/i}).closest('details');
+    const printEarlier = within(earlier).getByText('Print / Save as PDF');
+    const printLatest = screen.getByRole('button', {name:/Print screening report/i});
+    for (const [button, filename] of [[printEarlier, 'earlier-photo'], [printLatest, 'latest-photo']]) {
+      fireEvent.click(button);
+      const frame = document.querySelector('iframe[title="Screening print preview"]');
+      try {
+        const body = frame.contentDocument.body;
+        expect(body.textContent).toContain(patient.name);
+        expect(body.textContent).toContain(patient.contact);
+        expect(body.querySelector('.print-patient img').getAttribute('src')).toBe('/api/media/' + filename);
+      } finally { frame.remove(); }
+    }
   });
 
   it('lets a clinician order a test and tracks the order on the patient record', async () => {

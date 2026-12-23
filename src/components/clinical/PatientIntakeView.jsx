@@ -681,6 +681,8 @@ export default function PatientIntakeView({
 
           {/* Section 4: Inline AI Oral Cavity Screening */}
           <InlineOralScreeningSection
+            patientName={formData.name}
+            mobile={formData.contact}
             sectionNumber={followUpOnly ? '3' : '4'}
             habitsSummary={reportedHistory}
             reportedSymptoms={symptoms.map(s => s.type === 'persistent_ulcer' ? 'ulcer' : s.type)}

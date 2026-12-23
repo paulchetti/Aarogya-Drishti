@@ -33,6 +33,7 @@ import {
 import { cachePatientRecordFromServer } from '../../services/referralRoutingService';
 import { resolveMediaUrl } from '../../services/apiClient';
 import SynopticReport from '../common/SynopticReport';
+import {printReport} from '../common/ReportPrint';
 
 function ScreeningPhoto({ src, linkLabel, ...props }) {
   const [failed, setFailed] = useState(false);
@@ -312,9 +313,19 @@ export default function PatientProfileView({
     setTimeout(() => setActionBanner(''), 3500);
   };
 
+  // New screenings are prepended. Photo arrays can diverge when a visit has no photo.
+  function screeningPhoto(entry) {
+    if (entry && 'photo' in entry) return entry.photo;
+    return screeningHistory.length === 1 && oralPhotos.length === 1 ? oralPhotos[0] : null;
+  }
+  function printDetails(photo) {
+    const url = typeof photo === 'string' ? photo : photo?.url;
+    return {name: p.name, mobile: p.phone, id: p.id, photo: url && resolveMediaUrl(url)};
+  }
+  const latestPrintDetails = printDetails(screeningPhoto(screeningHistory[0]));
   const handlePrintOralScreeningReport = () => {
-    if (!oralScreeningReportRef.current) return;
-    window.print();
+    const section = oralScreeningReportRef.current?.querySelector('.oral-synoptic');
+    if (section) printReport(section, latestPrintDetails);
   };
 
   const handleSpecialistReferral = async (event) => {
@@ -1636,7 +1647,7 @@ export default function PatientProfileView({
                       <div style={{ display: 'grid', gap: '10px' }}>
                         {screeningHistory.map((entry, index) => {
                           const report = entry.report || entry.aiAssessment || entry;
-                          const entryPhoto = entry.photo || oralPhotos[index];
+                          const entryPhoto = screeningPhoto(entry);
                           const entryPhotoUrl = typeof entryPhoto === 'string' ? entryPhoto : entryPhoto?.url;
                           const entryPhotoSite = typeof entryPhoto === 'object' ? entryPhoto?.site : '';
                           return (
@@ -1653,7 +1664,7 @@ export default function PatientProfileView({
                                     style={{ display: 'block', width: '100%', maxWidth: '300px', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }}
                                   />
                               )}
-                              <SynopticReport report={report} />
+                              <SynopticReport report={report} printPatient={printDetails(entryPhoto)} />
                             </details>
                           );
                         })}
@@ -1725,7 +1736,7 @@ export default function PatientProfileView({
                           <strong>Aarogya Drishti — Oral Screening Referral Report</strong>
                           <span>{p.name} · Patient ID: {p.id || 'Not recorded'} · {new Date().toLocaleDateString()}</span>
                         </div>
-                        <SynopticReport report={srcPatient.aiAssessment} />
+                        <SynopticReport report={srcPatient.aiAssessment} printPatient={latestPrintDetails} />
                       </div>
                       {srcPatient.aiAssessment.doctorAgreement?.status === 'pending_review' && (
                         <div style={{ marginTop: '8px', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700 }}>Screening awaiting clinician review.</div>

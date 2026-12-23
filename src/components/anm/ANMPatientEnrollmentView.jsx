@@ -569,6 +569,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         {/* STEP 3: INLINE AI ORAL CAVITY SCREENING */}
         <div style={{ marginTop: '20px' }}>
           <InlineOralScreeningSection
+            patientName={formData.name}
+            mobile={formData.phone}
             researchIntake={{ tobacco: formData.tobaccoUse }}
             photoConsentGranted={formData.imagingConsent}
             title="Step 3: AI Oral Cavity Screening (Camera / Photo Analysis)"

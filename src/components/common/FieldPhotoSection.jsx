@@ -1,3 +1,4 @@
+import {CameraPicker, useScreeningCamera} from './ScreeningCamera';
 import {ObservedFeatures} from './OralReview';
 import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import Outline from './Outline';
@@ -133,39 +134,16 @@ export default function FieldPhotoSection({
     brightness: null,
   });
 
-  // Camera state
-  const [stream, setStream] = useState(null);
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraLoading, setCameraLoading] = useState(false);
-  const [cameraError, setCameraError] = useState(null);
-  const [videoReady, setVideoReady] = useState(false);
-  const [facingMode, setFacingMode] = useState(isMobile ? 'environment' : 'user');
-  const [availableDevices, setAvailableDevices] = useState([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState('');
-
-  const videoRef = useRef(null);
+  const camera = useScreeningCamera(isMobile, language);
+  const {videoRef, stopCamera, cameraActive, cameraLoading, videoReady,
+    setVideoReady, setCameraError, handleSwitchCamera} = camera;
   const canvasRef = useRef(null);
-  const streamRef = useRef(null);
 
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setStream(null);
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraActive(false);
-    setCameraLoading(false);
-    setVideoReady(false);
-  };
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, []);
+  function openCamera() {
+    setAnalysisError(null);
+    setDarkCaptureWarning(false);
+    camera.startCamera();
+  }
 
   // Notify parent form whenever screening data updates
   useEffect(() => {
@@ -192,101 +170,6 @@ export default function FieldPhotoSection({
     setQualityStats({ lighting: 'Not assessed', brightness: null });
   }, [resetKey]);
 
-  // Attach MediaStream to <video>
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (stream) {
-      video.srcObject = stream;
-      video.muted = true;
-      video.playsInline = true;
-      video.setAttribute('muted', '');
-      video.setAttribute('playsinline', '');
-      video.setAttribute('autoplay', '');
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            if (video.videoWidth > 0 && video.videoHeight > 0) setVideoReady(true);
-          })
-          .catch(() => null);
-      }
-    } else {
-      video.srcObject = null;
-    }
-  }, [stream]);
-
-  const refreshDevices = async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-      setAvailableDevices(videoInputs);
-      if (videoInputs.length > 0 && !selectedDeviceId) {
-        const preferred =
-          videoInputs.find((d) => {
-            const lbl = (d.label || '').toLowerCase();
-            return !lbl.includes('ir') && !lbl.includes('virtual') && !lbl.includes('depth');
-          }) || videoInputs[0];
-        setSelectedDeviceId(preferred.deviceId);
-      }
-    } catch {
-      // Ignore device enumeration failures
-    }
-  };
-
-  const startCamera = async (deviceId = selectedDeviceId, mode = facingMode) => {
-    stopCamera();
-    setCameraLoading(true);
-    setCameraError(null);
-    setAnalysisError(null);
-    setDarkCaptureWarning(false);
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Camera access is not supported by your browser.');
-      }
-      const constraints = {
-        audio: false,
-        video: deviceId
-          ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-          : { facingMode: mode, width: { ideal: 1280 }, height: { ideal: 720 } },
-      };
-
-      let mediaStream;
-      try {
-        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch {
-        mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      }
-
-      streamRef.current = mediaStream;
-      setStream(mediaStream);
-      setCameraActive(true);
-      setCameraLoading(false);
-      refreshDevices();
-    } catch (err) {
-      setCameraError(
-        err?.message || 'Unable to access camera. Please check browser permissions or upload a photo.'
-      );
-      setCameraActive(false);
-      setCameraLoading(false);
-    }
-  };
-
-  const handleSwitchCamera = () => {
-    if (availableDevices.length > 1) {
-      const currentIndex = availableDevices.findIndex((d) => d.deviceId === selectedDeviceId);
-      const nextDevice = availableDevices[(currentIndex + 1) % availableDevices.length];
-      setSelectedDeviceId(nextDevice.deviceId);
-      startCamera(nextDevice.deviceId, facingMode);
-    } else {
-      const nextMode = facingMode === 'environment' ? 'user' : 'environment';
-      setFacingMode(nextMode);
-      startCamera(null, nextMode);
-    }
-  };
-
   const captureFrame = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -302,10 +185,6 @@ export default function FieldPhotoSection({
     canvas.height = height;
 
     const ctx = canvas.getContext('2d');
-    if (facingMode === 'user' && !selectedDeviceId) {
-      ctx.translate(width, 0);
-      ctx.scale(-1, 1);
-    }
     ctx.drawImage(video, 0, 0, width, height);
 
     let avgBrightness = 50;
@@ -352,6 +231,7 @@ export default function FieldPhotoSection({
       setAnalysisError('Upload a JPEG, PNG, or WebP image.');
       return;
     }
+    stopCamera();
     const reader = new FileReader();
     reader.onload = (event) => {
       if (upload !== uploadVersion.current) return;
@@ -383,7 +263,7 @@ export default function FieldPhotoSection({
     setAnalysisError(null);
     setQualityStats({ lighting: 'Not assessed', brightness: null });
     if (reopenCamera) {
-      startCamera(selectedDeviceId, facingMode);
+      openCamera();
     } else {
       stopCamera();
     }
@@ -517,32 +397,7 @@ export default function FieldPhotoSection({
         </div>
       )}
 
-      {availableDevices.length > 1 && cameraActive && !capturedImage && (
-        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', fontSize: '11px', color: '#475569' }}>
-          Camera:
-          <select
-            value={selectedDeviceId}
-            onChange={(e) => {
-              setSelectedDeviceId(e.target.value);
-              startCamera(e.target.value);
-            }}
-            style={{
-              padding: '3px 8px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '11px',
-              background: '#ffffff',
-              color: '#0f172a',
-            }}
-          >
-            {availableDevices.map((d, idx) => (
-              <option key={d.deviceId || idx} value={d.deviceId}>
-                {d.label || `Camera ${idx + 1}`}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {!capturedImage && <CameraPicker camera={camera}/>}
 
       {/* Action Controls Bar: Start Camera / Upload Photo */}
       {!capturedImage && !cameraActive && (
@@ -560,7 +415,7 @@ export default function FieldPhotoSection({
         >
           <button
             type="button"
-            onClick={() => startCamera(selectedDeviceId, facingMode)}
+            onClick={() => openCamera()}
             disabled={cameraLoading}
             style={{
               background: 'linear-gradient(100deg, #0d9488 0%, #0f766e 100%)',
@@ -609,12 +464,6 @@ export default function FieldPhotoSection({
               style={{ display: 'none' }}
             />
           </label>
-
-          {cameraError && (
-            <div style={{ width: '100%', fontSize: '11.5px', color: '#b91c1c', fontWeight: 600 }}>
-              {cameraError}
-            </div>
-          )}
         </div>
       )}
 
@@ -640,19 +489,18 @@ export default function FieldPhotoSection({
             playsInline
             muted
             onLoadedMetadata={() => {
-              if (videoRef.current && videoRef.current.videoWidth > 0) setVideoReady(true);
+              if (videoRef.current?.readyState >= 2 && videoRef.current.videoWidth > 0) setVideoReady(true);
             }}
             onLoadedData={() => {
-              if (videoRef.current && videoRef.current.videoWidth > 0) setVideoReady(true);
+              if (videoRef.current?.readyState >= 2 && videoRef.current.videoWidth > 0) setVideoReady(true);
             }}
             onPlaying={() => {
-              if (videoRef.current && videoRef.current.videoWidth > 0) setVideoReady(true);
+              if (videoRef.current?.readyState >= 2 && videoRef.current.videoWidth > 0) setVideoReady(true);
             }}
             style={{
               width: '100%',
               height: '100%',
-              objectFit: 'cover',
-              transform: facingMode === 'user' && !selectedDeviceId ? 'scaleX(-1)' : 'none',
+              objectFit: 'contain',
             }}
           />
 

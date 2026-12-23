@@ -1,3 +1,37 @@
+.screening-camera-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 12px 0;
+  color: #334155;
+  font-size: 13px;
+}
+.screening-camera-picker label {
+  flex: 1 1 190px;
+  min-width: 0;
+  font-weight: 700;
+}
+.screening-camera-picker select,
+.screening-camera-picker button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  background: white;
+  color: #0f172a;
+}
+.screening-camera-picker select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.screening-camera-picker button { color: #115e59; cursor: pointer; font-weight: 700; }
+.screening-camera-picker small, .screening-camera-picker strong { width: 100%; font-size: 12px; }
+.screening-camera-picker strong { color: #b91c1c; }
+
 .oral-photo-layout .oral-device-button {
   align-self: flex-end;
   width: fit-content;

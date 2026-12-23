@@ -9,7 +9,7 @@ import Observations from './Observations';
 const labels = ['Lesion appearance', 'Colour abnormality', 'Surface and texture', 'Anatomical location', 'Ulceration or growth', 'Visible warning signs'];
 const severityLabel = { red: 'Critical', yellow: 'Needs clinician review', green: 'Routine review', unknown: 'Unable to assess' };
 
-export default function SynopticReport({ report, sample }) {
+export default function SynopticReport({ report, sample, printPatient }) {
   const limited = report.imageQuality === 'INADEQUATE' || report.classification === 'INDETERMINATE';
   const urgent = ['HIGH_PRIORITY', 'CRITICAL_URGENT'].includes(report.urgency) || ['SUSPICIOUS_MALIGNANCY', 'OPMD_HIGH_RISK'].includes(report.classification);
   const tier = limited ? 'Indeterminate - clinician review' : urgent ? 'Urgent specialist review' : report.urgency === 'ROUTINE' ? 'Routine clinician review' : 'Moderate concern \u2014 priority clinician review';
@@ -35,7 +35,7 @@ export default function SynopticReport({ report, sample }) {
   const list = (items) => <ul>{[...new Set(items || [])].map((item) => <li key={item}>{item}</li>)}</ul>;
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
-    <ReportPrint sample={sample} createdAt={report.timestamp}/>
+    <ReportPrint sample={sample} createdAt={report.timestamp} printPatient={printPatient}/>
     <p style={{fontWeight:700, color:'#854d0e'}}>AI screening draft · Clinician review required</p>
     {typeof report.modelUsed === 'string' && <p>Analysis model · {displayAiLabel(report.modelUsed)}</p>}
     {limited && <p role="alert">Unable to assess this photo reliably. {report.imageRejectionReason && report.imageRejectionReason !== 'None' ? report.imageRejectionReason : 'Request an in-person review.'}</p>}
