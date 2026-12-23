@@ -388,12 +388,11 @@ export default function InlineOralScreeningSection({
     const version = ++photoVersion.current;
 
     setAnalyzing(true);
-    setLocalMode(deviceOnly || !navigator.onLine);
+    setLocalMode(deviceOnly);
     setLocalResult(null);
     setAnalysisError(null);
     setGeminiResult(null);
     const runLocal = async () => {
-      setLocalMode(true);
       try {
         const args = [capturedImage,JSON.parse(symptomKey),habitsSummary];
         if (confirmedOral || isSampleImage) args.push({confirmed:true,outline,reportedSite});
@@ -409,8 +408,14 @@ export default function InlineOralScreeningSection({
       }
     };
     try {
-      if (deviceOnly || !navigator.onLine) {
+      if (deviceOnly) {
         await runLocal();
+        return;
+      }
+      if (navigator.onLine === false) {
+        setAnalysisError(language === 'te'
+          ? 'ఇంటర్నెట్ కనెక్షన్ లేదు. మళ్లీ కనెక్ట్ చేసి ప్రయత్నించండి లేదా ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్షను ఎంచుకోండి.'
+          : 'You are offline. Reconnect and retry online screening or choose “Run on device only”.');
         return;
       }
       const result = await analyzeOralLesionWithGemini(capturedImage, {
@@ -425,9 +430,7 @@ export default function InlineOralScreeningSection({
       setGeminiResult({ ...result, reportedHistory: habitsSummary || 'History unreported' });
     } catch (error) {
       if (version !== photoVersion.current) return;
-      if (['NETWORK_OFFLINE','AI_NETWORK_BLOCKED','AI_PROVIDER_BUSY','AI_TIMEOUT','AI_RATE_LIMITED','AI_UNAVAILABLE'].includes(error.code)) {
-        await runLocal();
-      } else setAnalysisError(getOralScreeningErrorMessage(error));
+      setAnalysisError(getOralScreeningErrorMessage(error));
     } finally {
       if (version === photoVersion.current) setAnalyzing(false);
     }

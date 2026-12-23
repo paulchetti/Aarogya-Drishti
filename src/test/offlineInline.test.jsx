@@ -5,6 +5,34 @@ import userEvent from '@testing-library/user-event';
 import {LanguageProvider} from '../context/LanguageContext';
 import Inline, {buildInlinePatientScreeningFields} from '../components/common/FieldPhotoSection';
 import {screenOnDevice} from '../services/offlineOral';
+import OnlineScreening from '../components/common/InlineOralScreeningSection';
+import {analyzeOralLesionWithGemini} from '../services/geminiOralCancerService';
+
+vi.mock('../services/geminiOralCancerService',()=>({analyzeOralLesionWithGemini:vi.fn()}));
+
+it('keeps Gemini failures separate from explicitly requested device checks',async()=>{
+  const user=userEvent.setup();
+  localStorage.setItem('aarogya_language','en');
+  render(<LanguageProvider><OnlineScreening photoConsentGranted /></LanguageProvider>);
+  await user.upload(document.querySelector('input[type=file]'),new File(['test'],'test.jpg',{type:'image/jpeg'}));
+  const online=await screen.findByRole('button',{name:/Run AI Oral Screening/i});
+  analyzeOralLesionWithGemini.mockRejectedValueOnce({code:'AI_TIMEOUT',status:504});
+  await user.click(online);
+  await screen.findByText(/timed out/i);
+  const connection=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  try {
+    await user.click(online);
+    await screen.findByText(/You are offline/);
+    expect(analyzeOralLesionWithGemini).toHaveBeenCalledOnce();
+    expect(screenOnDevice).not.toHaveBeenCalled();
+    screenOnDevice.mockRejectedValueOnce(Error('Too dark. Retake the photo.'));
+    await user.click(screen.getByRole('button',{name:/Run on device only/i}));
+    expect(screenOnDevice).toHaveBeenCalledOnce();
+  } finally {
+    connection.mockRestore();
+    vi.clearAllMocks();
+  }
+});
 
 vi.mock('../services/offlineOral',()=>({
   hasOfflineModel:false,prepareOfflineModel:async()=>{},screenOnDevice:vi.fn(),
