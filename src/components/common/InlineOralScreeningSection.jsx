@@ -9,6 +9,7 @@ import OfflineOralReport from './OfflineOralReport';
 import ScreeningMedGemma from './ScreeningMedGemma';
 import { hasOfflineModel, prepareOfflineModel, screenOnDevice } from '../../services/offlineOral';
 import SynopticReport from './SynopticReport';
+import {watchServerWake} from '../../services/serverWake';
 import { getOralScreeningErrorMessage, isValidOralScreeningReport } from '../../../shared/oralScreening.js';
 import { useLanguage } from '../../context/LanguageContext';
 import { Camera, Sparkles, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
@@ -121,6 +122,9 @@ export default function InlineOralScreeningSection({
     updatePreview(image);
   }
   const [isSampleImage, setIsSampleImage] = useState(false);
+  useEffect(() => {
+    if (capturedImage && (photoConsentGranted || isSampleImage)) return watchServerWake();
+  }, [capturedImage, photoConsentGranted, isSampleImage]);
   const [darkCaptureWarning, setDarkCaptureWarning] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);

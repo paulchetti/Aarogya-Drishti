@@ -12,6 +12,7 @@ import {displayAiLabel} from './aiDisplay';
  */
 
 import { apiRequest } from './apiClient.js';
+import { requestBudget } from './serverWake.js';
 import { normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 // Strip data URL header to get raw base64 string
@@ -120,7 +121,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
 
   const proxyRes = await apiRequest('/ai/analyze', {
     method: 'POST',
-    timeoutMs: 25000,
+    timeoutMs: requestBudget(60_000),
     body: {
       imageBase64: normalizedDataUrl,
       mimeType,

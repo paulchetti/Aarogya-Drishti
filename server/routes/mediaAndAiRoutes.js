@@ -301,20 +301,20 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     site: typeof context.site === 'string' ? context.site : '',
     habits: typeof context.habits === 'string' ? context.habits : '',
   });
-  // Keep time for a fallback within the browser's 25-second deadline.
+  // Leave room for a second model and for the browser's upload/response overhead.
   const modelsToTry = [
     { name: 'gemini-3.1-flash-lite', thinkingLevel: 'MINIMAL' },
     { name: 'gemini-3.5-flash-lite', thinkingLevel: 'MINIMAL' },
     { name: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
     { name: 'gemini-3.5-flash', thinkingLevel: 'LOW' },
   ];
-  const deadlineAt = Date.now() + 22_000;
+  const deadlineAt = Date.now() + 45_000;
   let lastError = null;
   let rateLimitedCount = 0;
   let unavailableCount = 0;
   let timedOut = false;
   for (const { name: model, thinkingLevel } of modelsToTry) {
-    const remainingMs = Math.min(15_000, deadlineAt - Date.now());
+    const remainingMs = Math.min(25_000, deadlineAt - Date.now());
     if (remainingMs < 1_000) {
       timedOut = true;
       break;
@@ -324,6 +324,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), remainingMs);
       let response;
+      let data;
       try {
         response = await fetch(endpoint, {
           method: 'POST',
@@ -349,6 +350,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
             },
           }),
         });
+        if (response.ok) data = await response.json();
       } finally {
         clearTimeout(tid);
       }
@@ -363,7 +365,6 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         console.warn(`[AI oral screening] Model ${model} returned status ${response.status}.`);
         continue;
       }
-      const data = await response.json();
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const rawText =
         parts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ||
