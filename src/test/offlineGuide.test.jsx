@@ -44,3 +44,24 @@ it('allows only a valid local sentence index and rejects arbitrary prompts',asyn
   await expect(selectGuideLine(engine,topics[0].answer,signal)).rejects.toThrow('withheld');
   expect(close).toHaveBeenCalledTimes(2);
 });
+
+it('uses existing bilingual dictionary cards offline and restricts desktop requests to catalog IDs',async()=>{
+  const {cards,matchCard,relatedCard}=await import('../services/guideDictionary');
+  for(const card of cards){
+    expect(matchCard(card.question.en)).toBe(card);
+    expect(matchCard(card.question.te)).toBe(card);
+  }
+  expect(matchCard('prescribe medicine for biopsy')).toBeNull();
+  const fetch=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({index:0})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({index:10,text:'unexpected'})});
+  vi.stubGlobal('fetch',fetch);
+  try {
+    await expect(relatedCard('QA07')).rejects.toThrow();
+    vi.stubGlobal('location',{origin:'http://127.0.0.1:8765'});
+    await expect(relatedCard('unknown free text')).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await relatedCard('QA07')).id).toBe('QA08');
+    expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({topic:'QA07'}));
+    await expect(relatedCard('QA07')).rejects.toThrow();
+  } finally { vi.unstubAllGlobals(); }
+});

@@ -1,3 +1,4 @@
+import DictionaryResearch from './DictionaryResearch';
 import React from 'react';
 import RegionPreview from './RegionPreview';
 import {reviewPriority} from '../../services/oralReview';
@@ -10,7 +11,11 @@ export default function VisionChecklist({report,fields:f,image,expectedSite,te})
   const t=(en,tel)=>te?tel:en;
   const q=report.quality || {};
   const site=dictionary.sub_sites.find(s=>s.id===expectedSite);
-  const mismatch=f && expectedSite && !sites[expectedSite]?.test(f.Location);
+  const pilot=f?.pilot;
+  const modelSite=pilot?.site_candidate;
+  const crossCheck={...sites,dental_arch:/teeth|gum/};
+  const mismatch=(f && expectedSite && !sites[expectedSite]?.test(f.Location)) ||
+    (modelSite && !crossCheck[modelSite]?.test(f.Location));
   const visible=f?.Finding==='visible';
   const uncertain=!f || f.View!=='oral' || f.gate!=='accepted' || f.Framing!=='complete'
     || mismatch || !visible || q.issue || q.darkPercent>=40;
@@ -55,6 +60,17 @@ export default function VisionChecklist({report,fields:f,image,expectedSite,te})
     }[level]]
   ];
   return <div>
+    {f && <p className="vision-narrative">
+      <strong>{t('Photo review','ఫోటో సమీక్ష')}</strong>{' · '}
+      {visible ? [f.Position, f.Color, f.Surface, f.Form, f.Edge && f.Edge+t(' edge',' అంచు')].filter(Boolean).join(' · ') : unknown}
+      {uncertain && <strong> — {t('Unverified view. Check the original photo.','ఫోటోను మళ్లీ తనిఖీ చేయండి.')}</strong>}
+    </p>}
+    {pilot && <DictionaryResearch image={image} te={te} pilot={{...pilot,
+      dataset_folder_prediction:uncertain ? null : pilot.dataset_folder_prediction,
+      showGrid:!uncertain && !report.region}}/>}
+    {pilot && uncertain && <p>{t('Automatic highlights and folder match withheld because the view or finding is uncertain.',
+      'చిత్రం లేదా లక్షణం స్పష్టంగా లేనందున ఆటోమేటిక్ గుర్తులు చూపడం లేదు.')}</p>}
+    {f && Object.hasOwn(f,'pilot') && !pilot && <p>{t('Local research weights unavailable.','పరిశోధన మోడల్ అందుబాటులో లేదు.')}</p>}
     <RegionPreview image={image} region={region} te={te}/>
     <dl className="vision-checklist">{rows.map(([name,value],i)=><div key={name}>
       <dt>{i+1}. {name}</dt><dd>{value || unknown}</dd>

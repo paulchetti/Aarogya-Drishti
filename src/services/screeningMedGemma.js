@@ -54,7 +54,7 @@ export function createScreeningRunner() {
           throw Error('Local output withheld.');
         }
         const showRegion = data.gate==='accepted' && fields.Framing==='complete' && fields.Finding==='visible';
-        return {...fields,gate:data.gate,previewRegion:showRegion ? data.region : null};
+        return {...fields,gate:data.gate,pilot:data.pilot?.research_only===true ? data.pilot : null,previewRegion:showRegion ? data.region : null};
       }
       let photo;
       if (guideAnswer !== undefined) {

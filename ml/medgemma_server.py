@@ -227,6 +227,50 @@ async def analyze(request: Request):
         lock.release()
 
 
+def dictionary_review(image):
+    # Reuse the offline CLI with a metadata-free in-memory frame. No disk copy.
+    try:
+        import dictionary_report
+        stream = io.BytesIO()
+        image.save(stream, format="PNG")
+        stream.seek(0)
+        return dictionary_report.report(stream)
+    except Exception as exc:
+        print("Private pilot unavailable:", type(exc).__name__, flush=True)
+        return None
+
+
+@app.post("/guide")
+async def guide(request: Request):
+    from guide_selection import select_line
+    if request.headers.get("origin") != ORIGIN:
+        raise HTTPException(403, "Local requests only.")
+    if request.headers.get("content-type","").split(";")[0] != "application/json":
+        raise HTTPException(415, "JSON required.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>256:
+            raise HTTPException(413,"Topic too long.")
+        body.extend(chunk)
+    try:
+        item = json.loads(body)
+        if not isinstance(item,dict) or set(item)!={"topic"} or not isinstance(item["topic"],str):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400,"Select a dictionary topic.")
+    if state != "Ready":
+        raise HTTPException(503, state)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "Model busy.")
+    try:
+        index = await run_in_threadpool(select_line,item["topic"],model,backend,processor)
+        return {"index":index}
+    except ValueError:
+        raise HTTPException(422,"No matching guide entry.")
+    finally:
+        lock.release()
+
+
 def review_frame(image):
     from local_region import check_view, locate
     gate = check_view(image)
@@ -243,8 +287,9 @@ def review_frame(image):
         return re.search(rf"^\s*(?:[-*]\s*)?{key}\s*:\s*{value}\.?\s*$", text, re.I | re.M)
     if not matches("View","oral"):
         raise HTTPException(422, "Oral view uncertain.")
-    region = locate(image) if matches("Finding","visible") and matches("Framing","complete") else None
-    return {"researchOnly": True, "model": MODEL, "fields": text, "region": region, "gate":gate}
+    region = locate(image) if gate == "accepted" and matches("Finding","visible") and matches("Framing","complete") else None
+    return {"researchOnly": True, "model": MODEL, "fields": text, "region": region, "gate":gate,
+            "pilot":dictionary_review(image)}
 
 
 @app.post("/review")

@@ -42,7 +42,16 @@ class CameraTests(unittest.TestCase):
         self.frame = bytes(server.LIMIT + 1)
         self.assertEqual(self.post().status_code, 413)
 
-    def test_review_guards(self):
+    def test_guide(self):
+        headers = {"origin":server.ORIGIN}
+        with patch.object(server,"state","Ready"), patch("guide_selection.select_line",return_value=1) as select:
+            self.assertEqual(self.client.post("/guide",json={"topic":"QA07"}).status_code,403)
+            self.assertEqual(self.client.post("/guide",headers=headers,json={"photo":"bad"}).status_code,400)
+            self.assertEqual(self.client.post("/guide",headers=headers,json={"topic":"QA07"}).json(),{"index":1})
+            select.assert_called_once()
+
+    @patch.object(server,"dictionary_review",return_value={"research_only":True})
+    def test_review_guards(self,pilot):
         def review():
             return self.client.post("/review", headers=self.headers, content=self.frame)
         with patch.object(server, "state", "Ready"), patch("local_region.check_view") as check, \
@@ -53,6 +62,10 @@ class CameraTests(unittest.TestCase):
             check.return_value = "accepted"
             infer.return_value = "View: oral\nFraming: partial\nLocation: tongue\nFinding: visible"
             self.assertIsNone(review().json()["region"])
+            locate.assert_not_called()
+            check.return_value = "uncertain"
+            infer.return_value = infer.return_value.replace("partial","complete")
+            self.assertTrue(review().json()["pilot"]["research_only"])
             locate.assert_not_called()
             infer.return_value = "View: nonoral"
             self.assertEqual(review().status_code, 422)

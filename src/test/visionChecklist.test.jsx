@@ -21,3 +21,12 @@ it.each([{gate:'uncertain'},{Framing:'partial'},{Location:'inner cheek'},{Findin
   expect(container.textContent).toContain('Uncertain.');
   expect(container.textContent).toContain('Urgent in-person');
 });
+
+it('withholds both overlays and the training class on site disagreement',()=>{
+  const pilot={research_only:true,clinical_decision:null,site_candidate:'lip',dataset_folder_prediction:'oral_cancer',
+    experimental_grid_8x8:Array.from({length:8},()=>Array(8).fill(1))};
+  const {container}=render(<VisionChecklist report={{}} fields={{...fields,pilot}} image={photo}/>);
+  expect(container.textContent).toContain('Sites disagree');
+  expect(container.textContent).not.toContain('Oral cancer');
+  expect(container.querySelector('figure')).toBeNull();
+});

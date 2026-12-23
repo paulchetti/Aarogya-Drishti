@@ -1,6 +1,16 @@
 {
   "version": "1.0.0",
   "status": "Research demo only. Unvalidated rules, scores and Telugu translations. Never use for patient decisions.",
+  "research_images": {
+    "status": "Local experiments only. No automatic clinical mapping or referral.",
+    "sources": {"smart": "https://figshare.com/articles/dataset/31341790", "code": "https://figshare.com/articles/dataset/30550889"},
+    "folder_classes": {"01":"normal", "02":"variation", "03":"opmd", "04":"oral_cancer"},
+    "views": {"DT":"Dorsal tongue","VT":"Ventral tongue","LB":"Left buccal mucosa","RB":"Right buccal mucosa","UL":"Upper lip","LL":"Lower lip","UA":"Upper arch","LA":"Lower arch"},
+    "site_groups": {"DT":"tongue","VT":"tongue","LB":"cheek","RB":"cheek","UL":"lip","LL":"lip","UA":"dental_arch","LA":"dental_arch"},
+    "quality_annotations": ["shadow","out of focus"],
+    "localization": "SMART-OM lesion polygons paired by original filename and byte count. Region and full annotations are excluded.",
+    "excluded": ["reverse image guesses","unverified disease subtypes","marked copies","unlinked augmentations"]
+  },
   "sources": {
     "NIDCR": "https://www.nidcr.nih.gov/health-info/oral-cancer",
     "NCI": "https://www.cancer.gov/types/head-and-neck/patient/adult/lip-mouth-treatment-pdq",
