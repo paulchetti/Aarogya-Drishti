@@ -151,7 +151,6 @@ button, a {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 630px;
   margin: auto 0;
   overflow: hidden;
   background: white;
@@ -917,15 +916,19 @@ h1 em {
 /* Keep both desktop modes aligned as registration and OTP content changes. */
 @media (min-width: 761px) {
   .auth-card {
+    width: 100%;
+    flex: none;
     height: 630px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
   }
   .auth-card .form-side {
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
-    align-items: safe center;
+    align-items: flex-start;
   }
+  .auth-card .auth-form { margin-block: auto; }
   .auth-card:not(.login-mode) .form-side { padding-block: 18px; }
   .register-form .eyebrow { margin-bottom: 6px; }
   .register-form h1 { font-size: 30px; }
