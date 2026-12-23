@@ -34,32 +34,21 @@ async function readyVideo() {
   fireEvent.loadedData(video);
 }
 
-it('requests video permission to discover USB cameras and releases the preview immediately',async()=>{
-  const initial=stream('Built in');
-  media.enumerateDevices.mockResolvedValueOnce([]);
-  media.getUserMedia.mockResolvedValueOnce(initial);
-  render(<LanguageProvider><Inline photoConsentGranted /></LanguageProvider>);
-  fireEvent.click(screen.getByRole('button',{name:'Allow camera access'}));
-  await screen.findByRole('option',{name:'USB webcam'});
-  expect(media.getUserMedia).toHaveBeenCalledWith(expect.objectContaining({audio:false}));
-  expect(initial.track.stop).toHaveBeenCalledOnce();
-  expect(document.querySelector('video')).toBeNull();
-});
-
-it.each([Inline, Field])('selects a connected webcam, switches and releases disconnected tracks #%#',async Form=>{
-  const first=stream('USB webcam'), second=stream('Built in');
-  media.enumerateDevices.mockResolvedValueOnce(devices.slice(0,1));
+it.each([Inline, Field])('opens automatically and detects a webcam connected during preview #%#',async Form=>{
+  const first=stream('Built in'), second=stream('USB webcam');
+  media.enumerateDevices.mockResolvedValue(devices.slice(0,1));
   media.getUserMedia.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
   render(<LanguageProvider><Form photoConsentGranted /></LanguageProvider>);
-  await screen.findByRole('option',{name:'Built in'});
-  act(()=>media.dispatchEvent(new Event('devicechange')));
-  await screen.findByRole('option',{name:'USB webcam'});
-  fireEvent.change(screen.getByRole('combobox',{name:/Camera \/ webcam/}),{target:{value:'USB webcam'}});
+  expect(screen.queryByText(/Refresh cameras|Allow camera access|Camera \/ webcam/i)).toBeNull();
   expect(media.getUserMedia).not.toHaveBeenCalled();
   open();
   await readyVideo();
-  fireEvent.click(await screen.findByText(/Switch Camera/i));
-  expect(media.getUserMedia).toHaveBeenNthCalledWith(1,{
+  expect(media.getUserMedia).toHaveBeenCalledOnce();
+  expect(media.getUserMedia.mock.calls[0][0].video.deviceId).toBeUndefined();
+  media.enumerateDevices.mockResolvedValue(devices);
+  await act(async()=>{media.dispatchEvent(new Event('devicechange'));});
+  fireEvent.click(screen.getByText(/Switch Camera/i));
+  expect(media.getUserMedia).toHaveBeenNthCalledWith(2,{
     audio:false,video:expect.objectContaining({deviceId:{exact:'USB webcam'}})
   });
   expect(first.track.stop).toHaveBeenCalledOnce();

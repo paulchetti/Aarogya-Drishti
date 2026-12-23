@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 function message(error, te) {
   switch (error?.name) {
@@ -8,8 +8,8 @@ function message(error, te) {
         'Allow camera access in the browser site settings and device permissions, then try again.';
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return te ? 'కెమెరాను కనెక్ట్ చేసి జాబితాను రిఫ్రెష్ చేయండి.' :
-        'Camera unavailable. Connect a webcam, refresh the list and choose a camera.';
+      return te ? 'కెమెరాను కనెక్ట్ చేసి మళ్లీ ప్రయత్నించండి.' :
+        'Camera unavailable. Connect a webcam, then try again.';
     default:
       return te ? 'కెమెరా ఉపయోగిస్తున్న ఇతర యాప్‌లను మూసి మళ్లీ ప్రయత్నించండి.' :
         'Close other apps using this camera, then try again or upload a photo.';
@@ -72,7 +72,7 @@ export function useScreeningCamera(isMobile, language) {
     };
   }, []);
 
-  async function startCamera(id = selected, listOnly = false) {
+  async function startCamera(id = '') {
     stopCamera();
     const version = attempt.current;
     setSelected(id);
@@ -95,16 +95,6 @@ export function useScreeningCamera(isMobile, language) {
         return;
       }
       current.current = next;
-      if (listOnly) {
-        // Browsers may hide USB cameras until a camera permission is granted.
-        // Enumerate during the grant, without displaying or capturing any frame.
-        try {
-          await refresh();
-        } finally {
-          if (current.current === next) stopCamera();
-        }
-        return;
-      }
       const track = next.getVideoTracks()[0];
       const settings = track.getSettings?.() || {};
       setSelected(settings.deviceId || id);
@@ -148,33 +138,7 @@ export function useScreeningCamera(isMobile, language) {
     }
   }
 
-  return {devices, selected, setSelected, refresh, te, videoRef, startCamera, stopCamera,
-    allowCameras: () => startCamera('', true),
+  return {videoRef, startCamera, stopCamera,
     cameraActive: !!stream, cameraLoading: loading, cameraError: error, setCameraError: setError,
     videoReady: ready, setVideoReady: setReady, handleSwitchCamera: switchCamera};
-}
-
-export function CameraPicker({camera}) {
-  const {te, devices, selected, cameraActive, cameraLoading, cameraError} = camera;
-  return <div className="screening-camera-picker">
-    <label>{te ? 'కెమెరా / వెబ్‌క్యామ్' : 'Camera / webcam'}
-      <select value={selected} disabled={cameraLoading} onChange={e => {
-        if (cameraActive) camera.startCamera(e.target.value);
-        else { camera.setSelected(e.target.value); camera.setCameraError(''); }
-      }}>
-        <option value="">{te ? 'ఆటోమేటిక్' : 'Automatic'}</option>
-        {devices.map((d,i) => <option key={d.deviceId} value={d.deviceId}>
-          {d.label || (te ? 'కెమెరా ' : 'Camera ') + (i+1)}
-        </option>)}
-      </select>
-    </label>
-    {!cameraActive && !cameraLoading && <button type="button" onClick={camera.allowCameras}>
-      {te ? 'కెమెరా అనుమతి ఇవ్వండి' : 'Allow camera access'}
-    </button>}
-    <button type="button" disabled={cameraLoading} onClick={camera.refresh}>{te ? 'రిఫ్రెష్' : 'Refresh cameras'}</button>
-    {cameraLoading && <button type="button" onClick={camera.stopCamera}>{te ? 'రద్దు' : 'Cancel'}</button>}
-    {!cameraActive && <small>{te ? 'USB వెబ్‌క్యామ్ కనెక్ట్ చేసి కెమెరా అనుమతి ఇవ్వండి. జాబితాలో మీ కెమెరాను ఎంచుకోండి. అనుమతి కోసం కెమెరా కొద్దిసేపు ఆన్ అవుతుంది.' :
-      'Plug in a USB webcam or connect another camera. Allow camera access, then choose it from the list. This briefly turns on a camera without taking a photo.'}</small>}
-    {cameraError && <strong role="alert">{cameraError}</strong>}
-  </div>;
 }

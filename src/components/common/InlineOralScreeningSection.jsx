@@ -1,4 +1,4 @@
-import {CameraPicker, useScreeningCamera} from './ScreeningCamera';
+import {useScreeningCamera} from './ScreeningCamera';
 import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import Outline from './Outline';
 import React, { useState, useRef, useEffect } from 'react';
@@ -424,7 +424,8 @@ export default function InlineOralScreeningSection({
         </div>
       )}
 
-      {!capturedImage && <CameraPicker camera={camera}/>}
+      {!capturedImage && camera.cameraError && <p role="alert" style={{color:'#b91c1c'}}>{camera.cameraError}</p>}
+      {cameraLoading && <button type="button" onClick={stopCamera}>{language === 'te' ? 'రద్దు' : 'Cancel'}</button>}
 
       {/* Action Controls Bar: Start Camera / Upload Photo */}
       {!capturedImage && !cameraActive && (
