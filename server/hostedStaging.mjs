@@ -64,7 +64,11 @@ async function run(){
         check(session.token,'Session missing');
         return session.token;
       };
-      const admin=await login(env.BOOTSTRAP_ADMIN_USERNAME,env.BOOTSTRAP_ADMIN_PASSWORD);
+      // A restored administrator has already replaced the bootstrap password.
+      const admin=await login(env.BOOTSTRAP_ADMIN_USERNAME).catch(error=>{
+        if(!first || error.message!=='HTTP 401 for auth') throw error;
+        return login(env.BOOTSTRAP_ADMIN_USERNAME,env.BOOTSTRAP_ADMIN_PASSWORD);
+      });
       const rows=(await api('admin/employees',admin)).employees;
       async function staff(designation,place){
         const row=rows.find(r=>r.designation===designation && r.facility.startsWith(place+' '));
