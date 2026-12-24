@@ -1,5 +1,6 @@
 import {displayAiLabel} from '../../services/aiDisplay';
 import OfflineChatBot from './OfflineChatBot';
+import { onlineClinicalAi, researchTools } from '../../services/clinicalAiPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import '../../styles/aiChatBot.css';
 import { useLanguage } from '../../context/LanguageContext';
@@ -30,6 +31,7 @@ export default function AIChatBot(props) {
       window.removeEventListener('offline',update);
     };
   },[]);
+  if (!onlineClinicalAi || (!online && !researchTools)) return null;
   const Chat = online ? GeminiChat : OfflineChatBot;
   return <Chat key={JSON.stringify([props.dashboardType,props.activePatient?.id])} {...props}/>;
 }

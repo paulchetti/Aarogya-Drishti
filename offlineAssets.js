@@ -41,7 +41,7 @@ export function offlineAssets({ command, mode }) {
         ...(include ? { __ORAL_ASSETS__: JSON.stringify(assets) } : {}),
         __LITERT_URLS__: JSON.stringify(runtimeUrls),
       },
-      build: { rollupOptions: { input:['index.html','medgemma.html',...(include ? ['offline-test.html'] : [])] } },
+      build: { rollupOptions: { input:['index.html',...(include ? ['medgemma.html','offline-test.html'] : [])] } },
     }),
     configureServer(server) {
       server.middlewares.use((req,res,next) => {
@@ -75,9 +75,9 @@ export function offlineAssets({ command, mode }) {
         icons:[{src:'/logo.png',sizes:'600x600',type:'image/png'}],
       };
       fs.writeFileSync(path.join(options.dir,'field.webmanifest'),JSON.stringify(manifest));
-      const urls = ['/medgemma.html','/samples/sample_buccal.jpg','/field.webmanifest','/index.html','/logo.png',
+      const urls = ['/samples/sample_buccal.jpg','/field.webmanifest','/index.html','/logo.png',
         '/samples/sample_tongue.jpg','/samples/sample_normal.jpg',
-        ...(include ? ['/offline-test.html'] : []),
+        ...(include ? ['/medgemma.html','/offline-test.html'] : []),
         ...Object.keys(bundle).filter(k=>/\.(js|css|svg|woff2?|png|webp|jpg)$/.test(k) ||
           /ort-wasm-simd-threaded[-.].*wasm$/.test(k) ||
           (include && /\.(onnx|wasm)$/.test(k))).map(k=>'/'+k)];

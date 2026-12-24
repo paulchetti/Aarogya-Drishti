@@ -1,4 +1,5 @@
 import OfflineSummary from './OfflineSummary';
+import { researchTools } from '../../services/clinicalAiPolicy';
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import Header from '../Header';
@@ -23,6 +24,7 @@ const primary = {
 
 export function FieldEntry() {
   const te = useLanguage().language === 'te';
+  if (!researchTools) return null;
   return <a href="#offline" style={{...primary,alignSelf:'center',display:'inline-flex',
     alignItems:'center',width:'fit-content',minHeight:36,margin:'12px auto 4px',
     padding:'7px 15px',fontSize:13,borderRadius:8}}>

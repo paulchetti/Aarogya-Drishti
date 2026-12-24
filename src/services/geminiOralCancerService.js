@@ -1,4 +1,5 @@
 import {displayAiLabel} from './aiDisplay';
+import { onlineClinicalAi, researchTools } from './clinicalAiPolicy';
 /**
  * Aarogya Drishti - Gemini AI-assisted Oral Image Screening Service
  *
@@ -109,6 +110,7 @@ async function optimizeImageForAnalysis(dataUrl) {
  * @returns {Promise<object>} Validated image-screening report, not a diagnosis
  */
 export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {}) {
+  if (!onlineClinicalAi) throw Object.assign(new Error('Online AI is disabled.'), {code:'AI_REVIEW_REQUIRED'});
   const resolvedDataUrl = await resolveImageDataUrl(imageBase64);
   if (typeof resolvedDataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(resolvedDataUrl)) {
     throw new Error('Please provide a valid JPEG, PNG, or WebP oral-cavity image.');
@@ -171,6 +173,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
  * - Bilingual support (English & Telugu)
  */
 export function getOfflineClinicalChatResponse(query = '', dashboardType = 'phc_dashboard', language = 'en') {
+  if (!researchTools) return { text: 'Automated guidance is disabled. Request clinician review.', mode:'unavailable' };
   const q = String(query).toLowerCase().trim();
   const isTe = language === 'te' || /[\u0C00-\u0C7F]/.test(query);
 
@@ -666,6 +669,7 @@ export async function askDrishtiClinicalAssistant(
   { dashboardType = 'phc_dashboard', language = 'en', chatHistory = [], patientContext = null } = {}
 ) {
   let connectionIssue = 'Online AI is not configured on the backend.';
+  if (!onlineClinicalAi) return {text:'Online AI is disabled. Request clinician review.',mode:'unavailable'};
   const conversationMessages = Array.isArray(chatHistory)
     ? chatHistory.filter((message) => message?.sender === 'user' || message?.sender === 'bot')
     : [];
@@ -704,6 +708,7 @@ export async function askDrishtiClinicalAssistant(
     connectionIssue = `The AI server request failed: ${error.message}`;
   }
 
+  if (!researchTools) return {text:'AI is unavailable. Request clinician review.',mode:'unavailable'};
   const isTreatmentQuestion =
     /\b(medicine|medication|tablet|dose|dosage|prescription|treatment|cure|osmf|leukoplakia|erythroplakia|candidiasis|ulcer|thrush)\b/i.test(prompt) ||
     /మందు|మందులు|ఔషధం|చికిత్స|పుండు|మంట/.test(prompt);

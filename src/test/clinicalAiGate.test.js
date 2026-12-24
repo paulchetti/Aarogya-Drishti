@@ -10,6 +10,26 @@ vi.mock('../../server/authMiddleware.js', () => ({
   requireAuth: (_req, _res, next) => next(),
 }));
 
+it('prevents offline research and automatic chat fallback when production AI is disabled', async () => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('VITE_CLINICAL_AI_ENABLED', '0');
+  vi.stubEnv('VITE_SYNTHETIC_TRIAL', '0');
+  vi.stubGlobal('fetch', vi.fn());
+  try {
+    const {screenOnDevice} = await import('../services/offlineOral');
+    const service = await import('../services/geminiOralCancerService');
+    await expect(screenOnDevice('test')).rejects.toThrow('disabled');
+    await expect(service.analyzeOralLesionWithGemini('test')).rejects.toMatchObject({code:'AI_REVIEW_REQUIRED'});
+    expect((await service.askDrishtiClinicalAssistant('test')).mode).toBe('unavailable');
+    expect(service.getOfflineClinicalChatResponse('test').mode).toBe('unavailable');
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
 it('keeps production online AI off by default and requires consent even after approval', async () => {
   const http = globalThis.fetch;
   vi.stubGlobal('fetch', vi.fn());

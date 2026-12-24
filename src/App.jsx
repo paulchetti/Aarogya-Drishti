@@ -1,4 +1,5 @@
 import FieldScreening, { FieldEntry } from './components/common/FieldScreening';
+import { researchTools } from './services/clinicalAiPolicy';
 import React, { useState, useRef, useEffect } from 'react';
 import { useLanguage } from './context/LanguageContext';
 import Header from './components/Header';
@@ -39,7 +40,7 @@ export default function App() {
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
-  return field && !isDistrictRole(getStoredSession()?.designation) ? <FieldScreening /> : <Portal />;
+  return researchTools && field && !isDistrictRole(getStoredSession()?.designation) ? <FieldScreening /> : <Portal />;
 }
 
 function Portal() {

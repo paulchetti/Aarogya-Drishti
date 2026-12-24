@@ -7,7 +7,9 @@ export function isSupabaseStorageConfigured() {
 }
 
 function headers(extra = {}) {
-  return { apikey: secretKey, Authorization: `Bearer ${secretKey}`, ...extra };
+  // Modern secret keys are opaque API keys. Only legacy role JWTs are bearer tokens.
+  return { apikey: secretKey, ...(secretKey.startsWith('sb_secret_') ? {} :
+    { Authorization: `Bearer ${secretKey}` }), ...extra };
 }
 
 function storageRequest(path, options) {
@@ -54,7 +56,7 @@ export async function uploadPrivateImage({ objectKey, bytes, mimeType }) {
 }
 
 export async function downloadPrivateImage({ bucket: objectBucket, objectKey }) {
-  if (!isSupabaseStorageConfigured()) return null;
+  if (!isSupabaseStorageConfigured() || objectBucket !== bucket) return null;
   const response = await storageRequest(
     `object/authenticated/${encodeURIComponent(objectBucket)}/${encodeObjectKey(objectKey)}`,
     { headers: headers() }

@@ -1,4 +1,5 @@
 import { readVisits, recordVisit } from '../encounters.js';
+import { synthetic } from '../runtimeMode.js';
 import express from 'express';
 import { validateOrders, issueOrders } from '../prescriptions.js';
 import { orderReceipt } from '../orderReceipt.js';
@@ -26,6 +27,13 @@ import {
 import { normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
+
+function rejectUnapprovedReport(res, aiResult, deviceReport) {
+  if (synthetic || (!deviceReport && (!aiResult || process.env.CLINICAL_AI_ENABLED === '1'))) return false;
+  res.status(403).json({ success: false, code: 'AI_REVIEW_REQUIRED',
+    message: 'Automated reports are disabled. Submit the photograph for clinician review without a report.' });
+  return true;
+}
 
 function actorSignature(auth) {
   const u = auth?.user;
@@ -205,6 +213,8 @@ function validDeviceReport(report, image) {
 router.post('/patients', requireAuth, async (req, res) => {
   const form = req.body || {};
   const isCitizen = req.auth.userType === 'citizen';
+  if (rejectUnapprovedReport(res, form.aiAssessment, Array.isArray(form.oralPhotos) &&
+      form.oralPhotos.some(photo => photo?.offlineReport))) return;
   if (!isCitizen && !STAFF_ROLES.includes(callerDesignation(req))) {
     return res.status(403).json({ success: false, message: 'Unauthorized to register patients.' });
   }
@@ -385,6 +395,7 @@ router.post('/patients', requireAuth, async (req, res) => {
 });
 
 router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
+  if (rejectUnapprovedReport(res, false, true)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.sendStatus(404);
   if (!enforcePatientRecordAccess(req,res,patient)) return;
@@ -418,11 +429,12 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
   const { site, image, aiResult, imagingConsent, submissionId } = req.body || {};
-  if (imagingConsent !== true || !inlinePhoto(image) || !aiResult) {
-    return res.status(400).json({success:false,message:'Submit a photograph, screening result and explicit imaging consent.'});
+  if (rejectUnapprovedReport(res, aiResult, req.body?.offlineReport)) return;
+  if (imagingConsent !== true || !inlinePhoto(image)) {
+    return res.status(400).json({success:false,message:'Submit a photograph and explicit imaging consent.'});
   }
-  const repeated = () => submissionId && patient.screeningHistory?.some(
-    entry => entry.submissionId === submissionId && entry.submittedBy === req.auth.user.id);
+  const repeated = () => submissionId && [patient.screeningHistory, patient.oralPhotos].some(entries =>
+    entries?.some(entry => entry?.submissionId === submissionId && entry.submittedBy === req.auth.user.id));
   if (repeated()) return res.json({success:true,patient});
   const report = aiResult ? normalizeOralScreeningReport(aiResult) : null;
   if (aiResult && !report) {
@@ -444,6 +456,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     patient.oralPhotos.unshift({
       site: site || 'Oral Cavity',
       url: storedUrl,
+      submissionId, submittedBy: req.auth.user.id, imagingConsent: true,
       capturedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
   }
@@ -483,14 +496,14 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: signer,
     action: `Oral Cavity Screening (${site || 'Oral Mucosa'})`,
-    details: `${report.classification}. Submitted for clinician review.`,
+    details: report ? `${report.classification}. Submitted for clinician review.` : 'Photo submitted for clinician review.',
   });
 
   savePatientObject(patient);
   writeAuditEvent({
     actor: signer,
     role: req.auth.user?.roleLabel || 'Clinician',
-    event: `Completed Oral AI Screening for ${patient.id}`,
+    event: report ? `Completed Oral AI Screening for ${patient.id}` : 'Photo submitted for clinician review',
     resource: `${site || 'Oral Mucosa'} • ${report?.classification || 'Logged'}`,
     ip: getClientIp(req),
     status: 'LOGGED',

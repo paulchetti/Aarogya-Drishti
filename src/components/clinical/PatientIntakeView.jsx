@@ -186,8 +186,8 @@ export default function PatientIntakeView({
         ...inlineScreening,
         currentUser,
       });
-      if (!matchedPatient?.id || !oralPhotos.length || (!aiAssessment && !oralPhotos[0].offlineReport)) {
-        setFormError('Capture an oral photo and complete the AI oral screening before saving your follow-up.');
+      if (!matchedPatient?.id || !oralPhotos.length || !formData.photoConsent) {
+        setFormError('Confirm imaging consent and attach an oral photo before saving the follow-up.');
         return;
       }
       setFormError('');

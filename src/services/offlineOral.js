@@ -1,11 +1,11 @@
 import {inspectFrame} from './photoQuality';
+import { researchTools as research } from './clinicalAiPolicy';
 import {measureAppearance} from './oralReview';
 export {inspectFrame};
 import {runVision, regionPreview} from '../../shared/oralVision.js';
 import { dictionary } from '../../aarogya-drishti-ai/src/dictionary.ts';
 
 // Keep photo quality checks and manual drafts separate from the research classifier.
-const research = import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1';
 const assets = !research || typeof __ORAL_ASSETS__ === 'undefined' ? null : __ORAL_ASSETS__;
 export const hasOfflineModel = Boolean(assets);
 let ready;
@@ -57,6 +57,7 @@ export function relatedCards(symptoms=[]) {
 }
 
 export async function screenOnDevice(source, symptoms = [], history = '', {confirmed=false,outline=[],reportedSite}={}) {
+  if (!research) throw Error('On-device research is disabled.');
   const photo = new Image();
   photo.src = source;
   await photo.decode();

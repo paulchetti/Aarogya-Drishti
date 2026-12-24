@@ -8,6 +8,7 @@ import { analyzeOralLesionWithGemini } from '../../services/geminiOralCancerServ
 import ClinicalCorePreview from './ClinicalCorePreview';
 import OfflineOralReport from './OfflineOralReport';
 import ScreeningMedGemma from './ScreeningMedGemma';
+import { onlineClinicalAi, researchTools } from '../../services/clinicalAiPolicy';
 import { hasOfflineModel, prepareOfflineModel, screenOnDevice } from '../../services/offlineOral';
 import SynopticReport from './SynopticReport';
 import {watchServerWake} from '../../services/serverWake';
@@ -277,6 +278,7 @@ export default function InlineOralScreeningSection({
   };
 
   const handleRunAnalysis = async (deviceOnly = false) => {
+    if (deviceOnly ? !researchTools : !onlineClinicalAi) return;
     if (!capturedImage || (!photoConsentGranted && !isSampleImage)) return;
     const version = ++photoVersion.current;
 
@@ -335,6 +337,7 @@ export default function InlineOralScreeningSection({
   };
 
   const sectionHeading =
+    (!onlineClinicalAi && (language === 'te' ? 'వైద్యుని సమీక్ష కోసం నోటి ఫోటో' : 'Oral photograph for clinician review')) ||
     title ||
     (language === 'te'
       ? `${sectionNumber}. ఏఐ నోటి క్యావిటీ స్క్రీనింగ్ (ఫోటో & ఏఐ విశ్లేషణ)`
@@ -796,7 +799,7 @@ export default function InlineOralScreeningSection({
                   <span>{language === 'te' ? 'ఫోటో మార్చండి' : 'Clear / Retake Photo'}</span>
                 </button>
 
-                <button
+                {onlineClinicalAi && <button
                   type="button"
                   onClick={() => handleRunAnalysis()}
                   disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
@@ -825,10 +828,10 @@ export default function InlineOralScreeningSection({
                       ? 'ఏఐతో నోటి స్క్రీనింగ్ నిర్వహించండి'
                       : 'Run AI Oral Screening'}
                   </span>
-                </button>
+                </button>}
               </div>
 
-              <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు బాహ్య సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis shares the photo and reported habits with an external service. Get the patient’s permission first.'}</p>
+              {onlineClinicalAi && <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు బాహ్య సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis shares the photo and reported habits with an external service. Get the patient’s permission first.'}</p>}
               {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
                 <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
                   onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
@@ -843,12 +846,12 @@ export default function InlineOralScreeningSection({
                     onChange={next=>{setOutline(next);setLocalResult(null);}}/>
                 </details>}
               </div>}
-              <button type="button" onClick={() => handleRunAnalysis(true)}
+              {researchTools && <button type="button" onClick={() => handleRunAnalysis(true)}
                 disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
                 className="oral-device-button">
                 {language === 'te' ? 'ఈ పరికరంలో ఆఫ్‌లైన్ పరీక్ష' : 'Run on device only'}
-              </button>
-              {!localResult && (photoConsentGranted || isSampleImage) && <small>
+              </button>}
+              {researchTools && !localResult && (photoConsentGranted || isSampleImage) && <small>
                 {language === 'te' ? 'ఫోటో నాణ్యతను తనిఖీ చేయడానికి, అందుబాటులో ఉంటే ఫోటో వివరణ పొందడానికి ఈ పరికరంలో పరీక్ష చేయండి.' :
                   'Choose “Run on device only” to check photo quality and get a description if available.'}
               </small>}

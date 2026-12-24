@@ -10,7 +10,7 @@ test('production identity, bootstrap and email delivery', async t => {
   for (const key of Object.keys(process.env)) {
     if (/^(SUPABASE_|OTP_|BOOTSTRAP_|SYNTHETIC_TRIAL)/.test(key)) delete process.env[key];
   }
-  Object.assign(process.env, {NODE_ENV:'production', AUTH_SECRET:randomUUID(),
+  Object.assign(process.env, {NODE_ENV:'production', AUTH_SECRET:randomUUID(), CLINICAL_AI_ENABLED:'0',
     DB_PATH:':memory:', UPLOADS_DIR:tmpdir(), ENABLE_DEMO_MODE:'true'});
   const {createApp} = await import('./index.js');
   const {db,sqlite,savePatientObject} = await import('./db.js');
@@ -94,6 +94,22 @@ test('production identity, bootstrap and email delivery', async t => {
   const list=await api('/patients',200,undefined,citizen.token);
   assert.deepEqual(list.patients.map(p=>p.id),['personal']);
   await api('/patients/shared',403,undefined,citizen.token);
+  const disabled = async (path,body) => {
+    const result = await api(path,403,body,citizen.token);
+    assert.equal(result.code,'AI_REVIEW_REQUIRED');
+  };
+  await disabled('/patients',{aiAssessment:{classification:'NORMAL'}});
+  await disabled('/patients',{oralPhotos:[{offlineReport:{}}]});
+  await disabled('/patients/personal/screening',{aiResult:{classification:'NORMAL'}});
+  await disabled('/patients/personal/offline-screening',{offlineReport:{}});
+  // A manual photo-only follow-up remains available when automated analysis is disabled.
+  const photo = { image:'data:image/jpeg;base64,/9j/2Q==', imagingConsent:true, submissionId:randomUUID() };
+  delete process.env.UPLOADS_DIR;
+  for (let i=0; i<2; i++) {
+    const {patient} = await api('/patients/personal/screening',200,photo,citizen.token);
+    assert.equal(patient.oralPhotos.length,1);
+    assert.ok(!patient.aiAssessment);
+  }
   await api('/citizen/request-otp',200,{email,isOtpMode:true});
   const wrong=code==='123456'?'654321':'123456';
   for(let i=0;i<5;i++) await api('/citizen/verify-otp',400,{email,otp:wrong});
