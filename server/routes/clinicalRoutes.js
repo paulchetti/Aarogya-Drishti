@@ -1,5 +1,6 @@
 import { readVisits, recordVisit } from '../encounters.js';
 import { synthetic } from '../runtimeMode.js';
+import { commitPhotoBatch } from '../supabasePersistence.js';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import { validateOrders, issueOrders } from '../prescriptions.js';
@@ -221,7 +222,9 @@ function withSubmission(kind, handler) {
       ? body.oralPhotos.find(photo => photo?.offlineReport)?.offlineReport?.id
       : kind === 'offline' ? body.offlineReport?.id : undefined;
     const id = deviceId ?? body.submissionId;
-    if (id === undefined) return handler(req, res, savePatientObject, () => false); // Legacy clients
+    const batch = [];
+    const withPhotos = save => patient => commitPhotoBatch(db,batch,()=>save(patient));
+    if (id === undefined) return handler(req, res, withPhotos(savePatientObject), () => false, batch); // Legacy clients
     if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) {
       return res.status(400).json({success:false,message:'Invalid submission ID.'});
     }
@@ -260,7 +263,7 @@ function withSubmission(kind, handler) {
           throw error;
         }
       }
-      return await handler(req,res,saveSubmission,replay);
+      return await handler(req,res,withPhotos(saveSubmission),replay,batch);
     } finally {
       release();
       if (activeSubmissions.get(key) === done) activeSubmissions.delete(key);
@@ -268,7 +271,7 @@ function withSubmission(kind, handler) {
   };
 }
 
-router.post('/patients', requireAuth, withSubmission('registration', async (req, res, saveSubmission, replay) => {
+router.post('/patients', requireAuth, withSubmission('registration', async (req, res, saveSubmission, replay, batch) => {
   const form = req.body || {};
   const isCitizen = req.auth.userType === 'citizen';
   if (rejectUnapprovedReport(res, form.aiAssessment, Array.isArray(form.oralPhotos) &&
@@ -340,13 +343,13 @@ router.post('/patients', requireAuth, withSubmission('registration', async (req,
   }
   if (respondToRetry()) return;
   const storedPhotos = await Promise.all((Array.isArray(form.oralPhotos) ? form.oralPhotos : []).map(async (ph) => {
-    if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer });
+    if (typeof ph === 'string') return persistImageIfDataUrl(ph, { patientId: newId, uploadedBy: signer, batch });
     if (ph && typeof ph === 'object') {
       return {
         ...ph,
         actorId: employeeActor(req.auth),
         actorSignature: null,
-        url: await persistImageIfDataUrl(ph.url, { patientId: newId, uploadedBy: signer }),
+        url: await persistImageIfDataUrl(ph.url, { patientId: newId, uploadedBy: signer, batch }),
       };
     }
     return ph;
@@ -453,7 +456,7 @@ router.post('/patients', requireAuth, withSubmission('registration', async (req,
   return res.status(201).json({ success: true, patient: newPatient });
 }));
 
-router.post('/patients/:id/offline-screening', requireAuth, withSubmission('offline', async (req,res,saveSubmission,replay) => {
+router.post('/patients/:id/offline-screening', requireAuth, withSubmission('offline', async (req,res,saveSubmission,replay,batch) => {
   if (rejectUnapprovedReport(res, false, true)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.sendStatus(404);
@@ -465,7 +468,7 @@ router.post('/patients/:id/offline-screening', requireAuth, withSubmission('offl
     return res.json({success:true,patient});
   }
   const signer = actorSignature(req.auth);
-  const url = await persistImageIfDataUrl(image,{patientId:patient.id,uploadedBy:signer});
+  const url = await persistImageIfDataUrl(image,{patientId:patient.id,uploadedBy:signer,batch});
   const current = getPatientObjectById(patient.id);
   if (!current || !enforcePatientRecordAccess(req,res,current)) {
     if (!current) return res.sendStatus(404);
@@ -481,7 +484,7 @@ router.post('/patients/:id/offline-screening', requireAuth, withSubmission('offl
   return res.json({success:true,patient:current});
 }));
 
-router.post('/patients/:id/screening', requireAuth, withSubmission('followup', async (req, res, saveSubmission, replay) => {
+router.post('/patients/:id/screening', requireAuth, withSubmission('followup', async (req, res, saveSubmission, replay, batch) => {
   // Patient ownership has already been checked by the /patients/:id middleware.
   const citizen = req.auth.userType === 'citizen';
   if (!citizen && !enforceRoles(req, res, STAFF_ROLES)) return;
@@ -506,7 +509,7 @@ router.post('/patients/:id/screening', requireAuth, withSubmission('followup', a
     if (typeof aiResult.timestamp === 'string') report.timestamp = aiResult.timestamp;
   }
   const signer = actorSignature(req.auth);
-  const storedUrl = await persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer });
+  const storedUrl = await persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer, batch });
   patient = getPatientObjectById(req.params.id);
   if (!patient) return res.sendStatus(404);
   if (!enforcePatientRecordAccess(req,res,patient)) return;

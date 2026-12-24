@@ -1,5 +1,6 @@
 import { reservedCitizen, reservedEmployee } from './identityPolicy.js';
-import { synthetic } from './runtimeMode.js';
+import { synthetic, databasePhotosEnabled } from './runtimeMode.js';
+import { stageDatabasePhoto } from './supabasePersistence.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -233,21 +234,28 @@ export function requireRole(...allowedDesignations) {
 }
 
 /**
- * Save base64 dataURL image safely to server/uploads/ and return media URL path.
+ * Return a private URL. The production database path never writes to an upload folder.
  * Passes through existing non-dataURL http(s) or /api/media paths unchanged.
  */
-export async function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy = 'system' } = {}) {
+export async function persistImageIfDataUrl(imageInput, { patientId = '', uploadedBy = 'system', batch } = {}) {
   if (!imageInput || typeof imageInput !== 'string') return imageInput;
-  if (!imageInput.startsWith('data:image/')) return imageInput;
+  if (!/^data:image\//i.test(imageInput)) return imageInput;
 
   const match = imageInput.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,(.+)$/i);
-  if (!match) return imageInput;
+  if (!match) {
+    if (databasePhotosEnabled) throw Object.assign(Error('Invalid photo'),{code:'INVALID_PHOTO'});
+    return imageInput;
+  }
 
   const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
   const base64Data = match[2];
   const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').slice(0, 8) || 'png';
   const id = `MED-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const filename = `${id}.${ext}`;
+  if (databasePhotosEnabled) {
+    await stageDatabasePhoto(db,{id,filename,mimeType,base64:base64Data,patientId,uploadedBy},batch);
+    return '/api/media/' + id;
+  }
   const filePath = path.resolve(UPLOADS_DIR, filename);
 
   try {

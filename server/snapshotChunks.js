@@ -40,7 +40,7 @@ export function decodeSnapshot(manifest, parts) {
   return tables;
 }
 
-export async function persistChunks(pool, state, expectedVersion) {
+export async function persistChunks(pool, state, expectedVersion, beforeCommit) {
   const {manifest, parts} = encodeSnapshot(state);
   const client = await pool.connect();
   try {
@@ -58,6 +58,7 @@ export async function persistChunks(pool, state, expectedVersion) {
       : "UPDATE public.app_state_snapshots SET state=$1::jsonb, updated_at=clock_timestamp() WHERE snapshot_key='primary' RETURNING updated_at::text AS version",
       [JSON.stringify(manifest)]);
     await client.query("DELETE FROM public.app_state_snapshots WHERE snapshot_key LIKE 'care:%' AND NOT (snapshot_key = ANY($1::text[]))", [[...parts.keys()]]);
+    if (beforeCommit) await beforeCommit(client);
     await client.query('COMMIT');
     return result.rows[0].version;
   } catch (error) {

@@ -8,6 +8,8 @@ if (process.env.NODE_ENV !== 'test' && process.env.SYNTHETIC_TRIAL !== '1' && ex
 }
 export const production = process.env.NODE_ENV === 'production';
 export const synthetic = !production || process.env.SYNTHETIC_TRIAL === '1';
+export const databasePhotosEnabled = process.env.MEDIA_STORAGE_MODE === 'database' ||
+  (!synthetic && process.env.MEDIA_STORAGE_MODE !== 'bucket');
 if (production && (process.env.AUTH_SECRET || '').trim().length < 32) {
   throw Error('Set AUTH_SECRET to at least 32 random characters before starting production.');
 }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { decodeSnapshot, persistChunks } from './snapshotChunks.js';
 import { hydratePatient } from './patientBlocks.js';
 import { databaseOptions, databaseUrl } from './supabaseConnection.js';
+import { preparePhoto, insertPhotos, readPhoto } from './databasePhotos.js';
 
 // The application continues to use its established synchronous SQLite API. This
 // bridge stores a complete, transactionally consistent snapshot in Supabase
@@ -20,6 +21,42 @@ let useChunks = process.env.CARE_CHUNKED_SNAPSHOTS === '1';
 let version = null;
 let changed = 0;
 let committed = 0;
+const pendingPhotos = new Map();
+
+export async function stageDatabasePhoto(db, input, batch) {
+  if (!enabled || !pool) throw Object.assign(Error('Database unavailable'), {code:'PHOTO_UNAVAILABLE'});
+  let photo;
+  try { photo = await preparePhoto(input); }
+  catch { throw Object.assign(Error('Invalid photo'), {code:'INVALID_PHOTO'}); }
+  const entry = {photo,filename:input.filename,uploadedBy:input.uploadedBy};
+  if (batch) batch.push(entry);
+  else commitPhotoBatch(db,[entry],()=>{});
+}
+
+// No metadata or pending bytes escape an invalid, conflicting or replayed submission.
+export function commitPhotoBatch(db, batch, saveRecord) {
+  if (!batch.length) return saveRecord();
+  db.exec('SAVEPOINT db_photo_batch');
+  try {
+    const add = db.prepare(`INSERT INTO media_files (id,filename,mime_type,file_path,patient_id,uploaded_by,created_at)
+      VALUES(?,?,?,?,?,?,?)`);
+    for (const {photo,filename,uploadedBy} of batch) {
+      add.run(photo.id,filename,photo.mimeType,'database://' + photo.id + '/' + photo.sha,
+        photo.patientId,uploadedBy,new Date().toISOString());
+    }
+    saveRecord();
+    db.exec('RELEASE db_photo_batch');
+  } catch (err) {
+    db.exec('ROLLBACK TO db_photo_batch; RELEASE db_photo_batch');
+    throw err;
+  }
+  for (const {photo} of batch) pendingPhotos.set(photo.id,photo);
+}
+
+export async function readDatabasePhoto(row) {
+  if (!enabled || !pool || pendingPhotos.has(row.id)) throw Error('Photo not committed');
+  return readPhoto(pool,row);
+}
 
 function configured() {
   return Boolean(databaseUrl());
@@ -40,16 +77,29 @@ async function storeSnapshot(sqlite, initial = false) {
   if (!pool || !enabled) return;
   try {
     const state = snapshot(sqlite);
-    if (useChunks) version = await persistChunks(pool, state, version);
+    const photos = [...pendingPhotos.values()];
+    if (useChunks) version = await persistChunks(pool, state, version, client => insertPhotos(client,photos));
     else {
       // A retiring instance must never replace a newer deployment's snapshot.
-      const result = await pool.query(initial
+      const client = photos.length ? await pool.connect() : pool;
+      try {
+        if (photos.length) await client.query('BEGIN');
+        const result = await client.query(initial
         ? "INSERT INTO public.app_state_snapshots (snapshot_key,state) VALUES ('primary',$1::jsonb) RETURNING updated_at::text AS version"
         : "UPDATE public.app_state_snapshots SET state=$1::jsonb,updated_at=clock_timestamp() WHERE snapshot_key='primary' AND updated_at=$2::timestamptz RETURNING updated_at::text AS version",
         initial ? [JSON.stringify(state)] : [JSON.stringify(state), version]);
-      if (!result.rows[0]?.version) throw Error('Snapshot changed on another server');
-      version = result.rows[0].version;
+        if (!result.rows[0]?.version) throw Error('Snapshot changed on another server');
+        if (photos.length) {
+          await insertPhotos(client,photos);
+          await client.query('COMMIT');
+        }
+        version = result.rows[0].version;
+      } catch (error) {
+        if (photos.length) await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally { if (photos.length) client.release(); }
     }
+    for (const photo of photos) pendingPhotos.delete(photo.id);
     lastSyncedAt = new Date().toISOString();
     lastError = null;
     failures = 0;
@@ -232,6 +282,29 @@ export function getSupabasePersistenceStatus() {
   return { enabled, lastSyncedAt, lastError, pending: changed !== committed, chunked: useChunks };
 }
 
+// ASR is a logical folder inside the same project. Never replace its first recovery point.
+export async function ensureAsrBaseline(sqlite) {
+  await flushSupabasePersistence(sqlite);
+  const key = 'archive:ASR/baseline-v1';
+  const state = snapshot(sqlite);
+  state.sessions = [];
+  state.otp_challenges = [];
+  const payload = JSON.stringify(state);
+  const inserted = await pool.query(
+    `INSERT INTO public.app_state_snapshots(snapshot_key,state)
+     SELECT $1,$2::jsonb FROM public.app_state_snapshots WHERE snapshot_key='primary' AND updated_at=$3::timestamptz
+     ON CONFLICT (snapshot_key) DO NOTHING`, [key,payload,version]);
+  const check = await pool.query(
+    `SELECT state=$2::jsonb AS identical, jsonb_array_length(state->'patients') AS patients,
+      jsonb_array_length(state->'media_files') AS media
+     FROM public.app_state_snapshots WHERE snapshot_key=$1 AND state->'sessions'='[]'::jsonb
+       AND state->'otp_challenges'='[]'::jsonb`, [key,payload]);
+  const saved = check.rows[0];
+  if (!saved || (inserted.rowCount && !saved.identical)) throw Error('ASR verification failed');
+  console.log('[ASR] Database photos enabled. Baseline ' + (inserted.rowCount ? 'created and verified' : 'preserved') +
+    '; patients=' + saved.patients + ', media references=' + saved.media);
+}
+
 // Independent of the rolling primary and its chunks. External media are referenced.
 export async function createRecoveryPoint(sqlite) {
   if (!enabled) throw Error('Persistent storage is not configured');
@@ -239,7 +312,7 @@ export async function createRecoveryPoint(sqlite) {
   const state = snapshot(sqlite);
   state.sessions = [];
   state.otp_challenges = [];
-  const fileName = 'archive:' + randomUUID();
+  const fileName = 'archive:ASR/points/' + randomUUID();
   const payload = JSON.stringify(state);
   const { rows } = await pool.query(
     `INSERT INTO public.app_state_snapshots (snapshot_key, state)

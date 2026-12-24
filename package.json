@@ -12,7 +12,7 @@
     "server": "node server/index.js",
     "supabase:check": "node server/checkSupabase.js",
     "qa:storage": "node scripts/qa-storage.mjs",
-    "qa:backend": "node --test server/concurrentScreening.check.mjs server/privateStorage.check.mjs server/productionIdentity.check.mjs server/otpDelivery.check.mjs server/careIntegration.check.mjs server/mediaAccess.check.mjs server/phcAccess.check.mjs server/supabasePersistence.check.mjs scripts/inventory-photo-backups.check.mjs",
+    "qa:backend": "node --test server/concurrentScreening.check.mjs server/privateStorage.check.mjs server/productionIdentity.check.mjs server/otpDelivery.check.mjs server/careIntegration.check.mjs server/mediaAccess.check.mjs server/phcAccess.check.mjs server/supabasePersistence.check.mjs server/dbPhoto.check.mjs scripts/inventory-photo-backups.check.mjs",
     "qa:release": "npm run qa:backend && npm test -- --maxWorkers=4 --minWorkers=1 && npm run qa:storage",
     "start": "node server/index.js",
     "build": "vite build",
@@ -31,7 +31,8 @@
     "peerjs": "^1.5.5",
     "pg": "^8.23.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

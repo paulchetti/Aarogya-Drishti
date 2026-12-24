@@ -41,7 +41,7 @@ store.listen(0,'127.0.0.1');
 await once(store,'listening');
 const origin='http://127.0.0.1:4308';
 const user='sysadmin.asr.rehearsal', temp=randomUUID();
-const env={NODE_ENV:'production',PORT:'4308',API_LOOPBACK_ONLY:'1',DB_PATH:':memory:',AUTH_SECRET:randomUUID(),
+const env={NODE_ENV:'production',MEDIA_STORAGE_MODE:'bucket',PORT:'4308',API_LOOPBACK_ONLY:'1',DB_PATH:':memory:',AUTH_SECRET:randomUUID(),
   ALLOWED_ORIGINS:origin,BOOTSTRAP_ADMIN_NAME:'Synthetic account',BOOTSTRAP_ADMIN_USERNAME:user,
   BOOTSTRAP_ADMIN_PASSWORD:temp,OTP_DELIVERY_PROVIDER:'off',CLINICAL_AI_ENABLED:'0',
   SUPABASE_DB_URL:process.env.SUPABASE_DB_URL,SUPABASE_DB_CA:process.env.SUPABASE_DB_CA,
@@ -202,6 +202,67 @@ try{
   assert.equal(objects.size,11);
   console.log('PASS separate synthetic object restore, 11 of 11 original byte comparisons and post-restart replay');
   console.log('PASS forced API replacement with empty SQLite, new sign-in, verified private image and database fallback');
+  await stop('SIGTERM');
+  // Enable the production default on a database with legacy references.
+  delete env.MEDIA_STORAGE_MODE;
+  await start();
+  const baseline = async () => (await pool.query("SELECT state FROM public.app_state_snapshots WHERE snapshot_key='archive:ASR/baseline-v1'")).rows[0].state;
+  const point = await baseline();
+  assert.equal(point.patients.length,11);
+  assert.equal(point.media_files.length,11);
+  assert.deepEqual(point.sessions,[]);
+  assert.deepEqual(point.otp_challenges,[]);
+  await read(token,200);
+  outage=true;
+  const dbForm={...form,submissionId:randomUUID(),name:'Synthetic DB only',email:'db-photo@example.invalid'};
+  const photoCount=async()=>Number((await pool.query("SELECT count(*) n FROM public.app_state_snapshots WHERE snapshot_key LIKE 'media:%' OR snapshot_key LIKE 'archive:ASR/media/%'")).rows[0].n);
+  for (const truncated of ['data:image/jpeg;base64,/9j/2Q==','data:image/png;base64,iVBORw0KGgo=']) {
+    await api('patients',anm.token,{...dbForm,oralPhotos:[{url:image},{url:truncated}]},400);
+  }
+  await api('auth/logout',other.token,{});
+  other.token=(await api('auth/login',null,{username:other.username,password:other.password})).token;
+  assert.equal((await state()).media_files.length,11);
+  assert.equal(await photoCount(),0);
+  // Reject the second copy. Neither primary nor photo rows can be committed.
+  await pool.query(`CREATE TRIGGER stop_photo_copy BEFORE INSERT ON public.app_state_snapshots
+    FOR EACH ROW WHEN (NEW.snapshot_key LIKE 'archive:ASR/media/%') EXECUTE FUNCTION reject_qa_save()`);
+  try {
+    const denied=await api('patients',anm.token,dbForm,503);
+    assert.equal(denied.code,'SAVE_UNCONFIRMED');
+    assert.equal((await state()).patients.length,11);
+    assert.equal(await photoCount(),0);
+  } finally { await pool.query('DROP TRIGGER stop_photo_copy ON public.app_state_snapshots'); }
+  const dbPatient=(await api('patients',anm.token,dbForm)).patient;
+  const dbUrl=dbPatient.oralPhotos[0].url;
+  const mediaId=dbUrl.split('/').at(-1);
+  assert.match(dbUrl,/^\/api\/media\/MED-/);
+  assert.equal(await photoCount(),2);
+  assert.equal((await state()).patients.length,12);
+  assert.equal(objects.size,11);
+  assert.ok((await state()).media_files.find(m=>m.id===mediaId).file_path.startsWith('database://'));
+  const dbRead=async(auth,status)=>{
+    const r=await fetch(origin+dbUrl,{headers:auth?{Authorization:'Bearer '+auth}:{}});
+    assert.equal(r.status,status);
+    if(status===200)assert.deepEqual(Buffer.from(await r.arrayBuffer()),Buffer.from(png,'base64'));
+  };
+  await dbRead(token,200);
+  await dbRead(null,401);
+  await dbRead(other.token,404);
+  const manual=(await api('admin/backups',admin.token,{})).backup;
+  assert.ok(manual.fileName.startsWith('archive:ASR/points/'));
+  assert.equal(manual.counts.patients,12);
+  await stop('SIGKILL');
+  await start();
+  const fresh=(await api('auth/login',null,{username:mo.username,password:mo.password})).token;
+  assert.deepEqual(await baseline(),point);
+  assert.equal((await api('patients/'+dbPatient.id,fresh)).patient.oralPhotos[0].url,dbUrl);
+  await dbRead(fresh,200);
+  const damage=key=>pool.query("UPDATE public.app_state_snapshots SET state=jsonb_set(state,'{base64}','\"AA==\"') WHERE snapshot_key=$1",[key]);
+  await damage('media:'+mediaId);
+  await dbRead(fresh,200);
+  await damage('archive:ASR/media/'+mediaId);
+  await dbRead(fresh,503);
+  console.log('PASS database-only photos, atomic failure and retry, ASR points, access checks, fresh restart, single-copy recovery and double corruption refusal');
   await stop('SIGTERM');
 }finally{
   await stop('SIGKILL');

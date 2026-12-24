@@ -10,6 +10,7 @@ import { synthetic } from '../runtimeMode.js';
 import { findingKnowledge } from '../findingKnowledge.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl, canAccessPatientRecord } from '../authMiddleware.js';
 import { downloadPrivateImage } from '../supabaseStorage.js';
+import { readDatabasePhoto } from '../supabasePersistence.js';
 import { buildOralScreeningPrompt, normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
@@ -100,6 +101,15 @@ router.get('/media/:id', async (req, res) => {
   // A URL alone never proves ownership. Legacy photos must have a patient link.
   if (!row || !accessiblePatient(req.auth, row.patient_id)) {
     return res.status(404).json({ success: false, message: 'Media file not found' });
+  }
+  if (row.file_path.startsWith('database://')) {
+    let bytes;
+    try { bytes = await readDatabasePhoto(row); } catch { /* Report no unverified bytes. */ }
+    if (!bytes) return res.status(503).json({success:false,message:'Database photo unavailable.'});
+    res.setHeader('Content-Type',row.mime_type);
+    res.setHeader('Content-Disposition','inline');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return res.send(bytes);
   }
   if (row?.file_path?.startsWith('supabase://')) {
     const [, objectBucket, ...keyParts] = row.file_path.match(/^supabase:\/\/([^/]+)\/(.+)$/) || [];

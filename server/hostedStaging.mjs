@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { databaseOptions } from './supabaseConnection.js';
+import { Pool } from 'pg';
 
 const env=process.env;
 const ref='vhjxsplrspdarolucrse';
@@ -90,10 +91,27 @@ async function run(){
       check(before.length<=1 && before.every(p=>p.name===form.name),'Unexpected staging records');
       if(!first)check(before.length===1,'Registration missing after restart');
       const {patient}=await api('patients',worker,form);
+      const submissionId='a9ac8f1d-c607-497b-a261-97ef0f6f1849';
+      const existing = (row) => row?.oralPhotos?.filter(photo=>photo.submissionId===submissionId) || [];
+      if (!first) check(existing(before[0]).length===1,'Media not restored');
+      await api('patients/'+patient.id+'/screening',worker,{submissionId,image:'data:image/png;base64,'+data,
+        site:'Synthetic PostgreSQL storage check',imagingConsent:true});
       const matches=(await api('patients',doctor)).patients;
       check(matches.length===1 && matches[0].id===patient.id,'Directory mismatch');
-      const media=matches[0].oralPhotos[0].url;
+      check(existing(matches[0]).length===1,'Media duplicate or missing');
+      const media=existing(matches[0])[0].url;
       check(/^\/api\/media\/MED-/.test(media),'Private storage verification failed');
+      const pool=new Pool(databaseOptions(env));
+      try {
+        const id=media.split('/').at(-1);
+        const {rows}=await pool.query(`SELECT count(*)::int AS copies,
+          (SELECT count(*) FROM public.app_state_snapshots WHERE snapshot_key='archive:ASR/baseline-v1'
+            AND state->'sessions'='[]'::jsonb AND state->'otp_challenges'='[]'::jsonb)::int AS baseline
+          FROM public.app_state_snapshots WHERE snapshot_key IN ($1,$2)
+          AND state->>'base64'=$3 AND state->>'patientId'=$4`,['media:'+id,'archive:ASR/media/'+id,data,patient.id]);
+        check(rows[0].copies===2 && rows[0].baseline===1,'Media ASR check failed');
+        console.log('STAGING PASS two PostgreSQL copies and ASR baseline verified');
+      } finally { await pool.end(); }
       const read=token=>fetch(origin+media,{headers:token?{Authorization:'Bearer '+token}:{},redirect:'error',signal:AbortSignal.timeout(25000)});
       const file=await read(doctor);
       check(file.ok && Buffer.from(await file.arrayBuffer()).toString('base64')===data,'Photo byte mismatch');

@@ -45,7 +45,7 @@ async function ensurePrivateBucket(signal, allowCreate = false) {
 }
 
 const maxBytes = 25 * 1024 * 1024;
-function validateImage(objectKey, mimeType, bytes) {
+export function validateImage(objectKey, mimeType, bytes) {
   const extension = objectKey.split('.').pop().toLowerCase();
   const type = 'image/' + (extension === 'jpg' ? 'jpeg' : extension);
   const start = Buffer.from(bytes.subarray(0, 12));
