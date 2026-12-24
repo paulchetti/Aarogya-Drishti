@@ -32,6 +32,14 @@ The private `public.app_state_snapshots` table uses the following logical paths.
 
 Restore a point only in an isolated environment first. Include the corresponding photo rows. Compare every linked photo to the digest in its database path, check that the patient association matches, then verify access with scoped test accounts. Preserve newer submissions. The baseline is created once and will not advance on restarts. ASR shares the database failure boundary. Plan for two Base64 copies of every new file plus database overhead and monitor space before expanding usage.
 
+### Checking a registration
+
+After the administrator completes first sign-in, open **Database Backups** to view the ASR baseline and current photo counts. Opening the panel is read-only. Only **Create recovery point** requests a new snapshot. The panel refreshes every 30 seconds while open. An unknown count means the server could not confirm it. Check the connection and wait for sync before interpreting the result.
+
+For a successful registration with one new photo, expect the current database photo count and the count with both rows present to increase by one, assuming no concurrent uploads. The baseline count stays fixed. Open the saved record again as an authorized staff member to verify the image itself. If fewer pairs than database photos are reported, preserve both copies and investigate the missing rows. Historical links are counted separately.
+
+Every new write has a unique internal identifier. If PostgreSQL disconnects before acknowledging a commit, the API checks the stored identifier before retrying. A different writer's newer state cannot be adopted as confirmation. Keep the original submission ID when retrying an unconfirmed save.
+
 Retain legacy file and private bucket read access for existing links. `MEDIA_STORAGE_MODE=bucket` explicitly selects the previous write path for compatibility rehearsals. Neither a database link nor a backup of a link can recreate a lost original. Never restore a profile picture as a screening photo.
 
 The API waits for PostgreSQL confirmation before acknowledging a patient write. A 503 SAVE_UNCONFIRMED means the working copy may contain an unconfirmed record. Retry with the original body, user and submission ID. A conflicting request returns 409. Do not create a new submission ID to bypass this check. Only clients providing a stable submission ID get this retry protection.

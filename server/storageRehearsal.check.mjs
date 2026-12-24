@@ -212,6 +212,15 @@ try{
   assert.equal(point.media_files.length,11);
   assert.deepEqual(point.sessions,[]);
   assert.deepEqual(point.otp_challenges,[]);
+  const status = async () => (await api('admin/system-state',admin.token)).asr;
+  const firstStatus = await status();
+  assert.ok(Date.parse(firstStatus.baseline.createdAt));
+  assert.deepEqual(firstStatus, {
+    baseline:{createdAt:firstStatus.baseline.createdAt,patients:11,media:11},
+    databasePhotos:0,pairedPhotos:0,legacyReferences:11
+  });
+  await api('admin/system-state',token,undefined,403);
+  await api('admin/system-state',null,undefined,401);
   await read(token,200);
   outage=true;
   const dbForm={...form,submissionId:randomUUID(),name:'Synthetic DB only',email:'db-photo@example.invalid'};
@@ -237,6 +246,7 @@ try{
   const mediaId=dbUrl.split('/').at(-1);
   assert.match(dbUrl,/^\/api\/media\/MED-/);
   assert.equal(await photoCount(),2);
+  assert.deepEqual(await status(), {...firstStatus,databasePhotos:1,pairedPhotos:1});
   assert.equal((await state()).patients.length,12);
   assert.equal(objects.size,11);
   assert.ok((await state()).media_files.find(m=>m.id===mediaId).file_path.startsWith('database://'));
@@ -262,6 +272,11 @@ try{
   await dbRead(fresh,200);
   await damage('archive:ASR/media/'+mediaId);
   await dbRead(fresh,503);
+  await pool.query("DELETE FROM public.app_state_snapshots WHERE snapshot_key=$1",['media:'+mediaId]);
+  assert.deepEqual(await status(), {...firstStatus,databasePhotos:1,pairedPhotos:0});
+  await pool.query("UPDATE public.app_state_snapshots SET state=state-'patients' WHERE snapshot_key='archive:ASR/baseline-v1'");
+  assert.equal(await status(),null);
+  console.log('PASS admin-only ASR status, preserved baseline, partial pair and malformed archive reported accurately');
   console.log('PASS database-only photos, atomic failure and retry, ASR points, access checks, fresh restart, single-copy recovery and double corruption refusal');
   await stop('SIGTERM');
 }finally{

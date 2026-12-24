@@ -111,6 +111,14 @@ async function run(){
           AND state->>'base64'=$3 AND state->>'patientId'=$4`,['media:'+id,'archive:ASR/media/'+id,data,patient.id]);
         check(rows[0].copies===2 && rows[0].baseline===1,'Media ASR check failed');
         console.log('STAGING PASS two PostgreSQL copies and ASR baseline verified');
+        const {asr} = await api('admin/system-state',admin);
+        check(asr?.baseline?.createdAt && asr.databasePhotos>=1 && asr.pairedPhotos===asr.databasePhotos &&
+          asr.databasePhotos+asr.legacyReferences===matches[0].oralPhotos.length,'Media administrator status mismatch');
+        const denied=await fetch(origin+'/api/admin/system-state',{headers:{Authorization:'Bearer '+doctor},
+          redirect:'error',signal:AbortSignal.timeout(15000)});
+        await denied.body?.cancel();
+        check(denied.status===403,'Incorrect recovery status access');
+        console.log('STAGING PASS recovery counts and administrator-only access');
       } finally { await pool.end(); }
       const read=token=>fetch(origin+media,{headers:token?{Authorization:'Bearer '+token}:{},redirect:'error',signal:AbortSignal.timeout(25000)});
       const file=await read(doctor);
