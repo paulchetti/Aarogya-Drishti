@@ -17,6 +17,20 @@ Before switching traffic, validate the deployment against an isolated staging da
 4. Sign in as System Administrator, change the temporary password, sign out, then verify a new session. Remove the three bootstrap settings after confirming persistence. Never reuse the initial password. Provision each staff member separately and verify facility and mandal assignments. New passwords require 16 or more characters.
 5. The upgrade invalidates prior session signatures. Existing non-demo employees can log in with their personal password and legacy password hashes are upgraded on successful login. Restored demo IDs and demo login names remain blocked. Do not reactivate or repurpose sample accounts.
 
+## Staff onboarding
+
+Use [the blank roster](staff-onboarding-template.csv) as a checklist for the System Administrator form. There is no bulk import. Keep completed copies outside the repository. The server requires a designation, name, unique username and a temporary password of at least 16 characters. Generate the password separately during provisioning. Never enter passwords in the roster. Set `mustChangePassword` to `true` and verify the exact mandal and facility for each PHC and ANM. Enter a verified work email only. Use `subSpecialty` for specialists.
+
+| Designation | Username prefix |
+| --- | --- |
+| anm | anm. |
+| phc_officer | phc.mo. |
+| specialist | spec.onco. |
+| collector | collector.asr. |
+| district_admin | dmho.asr. |
+| system_admin | sysadmin.asr. |
+| diagnostic_center | lab.center. |
+
 ## Email verification
 
 Citizen email verification and self-service recovery stay unavailable without a configured relay. The production server returns 503 if delivery is unavailable. No production response includes a verification code.
