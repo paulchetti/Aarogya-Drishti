@@ -43,6 +43,23 @@
   flex-shrink: 0;
 }
 
+.oral-analysis-help,
+.oral-photo-consent {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.oral-photo-consent {
+  padding: 8px 12px;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 600;
+}
+
 @container oral-photo (min-width: 480px) {
   .oral-photo-layout--wide {
     grid-template-columns: 220px minmax(0, 1fr);

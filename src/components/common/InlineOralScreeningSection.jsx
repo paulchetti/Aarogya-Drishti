@@ -336,6 +336,10 @@ export default function InlineOralScreeningSection({
     }
   };
 
+  const analysisHelpId = React.useId();
+  const consentHelpId = React.useId();
+  const needsPhotoConsent = !photoConsentGranted && !isSampleImage;
+  const analysisDisabled = !onlineClinicalAi || analyzing || needsPhotoConsent;
   const sectionHeading =
     (!onlineClinicalAi && (language === 'te' ? 'వైద్యుని సమీక్ష కోసం నోటి ఫోటో' : 'Oral photograph for clinician review')) ||
     title ||
@@ -386,23 +390,25 @@ export default function InlineOralScreeningSection({
           </h4>
           <p style={{ margin: '3px 0 0 0', fontSize: compact ? '0.72rem' : '0.8rem', color: '#64748b' }}>
             {language === 'te'
-              ? 'నమోదు సమయంలోనే నోటి లోపలి భాగం ఫోటో తీసి లేదా అప్‌లోడ్ చేసి AI సహాయక స్క్రీనింగ్ పొందండి (వైద్య నిర్ధారణ కాదు).'
-              : 'Capture or upload an intraoral photo directly inside this registration form for AI-assisted screening (not a diagnosis).'}
+              ? 'రోగి సమ్మతితో నోటి లోపలి భాగం ఫోటో తీసి లేదా అప్‌లోడ్ చేసి రికార్డుకు జత చేయండి.'
+              : 'With the patient’s permission, capture or upload an oral photo for the patient record.'}
           </p>
         </div>
 
         <span
           style={{
-            background: '#ecfdf5',
-            color: '#065f46',
-            border: '1px solid #a7f3d0',
+            background: onlineClinicalAi ? '#ecfdf5' : '#f1f5f9',
+            color: onlineClinicalAi ? '#065f46' : '#334155',
+            border: onlineClinicalAi ? '1px solid #a7f3d0' : '1px solid #cbd5e1',
             padding: '3px 9px',
             borderRadius: '12px',
             fontSize: '10.5px',
             fontWeight: 700,
           }}
         >
-          AI-assisted screening — not a diagnosis
+          {onlineClinicalAi
+            ? (language === 'te' ? 'ఏఐ సహాయక స్క్రీనింగ్ మాత్రమే' : 'AI-assisted screening — not a diagnosis')
+            : (language === 'te' ? 'ఏఐ విశ్లేషణ నిలిపివేయబడింది' : 'AI analysis off')}
         </span>
       </div>
 
@@ -419,25 +425,10 @@ export default function InlineOralScreeningSection({
           lineHeight: 1.45,
         }}
       >
-        <strong>Photo requirement:</strong> take a well-lit, close-up photo of the <em>inside</em> of the mouth. The AI will identify the visible area; a face, selfie, teeth-only photo, or unclear image cannot be used for screening.
+        {language === 'te'
+          ? 'మంచి వెలుతురులో నోటి లోపలి భాగాన్ని దగ్గరగా, స్పష్టంగా ఫోటో తీయండి. ముఖం లేదా పళ్లు మాత్రమే కనిపించే ఫోటోలను వాడకండి.'
+          : 'Take a clear, well-lit close-up of the inside of the mouth. Avoid selfies and photos showing only the teeth.'}
       </div>
-
-      {!photoConsentGranted && capturedImage && !isSampleImage && (
-        <div
-          style={{
-            marginBottom: '10px',
-            padding: '7px 10px',
-            borderRadius: '8px',
-            background: '#fffbeb',
-            border: '1px solid #fcd34d',
-            color: '#92400e',
-            fontSize: '11px',
-            fontWeight: 600,
-          }}
-        >
-          Confirm intraoral photography consent below before running image analysis or attaching the photo.
-        </div>
-      )}
 
       {!capturedImage && camera.cameraError && <p role="alert" style={{color:'#b91c1c'}}>{camera.cameraError}</p>}
       {cameraLoading && <button type="button" onClick={stopCamera}>{language === 'te' ? 'రద్దు' : 'Cancel'}</button>}
@@ -799,20 +790,20 @@ export default function InlineOralScreeningSection({
                   <span>{language === 'te' ? 'ఫోటో మార్చండి' : 'Clear / Retake Photo'}</span>
                 </button>
 
-                {onlineClinicalAi && <button
+                <button
                   type="button"
-                  onClick={() => handleRunAnalysis()}
-                  disabled={analyzing || (!photoConsentGranted && !isSampleImage)}
+                  onClick={onlineClinicalAi ? () => handleRunAnalysis() : undefined}
+                  disabled={analysisDisabled}
+                  aria-describedby={needsPhotoConsent ? `${analysisHelpId} ${consentHelpId}` : analysisHelpId}
                   style={{
                     padding: '7px 16px',
                     borderRadius: '8px',
                     border: 'none',
-                    background: 'linear-gradient(100deg, #ea580c 0%, #c2410c 100%)',
-                    color: '#ffffff',
+                    background: analysisDisabled ? '#e2e8f0' : 'linear-gradient(100deg, #ea580c 0%, #c2410c 100%)',
+                    color: analysisDisabled ? '#475569' : '#ffffff',
                     fontSize: '12px',
                     fontWeight: 800,
-                    cursor: analyzing ? 'not-allowed' : 'pointer',
-                    opacity: analyzing ? 0.55 : 1,
+                    cursor: analysisDisabled ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
@@ -828,10 +819,18 @@ export default function InlineOralScreeningSection({
                       ? 'ఏఐతో నోటి స్క్రీనింగ్ నిర్వహించండి'
                       : 'Run AI Oral Screening'}
                   </span>
-                </button>}
+                </button>
               </div>
 
-              {onlineClinicalAi && <p style={{fontSize:13}}>{language==='te' ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు బాహ్య సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.' : 'Online analysis shares the photo and reported habits with an external service. Get the patient’s permission first.'}</p>}
+              <p id={analysisHelpId} className="oral-analysis-help">
+                {onlineClinicalAi
+                  ? (language === 'te'
+                    ? 'ఆన్‌లైన్ విశ్లేషణ కోసం ఫోటో, అలవాట్ల వివరాలు బాహ్య సేవకు పంపబడతాయి. అనుమతితో మాత్రమే ఉపయోగించండి.'
+                    : 'Online analysis shares the photo and reported habits with an external service. Get the patient’s permission first.')
+                  : (language === 'te'
+                    ? 'ఈ ట్రయల్‌లో ఏఐ విశ్లేషణ నిలిపివేయబడింది. జత చేసిన ఫోటోను నమోదు తర్వాత వైద్యుడు సమీక్షించవచ్చు.'
+                    : 'AI analysis is off for this trial. A clinician can review the attached photo after registration.')}
+              </p>
               {hasOfflineModel && photoConsentGranted && !isSampleImage && <div style={{fontSize:13}}>
                 <label><input type="checkbox" checked={confirmedOral} disabled={analyzing}
                   onChange={e=>{confirmOral(e.target.checked);setSite('');setLocalResult(null);setOutline([]);}}/>
@@ -855,12 +854,19 @@ export default function InlineOralScreeningSection({
                 {language === 'te' ? 'ఫోటో నాణ్యతను తనిఖీ చేయడానికి, అందుబాటులో ఉంటే ఫోటో వివరణ పొందడానికి ఈ పరికరంలో పరీక్ష చేయండి.' :
                   'Choose “Run on device only” to check photo quality and get a description if available.'}
               </small>}
-              {!isSampleImage && !photoConsentGranted ? null : !isSampleImage ? (
-                <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
+              {needsPhotoConsent ? (
+                <div id={consentHelpId} role="status" className="oral-photo-consent">
+                  {language === 'te'
+                    ? 'ఈ ఫోటో సేవ్ కాదు. రోగి సమ్మతిస్తే మాత్రమే కింద ఫోటో తీయడానికి సమ్మతిని నమోదు చేయండి.'
+                    : 'This photo won’t be saved. Record photography consent below only if the patient agreed.'}
+                </div>
+              ) : !isSampleImage ? (
+                <div role="status" style={{ fontSize: '13px', color: '#0f766e', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <CheckCircle2 size={14} />
                   <span>
                     {localResult ? 'Submit registration to save the offline report and photo. Pending uploads sync when you reconnect.' : geminiResult
                       ? 'Photo and AI screening result are ready and will save with this patient registration.'
+                      : language === 'te' ? 'నమోదు చేసినప్పుడు ఈ ఫోటో కూడా సేవ్ అవుతుంది.'
                       : 'Captured oral photo will save with this patient registration.'}
                   </span>
                 </div>

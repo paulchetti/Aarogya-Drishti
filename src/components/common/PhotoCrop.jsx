@@ -17,7 +17,7 @@ export default function PhotoCrop({source, current, onChange, disabled, te}) {
     <strong style={{width:'100%',fontSize:14}} aria-live="polite">
       {source === current
         ? (te ? 'పూర్తి ఫోటో ఎంచుకున్నారు' : 'Full photo selected')
-        : (te ? 'ఎంచుకున్న భాగం మాత్రమే విశ్లేషించబడుతుంది' : 'Only the selected area will be analysed')}
+        : (te ? 'ఎంచుకున్న భాగం మాత్రమే ఉపయోగించబడుతుంది' : 'Only the selected area will be used')}
     </strong>
     <button type="button" disabled={disabled} style={button} onClick={() => setEditing(true)}>
       {te ? 'జూమ్ చేసి ప్రాంతాన్ని ఎంచుకోండి' : 'Zoom and select area'}
@@ -76,8 +76,8 @@ function Editor({source, te, close, onChange}) {
   return <dialog ref={dialog} aria-label={te ? 'ప్రాంతాన్ని ఎంచుకోండి' : 'Select photo area'} onCancel={close}
     style={{width:'min(92vw, 620px)', maxHeight:'92dvh', overflow:'auto', margin:'auto', padding:16, border:0, borderRadius:14, color:'#0f172a', background:'white'}}>
     <strong>{te ? 'ఫోటోను లాగి ప్రాంతాన్ని ఎంచుకోండి' : 'Drag the photo to frame the area'}</strong>
-    <p style={{fontSize:14,marginBlock:8}}>{te ? 'ఎంచుకున్న భాగం మాత్రమే విశ్లేషణకు, సేవ్ చేయడానికి ఉపయోగించబడుతుంది.' :
-      'Only the visible area will be used for analysis and saving. Changing the photo clears previous results and markings.'}</p>
+    <p style={{fontSize:14,marginBlock:8}}>{te ? 'కనిపించే భాగం మాత్రమే ఉపయోగించబడుతుంది. ఫోటో మార్చితే పాత ఫలితాలు, గుర్తులు తొలగిపోతాయి.' :
+      'Only the visible area will be used. Changing the photo clears previous results and markings.'}</p>
     <div style={{width:size ? `min(100%, ${44 * size.width / size.height}dvh)` : '100%', margin:'auto', overflow:'hidden', touchAction:'none', cursor:'grab', background:'#0f172a'}}
       onPointerDown={event => {
         event.currentTarget.setPointerCapture(event.pointerId);
