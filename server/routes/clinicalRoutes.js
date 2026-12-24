@@ -1,6 +1,7 @@
 import { readVisits, recordVisit } from '../encounters.js';
 import { synthetic } from '../runtimeMode.js';
 import express from 'express';
+import { createHash } from 'node:crypto';
 import { validateOrders, issueOrders } from '../prescriptions.js';
 import { orderReceipt } from '../orderReceipt.js';
 import {
@@ -210,7 +211,64 @@ function validDeviceReport(report, image) {
     typeof image === 'string' && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(image);
 }
 
-router.post('/patients', requireAuth, async (req, res) => {
+// Serialize retries of one submission through its asynchronous upload. Different
+// submissions run independently. Never hold a SQLite transaction across network I/O.
+const activeSubmissions = new Map();
+function withSubmission(kind, handler) {
+  return async (req, res) => {
+    const body = req.body || {};
+    const deviceId = kind === 'registration' && Array.isArray(body.oralPhotos)
+      ? body.oralPhotos.find(photo => photo?.offlineReport)?.offlineReport?.id
+      : kind === 'offline' ? body.offlineReport?.id : undefined;
+    const id = deviceId ?? body.submissionId;
+    if (id === undefined) return handler(req, res, savePatientObject, () => false); // Legacy clients
+    if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) {
+      return res.status(400).json({success:false,message:'Invalid submission ID.'});
+    }
+    // Use a separate namespace in the existing receipt table, which is snapshotted
+    // with the patient. A key must never resolve to another user, patient or payload.
+    const key = 'screening:' + id.toLowerCase();
+    const digest = createHash('sha256').update(JSON.stringify([
+      kind,req.auth.userType,req.auth.user.id,req.params.id,body,
+    ])).digest('hex');
+    const previous = activeSubmissions.get(key);
+    let release;
+    const done = new Promise(resolve => { release = resolve; });
+    activeSubmissions.set(key,done);
+    try {
+      if (previous) await previous;
+      function replay() {
+        const receipt = db.prepare('SELECT fingerprint,result FROM order_receipts WHERE request_id=?').get(key);
+        if (!receipt) return false;
+        if (receipt.fingerprint !== digest) {
+          return res.status(409).json({success:false,message:'Submission ID already used. Check the saved record.'});
+        }
+        const patient = getPatientObjectById(JSON.parse(receipt.result).patientId);
+        if (!patient) return res.sendStatus(404);
+        if (!enforcePatientRecordAccess(req,res,patient)) return true;
+        return res.json({success:true,patient});
+      }
+      function saveSubmission(patient) {
+        db.exec('SAVEPOINT screening_submission');
+        try {
+          savePatientObject(patient);
+          db.prepare('INSERT INTO order_receipts(request_id,fingerprint,result) VALUES(?,?,?)')
+            .run(key,digest,JSON.stringify({patientId:patient.id}));
+          db.exec('RELEASE screening_submission');
+        } catch (error) {
+          db.exec('ROLLBACK TO screening_submission; RELEASE screening_submission');
+          throw error;
+        }
+      }
+      return await handler(req,res,saveSubmission,replay);
+    } finally {
+      release();
+      if (activeSubmissions.get(key) === done) activeSubmissions.delete(key);
+    }
+  };
+}
+
+router.post('/patients', requireAuth, withSubmission('registration', async (req, res, saveSubmission, replay) => {
   const form = req.body || {};
   const isCitizen = req.auth.userType === 'citizen';
   if (rejectUnapprovedReport(res, form.aiAssessment, Array.isArray(form.oralPhotos) &&
@@ -264,6 +322,7 @@ router.post('/patients', requireAuth, async (req, res) => {
       return res.status(400).json({success:false,message:'Check imaging consent and offline report.'});
     }
   }
+  if (replay()) return;
   const submissionId = devicePhoto?.offlineReport?.id ||
     (typeof form.submissionId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(form.submissionId)
       ? 'registration:' + form.submissionId : null);
@@ -380,7 +439,7 @@ router.post('/patients', requireAuth, async (req, res) => {
 
   // A concurrent upload may have completed while photos were persisted.
   if (respondToRetry()) return;
-  savePatientObject(newPatient);
+  saveSubmission(newPatient);
   writeAuditEvent({
     actor: signer,
     role: req.auth.user?.roleLabel || req.auth.userType,
@@ -392,15 +451,16 @@ router.post('/patients', requireAuth, async (req, res) => {
   });
 
   return res.status(201).json({ success: true, patient: newPatient });
-});
+}));
 
-router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
+router.post('/patients/:id/offline-screening', requireAuth, withSubmission('offline', async (req,res,saveSubmission,replay) => {
   if (rejectUnapprovedReport(res, false, true)) return;
   const patient = getPatientObjectById(req.params.id);
   if (!patient) return res.sendStatus(404);
   if (!enforcePatientRecordAccess(req,res,patient)) return;
   const { image, offlineReport, imagingConsent } = req.body || {};
   if (imagingConsent !== true || !validDeviceReport(offlineReport,image)) return res.sendStatus(400);
+  if (replay()) return;
   if (patient.oralPhotos?.some(photo=>photo?.offlineReport?.id===offlineReport.id)) {
     return res.json({success:true,patient});
   }
@@ -414,14 +474,14 @@ router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
   current.oralPhotos ||= [];
   if (!current.oralPhotos.some(photo=>photo?.offlineReport?.id===offlineReport.id)) {
     current.oralPhotos.unshift({site:'Oral Cavity',url,capturedAt:offlineReport.createdAt,offlineReport,actorId:employeeActor(req.auth)});
-    savePatientObject(current);
+    saveSubmission(current);
     writeAuditEvent({actor:signer,role:req.auth.userType,event:'Offline photo pending clinician review',
       resource:current.id,ip:getClientIp(req),status:'PENDING',statusClass:'normal'});
   }
   return res.json({success:true,patient:current});
-});
+}));
 
-router.post('/patients/:id/screening', requireAuth, async (req, res) => {
+router.post('/patients/:id/screening', requireAuth, withSubmission('followup', async (req, res, saveSubmission, replay) => {
   // Patient ownership has already been checked by the /patients/:id middleware.
   const citizen = req.auth.userType === 'citizen';
   if (!citizen && !enforceRoles(req, res, STAFF_ROLES)) return;
@@ -433,6 +493,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
   if (imagingConsent !== true || !inlinePhoto(image)) {
     return res.status(400).json({success:false,message:'Submit a photograph and explicit imaging consent.'});
   }
+  if (replay()) return;
   const repeated = () => submissionId && [patient.screeningHistory, patient.oralPhotos].some(entries =>
     entries?.some(entry => entry?.submissionId === submissionId && entry.submittedBy === req.auth.user.id));
   if (repeated()) return res.json({success:true,patient});
@@ -499,7 +560,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     details: report ? `${report.classification}. Submitted for clinician review.` : 'Photo submitted for clinician review.',
   });
 
-  savePatientObject(patient);
+  saveSubmission(patient);
   writeAuditEvent({
     actor: signer,
     role: req.auth.user?.roleLabel || 'Clinician',
@@ -511,7 +572,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
   });
 
   return res.json({ success: true, patient });
-});
+}));
 
 router.post('/patients/:id/referrals', requireAuth, (req, res) => {
   if (!enforceRoles(req, res, STAFF_ROLES)) return;

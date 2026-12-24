@@ -1339,7 +1339,8 @@ export async function flushOfflineSyncQueue() {
       const confirmed = item.reportId
         ? res.data?.patient?.oralPhotos?.some(photo => photo?.offlineReport?.id === item.reportId)
         : item.path.endsWith('/screening')
-          ? res.data?.patient?.screeningHistory?.some(entry => entry.submissionId === body.submissionId)
+          ? Boolean(body?.submissionId) && [res.data?.patient?.screeningHistory, res.data?.patient?.oralPhotos]
+            .some(entries => Array.isArray(entries) && entries.some(entry => entry?.submissionId === body.submissionId))
           : item.path !== '/patients' || res.data?.patient?.id;
       if (res.ok && confirmed) {
         if (item.path === '/patients' && res.data?.patient?.id) {

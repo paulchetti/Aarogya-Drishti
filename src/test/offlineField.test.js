@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import {webcrypto} from 'node:crypto';
 import {it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {saveSummary, openSummary, removePendingPhoto, purgeExpiredSummaries} from '../services/offlinePhotoStore';
-import {registerPatient, getOfflineSyncQueue, flushOfflineSyncQueue, findReturningPatient, getAllPatients} from '../services/referralRoutingService';
+import {registerPatient, saveScreeningAssessment, getOfflineSyncQueue, flushOfflineSyncQueue, findReturningPatient, getAllPatients} from '../services/referralRoutingService';
 
 const mock = vi.hoisted(() => ({api: vi.fn(), userId:'staff'}));
 vi.mock('../services/apiClient.js', () => ({
@@ -60,6 +60,25 @@ it('queues without a photo, waits for the same account, then refreshes the local
   mock.userId = 'other';
   expect(await findReturningPatient(patient)).toMatchObject({found:false});
   expect(mock.api).toHaveBeenCalledTimes(1);
+});
+
+it('confirms a queued manual photo only on the matching upload receipt', async () => {
+  await saveScreeningAssessment(patient.id, {image:'data:image/jpeg;base64,/9j/2Q==', imagingConsent:true});
+  expect(getOfflineSyncQueue()).toHaveLength(1);
+  online(true);
+  mock.api.mockImplementationOnce(async (path,{body}) => {
+    expect(path).toBe('/patients/case-1/screening');
+    return {ok:true,data:{patient:{id:patient.id,oralPhotos:[{submissionId:body.submissionId}]}}};
+  });
+  expect(await flushOfflineSyncQueue()).toMatchObject({flushed:1, remaining:0});
+});
+
+it('does not acknowledge another manual photo on the same patient', async () => {
+  await saveScreeningAssessment(patient.id, {image:'data:image/jpeg;base64,/9j/2Q==', imagingConsent:true});
+  online(true);
+  mock.api.mockResolvedValueOnce({ok:true,data:{patient:{id:patient.id,oralPhotos:[{submissionId:'unrelated'}]}}});
+  expect(await flushOfflineSyncQueue()).toMatchObject({flushed:0});
+  expect(getOfflineSyncQueue()[0]).toMatchObject({status:'failed'});
 });
 
 it('keeps an unconfirmed upload for review', async () => {

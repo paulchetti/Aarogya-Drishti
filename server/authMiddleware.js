@@ -259,15 +259,17 @@ export async function persistImageIfDataUrl(imageInput, { patientId = '', upload
     if (!storedInSupabase) {
       if (!synthetic && !process.env.UPLOADS_DIR) return imageInput;
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, bytes);
+      fs.writeFileSync(filePath, bytes, { flag: 'wx', flush: true });
+      if (!fs.readFileSync(filePath).equals(bytes)) throw new Error('Image readback failed.');
     }
     db.prepare(`
       INSERT INTO media_files (id, filename, mime_type, file_path, patient_id, uploaded_by, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(id, filename, mimeType, storedInSupabase ? `supabase://${storedInSupabase.bucket}/${storedInSupabase.objectKey}` : filePath, patientId, uploadedBy, new Date().toISOString());
     return `/api/media/${id}`;
-  } catch (err) {
-    console.warn('[Media] Failed to persist uploaded image:', err.message);
+  } catch {
+    // Storage errors may contain filenames or patient identifiers.
+    console.warn('[Media] Could not verify image persistence. Retaining the original inline image.');
     return imageInput;
   }
 }
