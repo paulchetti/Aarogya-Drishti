@@ -7,7 +7,9 @@ import PatientModal from '../components/Dashboard/PatientModal';
 import InlineOralScreeningSection, { buildInlinePatientScreeningFields } from '../components/common/InlineOralScreeningSection';
 import { analyzeOralLesionWithGemini } from '../services/geminiOralCancerService';
 import { screenOnDevice } from '../services/offlineOral';
+import { analyzeSample } from '../services/sampleAi';
 
+vi.mock('../services/sampleAi', () => ({ analyzeSample: vi.fn() }));
 vi.mock('../services/clinicalAiPolicy', () => ({ onlineClinicalAi: false, researchTools: false }));
 vi.mock('../services/geminiOralCancerService', () => ({ analyzeOralLesionWithGemini: vi.fn() }));
 vi.mock('../services/offlineOral', () => ({
@@ -22,12 +24,16 @@ vi.mock('../services/referralRoutingService', () => ({
 it('explains unavailable AI in PHC walk-in registration independently of photo consent', async () => {
   const user = userEvent.setup();
   localStorage.setItem('aarogya_language', 'en');
+  const close = vi.fn();
+  const save = vi.fn();
   const { container } = render(
     <LanguageProvider>
       <PatientModal isOpen currentUser={{ name: 'QA Officer', designation: 'phc_officer' }}
-        onClose={vi.fn()} onSave={vi.fn()} />
+        onClose={close} onSave={save} />
     </LanguageProvider>
   );
+  const sampleTest = () => screen.getByRole('button', { name: 'Test AI on samples' });
+  expect(sampleTest()).toBeEnabled();
   const photo = new File(['synthetic-test-image'], 'fixture.jpg', { type: 'image/jpeg' });
   await user.upload(container.querySelector('input[type="file"][accept*="image/jpeg"]'), photo);
   const analysis = { name: /Run AI Oral Screening/i };
@@ -43,6 +49,19 @@ it('explains unavailable AI in PHC walk-in registration independently of photo c
 
   await checkDisabled();
   expect(screen.getByText(warning)).toBeVisible();
+  const original = screen.getByAltText('Captured oral examination').src;
+  analyzeSample.mockResolvedValueOnce({ prediction: 'original', width: 800, height: 600 });
+  await user.click(sampleTest());
+  await user.click(screen.getByRole('button', { name: 'Run sample analysis' }));
+  expect(await screen.findByText('Closest to the original')).toBeVisible();
+  expect(analyzeSample.mock.calls).toEqual([['buccal', 'original']]);
+  expect(screen.getByText('Recorded oral research model output')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Close sample test' }));
+  expect(close).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByAltText('Captured oral examination').src).toBe(original);
+  expect(screen.getByText(warning)).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: /Intraoral Photography Consent/i })).not.toBeChecked();
   await user.click(screen.getByRole('checkbox', { name: /Intraoral Photography Consent/i }));
   expect(screen.queryByText(warning)).toBeNull();
   await checkDisabled();

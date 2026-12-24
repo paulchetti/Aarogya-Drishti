@@ -461,6 +461,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
 
           {/* Section 4: Inline AI Oral Cavity Screening */}
           <InlineOralScreeningSection
+            screeningDesignation={currentUser?.designation}
             patientName={formData.name}
             mobile={formData.contact}
             researchIntake={{

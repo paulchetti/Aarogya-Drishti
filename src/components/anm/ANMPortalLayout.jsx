@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
 import ProfilePhotoUploader from '../common/ProfilePhotoUploader';
+import SampleAiTest from '../common/SampleAiTest';
 import './anmPortal.css';
 import {
   UserPlus,
@@ -400,6 +401,7 @@ export default function ANMPortalLayout({
           </div>
 
           {/* 4. THE FRONT-LINE SERVICE ACTION CARDS GRID */}
+          <SampleAiTest designation={user?.designation} />
           <div className="anm-services-grid">
             {/* CARD 1: Patient Enrollment & Demographics Intake */}
             <button type="button"

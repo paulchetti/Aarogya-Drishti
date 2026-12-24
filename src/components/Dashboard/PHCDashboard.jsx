@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import '../../styles/dashboard.css';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
+import SampleAiTest from '../common/SampleAiTest';
 import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
 import ScreeningChart from './ScreeningChart';
@@ -216,6 +217,7 @@ export default function PHCDashboard({
             menuTitle="Clinic Menu Options"
           />
 
+          <SampleAiTest designation={user?.designation} />
           <div className="dash-facility-badge">
             <span className="badge-dot">●</span>
             <span>{clinicianFacility} • {clinicianMandal} Mandal</span>

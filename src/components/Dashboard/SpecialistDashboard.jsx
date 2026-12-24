@@ -3,6 +3,7 @@ import { apiRequest } from '../../services/apiClient';
 import { useLanguage } from '../../context/LanguageContext';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
+import SampleAiTest from '../common/SampleAiTest';
 import WelcomeBanner from './WelcomeBanner';
 import StatCards from './StatCards';
 import ScreeningChart from './ScreeningChart';
@@ -528,6 +529,7 @@ export default function SpecialistDashboard({
             customItems={specialistMenuItems}
           />
 
+          <SampleAiTest designation={user?.designation} />
           <div className="dash-facility-badge">
             <span className="badge-dot" style={{ backgroundColor: '#f97316' }}>●</span>
             <span>

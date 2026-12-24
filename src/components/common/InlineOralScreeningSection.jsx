@@ -9,6 +9,7 @@ import ClinicalCorePreview from './ClinicalCorePreview';
 import OfflineOralReport from './OfflineOralReport';
 import ScreeningMedGemma from './ScreeningMedGemma';
 import { onlineClinicalAi, researchTools } from '../../services/clinicalAiPolicy';
+import SampleAiTest from './SampleAiTest';
 import { hasOfflineModel, prepareOfflineModel, screenOnDevice } from '../../services/offlineOral';
 import SynopticReport from './SynopticReport';
 import {watchServerWake} from '../../services/serverWake';
@@ -76,6 +77,7 @@ export default function InlineOralScreeningSection({
   compact = false,
   resetKey = 0,
   photoConsentGranted = false,
+  screeningDesignation,
   onScreeningChange,
 }) {
   const { language } = useLanguage();
@@ -408,7 +410,7 @@ export default function InlineOralScreeningSection({
         >
           {onlineClinicalAi
             ? (language === 'te' ? 'ఏఐ సహాయక స్క్రీనింగ్ మాత్రమే' : 'AI-assisted screening — not a diagnosis')
-            : (language === 'te' ? 'ఏఐ విశ్లేషణ నిలిపివేయబడింది' : 'AI analysis off')}
+            : (language === 'te' ? 'రోగి ఫోటోపై ఏఐ విశ్లేషణ నిలిపివేయబడింది' : 'Patient photo AI off')}
         </span>
       </div>
 
@@ -500,6 +502,8 @@ export default function InlineOralScreeningSection({
           </label>
         </div>
       )}
+
+      {!capturedImage && <SampleAiTest designation={screeningDesignation} />}
 
       {/* Live Camera Viewfinder */}
       {!capturedImage && cameraActive && (
@@ -820,6 +824,7 @@ export default function InlineOralScreeningSection({
                       : 'Run AI Oral Screening'}
                   </span>
                 </button>
+                <SampleAiTest designation={screeningDesignation} />
               </div>
 
               <p id={analysisHelpId} className="oral-analysis-help">
