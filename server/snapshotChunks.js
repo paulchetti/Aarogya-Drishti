@@ -40,8 +40,9 @@ export function decodeSnapshot(manifest, parts) {
   return tables;
 }
 
-export async function persistChunks(pool, state, expectedVersion, beforeCommit) {
+export async function persistChunks(pool, state, expectedVersion, beforeCommit, writeId) {
   const {manifest, parts} = encodeSnapshot(state);
+  if (writeId) manifest._writeId = writeId;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

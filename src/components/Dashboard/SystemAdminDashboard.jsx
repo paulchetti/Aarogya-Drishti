@@ -70,6 +70,15 @@ import {
 } from '../../services/workflowService';
 import { apiRequest } from '../../services/apiClient';
 
+function backupDate(value) {
+  const date = value && new Date(value);
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Unknown';
+}
+
+function backupCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 'Unknown';
+}
+
 export default function SystemAdminDashboard({
   user = null,
   demoMode = false,
@@ -98,6 +107,7 @@ export default function SystemAdminDashboard({
   // Dynamic IAM Employees State (Zero dummy - persisted in SQLite)
   const [employees, setEmployees] = useState(() => getEmployees());
   const [systemMeta, setSystemMeta] = useState(null);
+  const statusRequest = React.useRef(0);
 
   const refreshAuditLogsFromServer = async () => {
     const res = await apiRequest('/admin/audit-logs');
@@ -130,7 +140,7 @@ export default function SystemAdminDashboard({
         setEdgeNodes(edgeRes.data.edgeNodes);
       }
       if (sysState) {
-        setSystemMeta(sysState);
+        if (!statusRequest.current) setSystemMeta(sysState);
         if (sysState.lastBenchmark) {
           const b = sysState.lastBenchmark;
           setBenchmarkResult({
@@ -179,17 +189,22 @@ export default function SystemAdminDashboard({
   const [copiedId, setCopiedId] = useState('');
 
   const [creatingBackup, setCreatingBackup] = useState(false);
+  const refreshStatus = async () => {
+    const request = ++statusRequest.current;
+    const state = await fetchSystemState().catch(() => null);
+    if (request === statusRequest.current) setSystemMeta(state);
+  };
   useEffect(() => {
     if (!isPersistenceModalOpen) return;
-    let active = true;
-    const update = async () => {
-      const state = await fetchSystemState();
-      if (active) setSystemMeta(state);
+    setSystemMeta(null);
+    refreshStatus();
+    const timer = setInterval(refreshStatus, 30000);
+    return () => {
+      statusRequest.current++;
+      clearInterval(timer);
     };
-    update();
-    const timer = setInterval(update, 30000);
-    return () => { active = false; clearInterval(timer); };
   }, [isPersistenceModalOpen]);
+  const asr = systemMeta?.asr;
   const sync = systemMeta?.persistence;
   const syncLabel = !sync?.enabled ? 'Unavailable' : sync.lastError ? 'Failed' : sync.pending ? 'Pending' : sync.lastSyncedAt ? 'Synced' : 'Unconfirmed';
 
@@ -292,13 +307,12 @@ export default function SystemAdminDashboard({
   ];
 
   const handleTriggerDatabaseBackup = async () => {
-    if (creatingBackup) return;
+    if (creatingBackup || !sync?.enabled) return;
     setCreatingBackup(true);
     try {
-      const bkp = await createSystemBackup();
-      onToast?.(bkp ? 'Database recovery point saved. External photos require separate storage.' : 'Database backup not confirmed.');
-      const updated = await fetchSystemState();
-      if (updated) setSystemMeta(updated);
+      const bkp = await createSystemBackup().catch(() => null);
+      onToast?.(bkp ? 'ASR recovery point saved. New photos have separate copies in this database.' : 'Database backup not confirmed.');
+      await refreshStatus();
     } finally {
       setCreatingBackup(false);
     }
@@ -309,14 +323,12 @@ export default function SystemAdminDashboard({
     setIsMenuOpen(false);
     if (navName === 'Staff User Accounts' || navName === 'Identity and Access Management (IAM) & Provisioning Console') {
       setIsIAMModalOpen(true);
-    } else if (navName === 'Database sync' || navName === 'Backup status') {
+    } else if (['Database sync', 'Backup status', 'Database Backups'].includes(navName)) {
       setIsPersistenceModalOpen(true);
     } else if (navName === 'Database performance' || navName === 'Database benchmark') {
       setIsAIBenchmarkModalOpen(true);
     } else if (navName === 'Offline Data Sync' || navName === 'Offline Edge Sync & Queue Diagnostics') {
       setIsEdgeSyncModalOpen(true);
-    } else if (navName === 'Database Backups') {
-      handleTriggerDatabaseBackup();
     } else if (
       navName === 'Security Activity History' ||
       navName === 'Government Health ID Status' ||
@@ -340,7 +352,7 @@ export default function SystemAdminDashboard({
         setIsAIBenchmarkModalOpen(true);
         break;
       case 'trigger-backup':
-        handleTriggerDatabaseBackup();
+        setIsPersistenceModalOpen(true);
         break;
       default:
         break;
@@ -2086,12 +2098,21 @@ export default function SystemAdminDashboard({
          ========================================================================= */}
       {isPersistenceModalOpen && (
         <div className="dash-modal-backdrop" onClick={() => setIsPersistenceModalOpen(false)}>
-          <section className="dash-modal" role="dialog" aria-label="Database sync" onClick={e => e.stopPropagation()} style={{padding:24,maxWidth:530}}>
+          <section className="dash-modal" role="dialog" aria-label="Database sync" onClick={e => e.stopPropagation()} style={{padding:24,maxWidth:530,maxHeight:'90vh',overflowY:'auto'}}>
             <h2>Database sync</h2>
             <p role="status">{syncLabel}</p>
-            <p>Last confirmed sync: {sync?.lastSyncedAt ? new Date(sync.lastSyncedAt).toLocaleString() : 'None confirmed'}</p>
-            <p>Latest manual recovery point: {systemMeta?.lastBackup?.createdAt ? new Date(systemMeta.lastBackup.createdAt).toLocaleString() : 'None confirmed'}</p>
-            <p>Recovery points retain database records in the same database. Back up external photo storage separately.</p>
+            <p>Last confirmed sync: {backupDate(sync?.lastSyncedAt)}</p>
+            <h3>ASR recovery points</h3>
+            <p>Baseline created: {backupDate(asr?.baseline?.createdAt)}</p>
+            <p>Baseline patients: {backupCount(asr?.baseline?.patients)}</p>
+            <p>Baseline media references: {backupCount(asr?.baseline?.media)}</p>
+            <p>Latest manual recovery point: {systemMeta?.lastBackup === null ? 'None confirmed' : backupDate(systemMeta?.lastBackup?.createdAt)}</p>
+            <h3>Current photo storage</h3>
+            <p>Database photo references: {backupCount(asr?.databasePhotos)}</p>
+            <p>References with both rows present: {backupCount(asr?.pairedPhotos)}</p>
+            <p>New database photos get a second copy in ASR. The row count does not verify photo contents.</p>
+            <p>Legacy references: {backupCount(asr?.legacyReferences)}. Some links may point to missing files.</p>
+            <p>Recovery points contain photo links. ASR shares the same database and cannot protect against loss of the entire database.</p>
             <button type="button" disabled={creatingBackup || !sync?.enabled} onClick={handleTriggerDatabaseBackup}>{creatingBackup ? 'Saving...' : 'Create recovery point'}</button>
             <button type="button" onClick={() => setIsPersistenceModalOpen(false)}>Close</button>
           </section>

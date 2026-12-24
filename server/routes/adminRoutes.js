@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRecoveryPoint, getSupabasePersistenceStatus } from '../supabasePersistence.js';
+import { createRecoveryPoint, getAsrStatus, getSupabasePersistenceStatus } from '../supabasePersistence.js';
 import express from 'express';
 import {
   db,
@@ -251,14 +251,16 @@ router.get('/admin/audit-logs', requireRole('system_admin', 'district_admin'), (
   });
 });
 
-router.get('/admin/system-state', requireRole('system_admin', 'district_admin'), (req, res) => {
+router.get('/admin/system-state', requireRole('system_admin', 'district_admin'), async (req, res) => {
   const lastBackup = getTelemetryState('last_backup', null);
   const lastBenchmark = getTelemetryState('last_benchmark', null);
   const dbSizeBytes = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
+  const asr = req.auth.designation === 'system_admin' ? await getAsrStatus(sqlite).catch(() => null) : null;
 
   return res.json({
     success: true,
     persistence: getSupabasePersistenceStatus(),
+    asr,
     lastBackup: lastBackup?.fileName?.startsWith('archive:') ? lastBackup : null,
     lastBenchmark,
     dbSizeKb: Math.round((dbSizeBytes / 1024) * 10) / 10,

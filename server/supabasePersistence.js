@@ -73,33 +73,60 @@ function snapshot(sqlite) {
   return Object.fromEntries(tableNames(sqlite).map((table) => [table, sqlite.prepare(`SELECT * FROM ${table}`).all()]));
 }
 
+// Retain the exact batch until a reconnect can distinguish a lost acknowledgement
+// from a rollback. Never adopt another writer's version as our CAS baseline.
+let uncertainWrite = null;
+async function reconcileWrite() {
+  const attempt = uncertainWrite;
+  const { rows } = await pool.query(
+    "SELECT updated_at::text AS version, state->>'_writeId' AS marker FROM public.app_state_snapshots WHERE snapshot_key='primary' FOR UPDATE");
+  const root = rows[0];
+  uncertainWrite = null;
+  if (!root?.version || root.marker !== attempt.id) return false;
+  version = root.version;
+  for (const photo of attempt.photos) pendingPhotos.delete(photo.id);
+  return true;
+}
+
+async function writeSnapshot(state, photos, initial, id) {
+  if (useChunks) return persistChunks(pool, state, version, client => insertPhotos(client,photos), id);
+  state._writeId = id;
+  // A retiring instance must never replace a newer deployment's snapshot.
+  const client = photos.length ? await pool.connect() : pool;
+  try {
+    if (photos.length) await client.query('BEGIN');
+    const result = await client.query(initial
+    ? "INSERT INTO public.app_state_snapshots (snapshot_key,state) VALUES ('primary',$1::jsonb) RETURNING updated_at::text AS version"
+    : "UPDATE public.app_state_snapshots SET state=$1::jsonb,updated_at=clock_timestamp() WHERE snapshot_key='primary' AND updated_at=$2::timestamptz RETURNING updated_at::text AS version",
+    initial ? [JSON.stringify(state)] : [JSON.stringify(state), version]);
+    if (!result.rows[0]?.version) throw Error('Snapshot changed on another server');
+    if (photos.length) {
+      await insertPhotos(client,photos);
+      await client.query('COMMIT');
+    }
+    return result.rows[0].version;
+  } catch (error) {
+    if (photos.length) await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally { if (photos.length) client.release(); }
+}
+
 async function storeSnapshot(sqlite, initial = false) {
   if (!pool || !enabled) return;
   try {
+    // A prior verification may itself have lost connectivity. Clear only its
+    // confirmed photos and take a fresh snapshot including later edits.
+    if (uncertainWrite) await reconcileWrite();
     const state = snapshot(sqlite);
     const photos = [...pendingPhotos.values()];
-    if (useChunks) version = await persistChunks(pool, state, version, client => insertPhotos(client,photos));
-    else {
-      // A retiring instance must never replace a newer deployment's snapshot.
-      const client = photos.length ? await pool.connect() : pool;
-      try {
-        if (photos.length) await client.query('BEGIN');
-        const result = await client.query(initial
-        ? "INSERT INTO public.app_state_snapshots (snapshot_key,state) VALUES ('primary',$1::jsonb) RETURNING updated_at::text AS version"
-        : "UPDATE public.app_state_snapshots SET state=$1::jsonb,updated_at=clock_timestamp() WHERE snapshot_key='primary' AND updated_at=$2::timestamptz RETURNING updated_at::text AS version",
-        initial ? [JSON.stringify(state)] : [JSON.stringify(state), version]);
-        if (!result.rows[0]?.version) throw Error('Snapshot changed on another server');
-        if (photos.length) {
-          await insertPhotos(client,photos);
-          await client.query('COMMIT');
-        }
-        version = result.rows[0].version;
-      } catch (error) {
-        if (photos.length) await client.query('ROLLBACK').catch(() => {});
-        throw error;
-      } finally { if (photos.length) client.release(); }
+    const id = randomUUID();
+    try {
+      version = await writeSnapshot(state, photos, initial, id);
+      for (const photo of photos) pendingPhotos.delete(photo.id);
+    } catch (error) {
+      uncertainWrite = { id, photos };
+      if (!await reconcileWrite()) throw error;
     }
-    for (const photo of photos) pendingPhotos.delete(photo.id);
     lastSyncedAt = new Date().toISOString();
     lastError = null;
     failures = 0;
@@ -282,10 +309,45 @@ export function getSupabasePersistenceStatus() {
   return { enabled, lastSyncedAt, lastError, pending: changed !== committed, chunked: useChunks };
 }
 
+const baselineKey = 'archive:ASR/baseline-v1';
+
+// Read only counts and the creation date. Never return an archived credential or file.
+async function baselineStatus() {
+  const {rows} = await pool.query(
+    `SELECT updated_at AS "createdAt", jsonb_array_length(state->'patients') AS patients,
+       jsonb_array_length(state->'media_files') AS media,
+       jsonb_typeof(state->'employees')='array' AND state->'sessions'='[]'::jsonb
+         AND state->'otp_challenges'='[]'::jsonb AS valid
+     FROM public.app_state_snapshots WHERE snapshot_key=$1`, [baselineKey]);
+  if (!rows.length) return null;
+  const {createdAt,patients,media,valid} = rows[0];
+  if (!valid || !Number.isInteger(patients) || !Number.isInteger(media)) throw Error('Invalid ASR baseline');
+  return {createdAt,patients,media};
+}
+
+export async function getAsrStatus(sqlite) {
+  if (!enabled || !pool || changed !== committed || lastError) return null;
+  const start = committed;
+  const baseline = await baselineStatus();
+  const ids = sqlite.prepare("SELECT id FROM media_files WHERE file_path LIKE 'database://%'").all().map(r=>r.id);
+  const legacyReferences = sqlite.prepare("SELECT count(*) n FROM media_files WHERE file_path NOT LIKE 'database://%'").get().n;
+  // Count pairs by key only. Reads verify bytes separately with the original digest.
+  const pairedPhotos = ids.length ? (await pool.query(
+    `SELECT count(*)::int AS pairs FROM unnest($1::text[]) AS files(id)
+     JOIN public.app_state_snapshots p ON p.snapshot_key='media:' || files.id
+     JOIN public.app_state_snapshots a ON a.snapshot_key='archive:ASR/media/' || files.id`, [ids])).rows[0].pairs : 0;
+  if (start !== changed || lastError) return null;
+  return {baseline, databasePhotos:ids.length, legacyReferences, pairedPhotos};
+}
+
 // ASR is a logical folder inside the same project. Never replace its first recovery point.
 export async function ensureAsrBaseline(sqlite) {
   await flushSupabasePersistence(sqlite);
-  const key = 'archive:ASR/baseline-v1';
+  const existing = await baselineStatus();
+  if (existing) {
+    console.log('[ASR] Database photos enabled. Baseline preserved; patients=' + existing.patients + ', media references=' + existing.media);
+    return;
+  }
   const state = snapshot(sqlite);
   state.sessions = [];
   state.otp_challenges = [];
@@ -293,14 +355,14 @@ export async function ensureAsrBaseline(sqlite) {
   const inserted = await pool.query(
     `INSERT INTO public.app_state_snapshots(snapshot_key,state)
      SELECT $1,$2::jsonb FROM public.app_state_snapshots WHERE snapshot_key='primary' AND updated_at=$3::timestamptz
-     ON CONFLICT (snapshot_key) DO NOTHING`, [key,payload,version]);
+     ON CONFLICT (snapshot_key) DO NOTHING`, [baselineKey,payload,version]);
   const check = await pool.query(
     `SELECT state=$2::jsonb AS identical, jsonb_array_length(state->'patients') AS patients,
       jsonb_array_length(state->'media_files') AS media
      FROM public.app_state_snapshots WHERE snapshot_key=$1 AND state->'sessions'='[]'::jsonb
-       AND state->'otp_challenges'='[]'::jsonb`, [key,payload]);
+       AND state->'otp_challenges'='[]'::jsonb`, [baselineKey,payload]);
   const saved = check.rows[0];
-  if (!saved || (inserted.rowCount && !saved.identical)) throw Error('ASR verification failed');
+  if (!saved || (inserted.rowCount && !saved.identical) || !await baselineStatus()) throw Error('ASR verification failed');
   console.log('[ASR] Database photos enabled. Baseline ' + (inserted.rowCount ? 'created and verified' : 'preserved') +
     '; patients=' + saved.patients + ', media references=' + saved.media);
 }

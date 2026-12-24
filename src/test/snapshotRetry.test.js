@@ -29,7 +29,7 @@ it('retries a disconnected backup without waiting for another edit', async () =>
     await vi.advanceTimersByTimeAsync(350);
     expect(getSupabasePersistenceStatus().lastError).toBe('Snapshot write failed');
     await vi.advanceTimersByTimeAsync(3000);
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3); // Failed write, acknowledgement probe, retry.
     expect(getSupabasePersistenceStatus().lastError).toBeNull();
     const { confirmPersistentWrites } = await import('../../server/supabasePersistence.js');
     const request = () => {
@@ -38,7 +38,8 @@ it('retries a disconnected backup without waiting for another edit', async () =>
       return res.json({ success:true });
     };
     createPersistenceAwareDb(sqlite).prepare('INSERT INTO example VALUES (2)').run();
-    query.mockRejectedValueOnce(new Error('unavailable')).mockRejectedValueOnce(new Error('unavailable'));
+    query.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({rows:[]})
+      .mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({rows:[]});
     await expect(request()).resolves.toMatchObject({code:'SAVE_UNCONFIRMED'});
     await expect(request()).resolves.toMatchObject({code:'SAVE_UNCONFIRMED'});
     await expect(request()).resolves.toEqual({success:true});
