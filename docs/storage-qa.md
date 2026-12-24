@@ -12,14 +12,29 @@ Use this runbook for staff-only manual screening. A test result belongs to the r
 ## How saving works
 
     ANM device -> API (one write process) -> SQLite working copy -> TLS PostgreSQL snapshot
-                      |                              |
-                      +-> private object store       +-> patient, receipt, consent and media reference
-                           upload, re-read bytes
+                                                     +-> patient, receipt, consent and media reference
+                                                     +-> immutable photo and ASR recovery copy
     PHC officer -> authorized API -> linked patient and private image
 
-The new upload path confirms private bucket permissions and compares the downloaded object against the submitted bytes before recording the path. A failed object write or verification can leave an unreferenced object. Registration and follow-up preserve the image inline in the database on that failure. Direct media-only upload returns an error instead. Track inline growth and reconcile unused objects before any retention cleanup. Never make a bucket public to fix viewing.
+Production defaults to PostgreSQL for new screening images. A submission decodes a bounded preview of each still image, keeps the submitted bytes unchanged and stages its metadata with the patient and retry receipt. A PostgreSQL transaction stores the snapshot and two immutable image rows. It verifies the size-limited image payload by digest before commit. Authorization is checked before reading an image. The API checks the digest and patient association of the primary copy, then the recovery copy if necessary. If neither is valid, it refuses to serve the file.
 
-The API waits for PostgreSQL confirmation before acknowledging a patient write. A 503 SAVE_UNCONFIRMED means the working copy may contain an unconfirmed record. Retry with the original body, user and submission ID. A conflicting request returns 409. Do not create a new submission ID to bypass this check. Only clients providing a stable submission ID get this retry protection. A snapshot is a database recovery point. It cannot reconstruct an external object.
+### ASR recovery group
+
+The private `public.app_state_snapshots` table uses the following logical paths. Never grant client access to this table.
+
+| Key | Contents |
+| --- | --- |
+| `primary` and any referenced `care:` chunks | Current application state and image references |
+| `media:<id>` | Original submitted photo bytes encoded as Base64, patient association, MIME and SHA-256 |
+| `archive:ASR/baseline-v1` | First database-mode recovery point, excluding sign-in sessions and OTP challenges |
+| `archive:ASR/points/<uuid>` | Subsequent recovery points created by the administrator |
+| `archive:ASR/media/<id>` | Second copy for each new database photo |
+
+Restore a point only in an isolated environment first. Include the corresponding photo rows. Compare every linked photo to the digest in its database path, check that the patient association matches, then verify access with scoped test accounts. Preserve newer submissions. The baseline is created once and will not advance on restarts. ASR shares the database failure boundary. Plan for two Base64 copies of every new file plus database overhead and monitor space before expanding usage.
+
+Retain legacy file and private bucket read access for existing links. `MEDIA_STORAGE_MODE=bucket` explicitly selects the previous write path for compatibility rehearsals. Neither a database link nor a backup of a link can recreate a lost original. Never restore a profile picture as a screening photo.
+
+The API waits for PostgreSQL confirmation before acknowledging a patient write. A 503 SAVE_UNCONFIRMED means the working copy may contain an unconfirmed record. Retry with the original body, user and submission ID. A conflicting request returns 409. Do not create a new submission ID to bypass this check. Only clients providing a stable submission ID get this retry protection.
 
 ## Lower environment
 

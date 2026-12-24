@@ -10,7 +10,8 @@ test('production identity, bootstrap and email delivery', async t => {
   for (const key of Object.keys(process.env)) {
     if (/^(SUPABASE_|OTP_|BOOTSTRAP_|SYNTHETIC_TRIAL)/.test(key)) delete process.env[key];
   }
-  Object.assign(process.env, {NODE_ENV:'production', AUTH_SECRET:randomUUID(), CLINICAL_AI_ENABLED:'0',
+  // This in-memory identity fixture has no PostgreSQL. Exercise legacy inline reads/writes here.
+  Object.assign(process.env, {NODE_ENV:'production', MEDIA_STORAGE_MODE:'bucket', AUTH_SECRET:randomUUID(), CLINICAL_AI_ENABLED:'0',
     DB_PATH:':memory:', UPLOADS_DIR:tmpdir(), ENABLE_DEMO_MODE:'true'});
   const {createApp} = await import('./index.js');
   const {db,sqlite,savePatientObject} = await import('./db.js');

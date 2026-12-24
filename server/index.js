@@ -1,12 +1,12 @@
 import { bootstrapAdministrator, reservedEmployee, provisionPhcRoster } from './identityPolicy.js';
-import { production, synthetic } from './runtimeMode.js';
+import { production, synthetic, databasePhotosEnabled } from './runtimeMode.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {mountResearchLibrary} from './researchLibrary.js';
 import { db, sqlite, DB_PATH, mirrorCitizenAvatarsToPatientRecords } from './db.js';
-import { confirmPersistentWrites, getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence } from './supabasePersistence.js';
+import { confirmPersistentWrites, getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence, ensureAsrBaseline } from './supabasePersistence.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
@@ -204,6 +204,12 @@ export function createApp() {
 
   // Global error safety middleware
   app.use((err, req, res, next) => {
+    if (err?.code === 'PHOTO_UNAVAILABLE') {
+      return res.status(503).json({success:false,message:'Database photo storage unavailable.'});
+    }
+    if (err?.code === 'INVALID_PHOTO') {
+      return res.status(400).json({success:false,message:'Invalid photograph. Choose a valid JPEG, PNG, GIF or WebP file.'});
+    }
     if (err?.code === 'PATIENT_CONFLICT') {
       return res.status(409).json({success:false,message:err.message});
     }
@@ -232,6 +238,7 @@ if (isDirectExecution) {
     }
     const persistence = await initializeSupabasePersistence(sqlite);
     if (production && !synthetic && !persistence.enabled) throw Error('Production requires persistent storage.');
+    if (production && !synthetic && databasePhotosEnabled) await ensureAsrBaseline(sqlite);
     bootstrapAdministrator(db);
     if (production && !synthetic && !db.prepare(
       "SELECT id, username FROM employees WHERE designation='system_admin' AND status='Active'"
