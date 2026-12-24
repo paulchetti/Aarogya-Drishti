@@ -399,29 +399,34 @@ export default function ANMPatientDirectoryView({ onStartTeleconsult, currentUse
             onUpdate={() => syncPatientsFromServer().then(loadPatients).catch(() => null)}
             onScheduleVisit={async () => {
               const targetPt = selectedPatientModal;
-              await createFollowup({
+              const dueDate = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+              const task = await createFollowup({
                 patientId: targetPt.id,
-                patientName: targetPt.name,
-                village: targetPt.village || 'G. Madugula',
-                mandal: targetPt.mandal || 'G. Madugula',
                 category: 'Home Outreach & Oral Follow-up',
                 priority: targetPt.risk === 'HIGH' ? 'High' : 'Moderate',
-                dueDate: 'Tomorrow 10:30 AM',
+                dueDate,
                 assignedTo: formatClinicianSignature(currentUser),
                 notes: `Scheduled from ANM Directory (${targetPt.oralScreening})`,
               });
-              await bookConsultationSlot({
+              if (!task || task.status !== 'pending') {
+                showNotification('No pending follow-up was saved. Check existing tasks before booking.');
+                return;
+              }
+              const booking = await bookConsultationSlot({
                 patientId: targetPt.id,
+                followupId: task.id,
                 patientName: targetPt.name,
                 clinicianName: targetPt.assignedPhc?.medicalOfficer || 'Dr. Sandeep Kumar',
                 facility: targetPt.assignedPhc?.name || 'G. Madugula PHC',
-                slotDate: 'Tomorrow',
+                slotDate: dueDate,
                 slotTime: '10:30 AM',
                 consultType: 'home_followup',
                 reason: targetPt.chronic,
               });
               setSelectedPatientModal(null);
-              showNotification(`Follow-up home visit & PHC slot saved to SQLite for ${targetPt.name}.`);
+              showNotification(booking?.success
+                ? `Home visit scheduled for ${targetPt.name} on ${dueDate}.`
+                : `Home visit saved for ${dueDate}. Time slot unconfirmed. Check the appointment schedule.`);
               syncPatientsFromServer().then(loadPatients).catch(() => null);
             }}
             onStartTeleconsult={onStartTeleconsult ? () => {

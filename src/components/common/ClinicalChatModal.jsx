@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { MessageSquare, Send, RefreshCw, X, User } from 'lucide-react';
 import { fetchClinicalChat, sendClinicalChatMessage } from '../../services/workflowService';
-import { getAllPatients } from '../../services/referralRoutingService';
+import useChat from './useChat';
 import { fetchCallDirectory } from '../../services/videoCallService';
 
 const ROLE_LABELS = {
@@ -18,7 +18,12 @@ const ROLE_BADGE_COLORS = {
   diagnostic_centre: { bg: '#fef3c7', text: '#b45309' },
 };
 
-export default function ClinicalChatModal({
+export default function ClinicalChatModal(props) {
+  if (!props.embedded && props.isOpen === false) return null;
+  return <ClinicalChat key={props.currentUser?.id || 'current'} {...props} />;
+}
+
+function ClinicalChat({
   isOpen = true,
   onClose,
   embedded = false,
@@ -28,10 +33,7 @@ export default function ClinicalChatModal({
   title = 'PHC & Doctor Chat',
   subtitle = 'Direct real-time chat communication between PHC Medical Officers, Doctors, and Diagnostic Centre Staff.',
 }) {
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
+  const { messages, loading, sending, error, setError, loadMessages, send } = useChat(fetchClinicalChat, 5000);
   const [draft, setDraft] = useState('');
   const [patientId, setPatientId] = useState('');
   const [contacts, setContacts] = useState([]);
@@ -40,34 +42,17 @@ export default function ClinicalChatModal({
   const [channelFilter, setChannelFilter] = useState('all');
   const bottomRef = useRef(null);
 
-  const patientList = patients.length > 0 ? patients : getAllPatients();
-  const callerName = currentUser?.name || currentUser?.fullName || 'Clinician';
+  const patientList = patients;
   const callerRole = String(currentUser?.designation || currentUser?.role || '').toLowerCase();
-
-  const loadMessages = async () => {
-    setLoading(true);
-    try {
-      const list = await fetchClinicalChat();
-      setMessages(Array.isArray(list) ? list : []);
-    } catch {
-      setError('Unable to load chat messages right now.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (!embedded && !isOpen) return undefined;
-    loadMessages();
-    const interval = window.setInterval(loadMessages, 8000);
-    return () => window.clearInterval(interval);
-  }, [isOpen, embedded]);
-
-  useEffect(() => {
-    if (!embedded && !isOpen) return;
-    fetchCallDirectory('').then((list) => setContacts((list || []).filter((person) => person.userType === 'employee')));
-  }, [isOpen, embedded]);
-
+    let active = true;
+    fetchCallDirectory('').then(list => {
+      if (!active) return;
+      setContacts((list || []).filter(person => person.userType === 'employee' &&
+        person.id !== currentUser?.id && Object.hasOwn(ROLE_LABELS, person.designation)));
+    }).catch(() => { if (active) setError('Unable to load the clinical directory.'); });
+    return () => { active = false; };
+  }, [currentUser?.id]);
   useEffect(() => {
     if (bottomRef.current && typeof bottomRef.current.scrollIntoView === 'function') {
       bottomRef.current.scrollIntoView({ behavior: 'smooth' });
@@ -85,46 +70,31 @@ export default function ClinicalChatModal({
       return;
     }
 
-    setSending(true);
-    setError('');
-    const matchedPt = patientList.find((p) => p.id === patientId);
+    if (patientId && !patientList.some(p => p.id === patientId)) {
+      setError('The selected patient is no longer available.');
+      return;
+    }
     const recipientRole = String(selectedRecipient.designation || '').toLowerCase();
     const channel =
       recipientRole === 'diagnostic_center' || recipientRole === 'diagnostic_centre' || callerRole.includes('diagnostic')
         ? 'diagnostic_chat'
         : 'phc_doctor';
 
-    const result = await sendClinicalChatMessage({
-      channel,
-      patientId,
-      patientName: matchedPt?.name || '',
-      recipientId: selectedRecipient.id,
-      recipientRole,
-      recipientName: selectedRecipient.name,
-      message: clean,
-    });
-    setSending(false);
-    if (!result?.success) {
-      setError(result?.message || 'Message could not be sent.');
-      return;
-    }
-    setDraft('');
-    if (result.chatMessage) {
-      setMessages((prev) => [...prev, result.chatMessage]);
-    } else {
-      loadMessages();
+    const confirmed = await send(JSON.stringify([patientId, selectedRecipient.id, clean]), requestId =>
+      sendClinicalChatMessage({
+        requestId, channel, patientId, recipientId: selectedRecipient.id, message: clean,
+      }));
+    if (confirmed) {
+      setChannelFilter(channel);
+      setDraft('');
     }
   };
 
   const visibleMessages = messages.filter((m) => {
     if (channelFilter === 'phc_doctor' && m.channel !== 'phc_doctor') return false;
     if (channelFilter === 'diagnostic_chat' && m.channel !== 'diagnostic_chat') return false;
-    if (patientId && m.patientId && m.patientId !== patientId) return false;
-    if (selectedRecipient) {
-      const isDirectConversation = m.senderId === selectedRecipient.id || m.recipientId === selectedRecipient.id;
-      const isLegacyConversation = !m.recipientId && (m.senderName === selectedRecipient.name || m.recipientName === selectedRecipient.name);
-      if (!isDirectConversation && !isLegacyConversation) return false;
-    }
+    if (patientId && m.patientId !== patientId) return false;
+    if (selectedRecipient && m.senderId !== selectedRecipient.id && m.recipientId !== selectedRecipient.id) return false;
     return true;
   });
 
@@ -158,10 +128,12 @@ export default function ClinicalChatModal({
           Message To — Search a person
           <input
             aria-label="Search recipient by name"
+            disabled={sending}
             type="search"
             placeholder="Search clinician name..."
             value={selectedRecipient ? selectedRecipient.name : recipientQuery}
             onChange={(e) => {
+              if (selectedRecipient) setDraft('');
               setSelectedRecipient(null);
               setRecipientQuery(e.target.value);
               setError('');
@@ -185,8 +157,9 @@ export default function ClinicalChatModal({
           Patient Reference (Optional)
           <select
             aria-label="Patient Reference"
+            disabled={sending}
             value={patientId}
-            onChange={(e) => setPatientId(e.target.value)}
+            onChange={(e) => { setPatientId(e.target.value); setDraft(''); }}
             style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.8rem' }}
           >
             <option value="">All / General Chat</option>
@@ -225,7 +198,7 @@ export default function ClinicalChatModal({
           </div>
         ) : (
           visibleMessages.map((msg) => {
-            const isSelf = msg.senderName === callerName;
+            const isSelf = msg.senderId === currentUser?.id;
             const roleColors = ROLE_BADGE_COLORS[msg.senderRole] || { bg: '#e2e8f0', text: '#334155' };
             return (
               <div
@@ -295,6 +268,7 @@ export default function ClinicalChatModal({
         <input
           type="text"
           aria-label="Chat message"
+          disabled={sending || !selectedRecipient}
           placeholder={selectedRecipient ? `Type a direct message to ${selectedRecipient.name}...` : 'Search and select a clinician first...'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

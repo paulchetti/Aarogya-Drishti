@@ -5,6 +5,8 @@ import { AlertTriangle, CircleCheck, FileText, List, Award, MapPin, Info } from 
 import './synoptic.css';
 import ReportPrint from './ReportPrint';
 import Observations from './Observations';
+import ScreeningEvidence from './ScreeningEvidence';
+import ScanReferences from './ScanReferences';
 
 const labels = ['Lesion appearance', 'Colour abnormality', 'Surface and texture', 'Anatomical location', 'Ulceration or growth', 'Visible warning signs'];
 const severityLabel = { red: 'Critical', yellow: 'Needs clinician review', green: 'Routine review', unknown: 'Unable to assess' };
@@ -36,14 +38,15 @@ export default function SynopticReport({ report, sample, printPatient }) {
 
   return <section className="oral-synoptic" aria-label="Oral screening results">
     <ReportPrint sample={sample} createdAt={report.timestamp} printPatient={printPatient}/>
-    <p style={{fontWeight:700, color:'#854d0e'}}>AI screening draft · Clinician review required</p>
+    <ScreeningEvidence agreement={report.doctorAgreement} sample={sample}/>
     {typeof report.modelUsed === 'string' && <p>Analysis model · {displayAiLabel(report.modelUsed)}</p>}
     {limited && <p role="alert">Unable to assess this photo reliably. {report.imageRejectionReason && report.imageRejectionReason !== 'None' ? report.imageRejectionReason : 'Request an in-person review.'}</p>}
     <header data-tier={limited ? 'unknown' : urgent ? 'urgent' : report.urgency}>
-      <div><AlertTriangle /><span><small>Triage &amp; referral urgency</small><strong>{tier}</strong></span></div>
+      <div><AlertTriangle /><span><small>AI-suggested referral priority</small><strong>{tier}</strong></span></div>
       <div className="oral-criticality" data-severity={overallSeverity}><span className="oral-severity-dot" aria-hidden="true" /><span><small>Visual criticality</small><strong>{severityLabel[overallSeverity]}</strong><small>Colour-coded visual screening result</small></span></div>
       <div className="oral-quality" data-quality={report.imageQuality}>{report.imageQuality === 'ADEQUATE' ? <CircleCheck /> : <AlertTriangle />}<span><small>Image quality</small><strong>{report.imageQuality}</strong></span></div>
     </header>
+    {import.meta.env.VITE_SYNTHETIC_TRIAL==='1' && <ScanReferences report={report}/>}
     <div className="oral-columns"><div>
       <article><h4><MapPin />Clinical parameters</h4><dl>
         <dt>Approximate lesion dimensions</dt><dd>{report.measuredDimensionsMm ? `${report.measuredDimensionsMm.join(' x ')} mm (clinician measurement)` : 'Unmeasured (photo has no verified scale).'}</dd>

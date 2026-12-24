@@ -3,8 +3,11 @@
  */
 import { apiRequest } from './apiClient.js';
 
-export async function fetchCallDirectory(query = '') {
-  const qs = query ? `?q=${encodeURIComponent(query)}` : '';
+export async function fetchCallDirectory(query = '', patientId = '') {
+  const params = new URLSearchParams();
+  if (query) params.set('q',query);
+  if (patientId) params.set('patientId',patientId);
+  const qs = params.size ? '?' + params : '';
   const res = await apiRequest(`/calls/directory${qs}`);
   if (res.ok && res.data?.success) {
     return res.data.contacts || [];
@@ -85,10 +88,11 @@ export async function respondToCallInvite(callId, action = 'accept') {
 }
 
 export async function fetchLiveCallState(callId) {
-  const res = await apiRequest(`/calls/${encodeURIComponent(callId)}`);
+  const res = await apiRequest(`/calls/${encodeURIComponent(callId)}`, { timeoutMs: 6000 });
   if (res.ok && res.data?.success) {
     return res.data;
   }
+  if ([401, 403, 404].includes(res.status)) return { success: false, unavailable: true };
   return null;
 }
 

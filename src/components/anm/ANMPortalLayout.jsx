@@ -1,3 +1,4 @@
+import WorkflowPanel from '../clinical/WorkflowPanel';
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { syncPatientsFromServer } from '../../services/referralRoutingService';
@@ -267,6 +268,7 @@ export default function ANMPortalLayout({
 
             {/* Right: Worker Profile + Switchers + Logout */}
             <div className="patient-header-right">
+              <WorkflowPanel district/>
               {ringingInvites.length > 0 && (
                 <button
                   type="button"

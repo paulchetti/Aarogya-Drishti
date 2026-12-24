@@ -1089,3 +1089,120 @@
     align-items: flex-start;
   }
 }
+
+/* Media permissions, camera-off and compact touch layouts. */
+.telemed-audio-choice, .telemed-camera-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: #172554;
+  color: #e0f2fe;
+  font-size: 14px;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+.telemed-audio-choice {
+  align-self: center;
+  border: 1px solid #5077a4;
+  border-radius: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.telemed-audio-choice input { width: 22px; height: 22px; flex: none; accent-color: #0284c7; }
+.telemed-camera-notice { flex-wrap: wrap; justify-content: center; }
+.telemed-camera-notice button, .telemed-camera-button {
+  background: #255399;
+  color: white;
+  border: 1px solid #60a5fa;
+  border-radius: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.telemed-root .telemed-timer-pill { color: #1e3a5f; background: #eaf2fb; }
+.telemed-root .telemed-rec-badge { background: #334155; }
+.telemed-root button:disabled { cursor: not-allowed; opacity: .55; }
+.telemed-root button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }
+.telemed-root .telemed-head-btn:hover { background: #eaf2fb; color: #14365e; }
+.telemed-camera-help > div { max-height: 90dvh; overflow-y: auto; box-sizing: border-box; }
+.telemed-camera-help h3 { padding-right: 35px; }
+.telemed-root .telemed-controls-bar { flex-wrap: wrap; }
+.telemed-main-content > *, .telemed-bottom-row > *, .telemed-lobby-grid > * { min-width: 0; }
+
+@media (max-width: 960px), (pointer: coarse) {
+  .telemed-root {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scroll-padding-bottom: 150px;
+  }
+  .telemed-root *, .telemed-root *::before, .telemed-root *::after { box-sizing: border-box; }
+  .telemed-root > * { flex-shrink: 0; min-width: 0; }
+  .telemed-root button { min-height: 44px; min-width: 44px; touch-action: manipulation; }
+  .telemed-root :is(textarea, select, input:not([type="checkbox"])) {
+    font-size: 16px !important;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .telemed-root > div[style*="position: fixed"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    grid-template-columns: minmax(0, 1fr);
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) !important;
+  }
+  .telemed-root > div[style*="position: fixed"] > div {
+    min-width: 0;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+  .telemed-header, .telemed-header-right, .telemed-header-icons { flex-wrap: wrap; gap: 5px; }
+  .telemed-header { min-height: 0; padding: 8px 12px; }
+  .telemed-header-icons > div { display: none; }
+  .telemed-main-content, .telemed-bottom-row { grid-template-columns: minmax(0, 1fr); }
+  .telemed-video-col { gap: 10px; }
+  .telemed-controls-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    padding: 6px;
+    gap: 4px;
+    border-radius: 15px;
+    max-width: 100%;
+    box-shadow: 0 -3px 16px #0005;
+  }
+  .telemed-root .telemed-ctrl-btn, .telemed-root .telemed-end-call-btn {
+    margin: 0;
+    padding: 4px 1px;
+    font-size: 11px;
+    line-height: 1.1;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    border-radius: 12px;
+  }
+  .telemed-ctrl-icon-wrap { width: 30px; height: 30px; }
+  .telemed-end-call-btn { grid-column: -2; grid-row: 1; }
+  .telemed-video-tile { height: clamp(185px, 35dvh, 345px); }
+  .telemed-actions-grid { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+  .telemed-history-item, .telemed-notes-foot, .telemed-card-head { flex-wrap: wrap; }
+}
+@media (max-width: 450px) {
+  .telemed-root .telemed-header-right { width: 100%; justify-content: space-between; }
+  .telemed-root .telemed-header-right > .telemed-head-btn { display: none; }
+  .telemed-root .telemed-header-right > .telemed-head-btn:only-child { display: inline-flex; }
+  .telemed-main-content { padding: 8px; }
+  .telemed-lobby-card { padding: 14px; }
+  .telemed-root > div[style*="position: fixed"] [style*="grid-template-columns: 1fr 1fr"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .telemed-root .telemed-controls-bar { position: static; }
+  .telemed-root .telemed-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .telemed-root .telemed-video-tile { height: 65dvh; }
+}

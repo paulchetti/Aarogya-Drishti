@@ -1,0 +1,145 @@
+[
+  {
+    "id": "MORPH01",
+    "title": "Induration",
+    "url": "https://screening.iarc.fr/atlasoral_detail.php?Id=F1100015&cat=F11&flag=0&lang=1",
+    "summary": "Induration refers to tissue firmness assessed by touch during examination. Tenderness is a separate finding.",
+    "aliases": "indurated firmness hardening palpation గట్టిపడటం గట్టిదనం తడిమి పరీక్ష",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "A photograph cannot establish tissue firmness or tenderness.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH02",
+    "title": "Oral ulceration",
+    "url": "https://screening.iarc.fr/atlasoralglossdef.php?img=&key=ulcer",
+    "summary": "An ulcer is an opening in the oral lining where surface tissue has been lost.",
+    "aliases": "oral ulcer sore mucosal break నోటి పుండు పూత పుండు",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "A visible surface defect alone cannot establish cause, depth or duration.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH03",
+    "title": "Exophytic growth",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5516740/",
+    "summary": "Exophytic describes a growth projecting out from the surrounding surface of the mouth lining.",
+    "aliases": "exophytic protruding raised outward growth పైకి పెరిగిన భాగం బయటకు పెరుగుదల",
+    "access": "Public review article. Telugu search terms are drafts pending language review.",
+    "limitations": "This describes shape. A raised appearance by itself does not determine the type of tissue.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH04",
+    "title": "Leukoplakia and white patches",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=az&lang=1",
+    "summary": "Leukoplakia describes a predominantly white lesion that cannot be wiped away, after other explanations have been excluded. A homogeneous appearance means the color and texture are fairly uniform.",
+    "aliases": "leukoplakia homogeneous white patch plaque తెల్ల మచ్చ తెల్లటి మచ్చ ల్యూకోప్లాకియా",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "A white area in an image alone does not meet the criteria for this term.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH05",
+    "title": "Erythroplakia and red patches",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=A3&lang=1",
+    "summary": "Erythroplakia describes a distinctly red patch for which examination and pathology do not identify another defined lesion. The surface can appear smooth or granular.",
+    "aliases": "erythroplakia red patch velvety granular ఎర్ర మచ్చ ఎర్రటి మచ్చ ఎరిత్రోప్లాకియా",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "Redness alone cannot establish erythroplakia or a microscopic finding.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH06",
+    "title": "Erythroleukoplakia and mixed color",
+    "url": "https://screening.iarc.fr/doc/schartoral.pdf#page=1",
+    "summary": "The IARC illustrated chart uses erythroleukoplakia for a form of nonuniform leukoplakia with red and white areas together.",
+    "aliases": "erythroleukoplakia mixed red white speckled nonhomogeneous ఎరుపు తెలుపు మచ్చలు ఎర్ర తెల్ల మచ్చ",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "Mixed color is a visual observation. It does not establish the underlying tissue changes.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH08",
+    "title": "Oral submucous fibrosis",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=A5&lang=1",
+    "summary": "Fibrosis beneath the lining of the mouth can make the tissues stiff, limit mouth opening and restrict tongue movement.",
+    "aliases": "oral submucous fibrosis OSMF stiff mouth limited opening నోరు తెరవడంలో ఇబ్బంది నోటి లోపలి కణజాలం గట్టిపడటం",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "A single view cannot measure changes in mouth opening or establish their cause.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH09",
+    "title": "Wickham striae",
+    "url": "https://screening.iarc.fr/atlasoral_detail.php?Id=A4000039&cat=a4&flag=1&lang=1",
+    "summary": "The IARC example of oral lichen planus shows thin white lines forming a lace-like pattern on the inner cheek.",
+    "aliases": "Wickham striae oral lichen planus reticular white lines బుగ్గ లోపల తెల్ల గీతలు వలలాంటి గీతలు",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "The pattern alone cannot confirm oral lichen planus.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH10",
+    "title": "Papillary projections",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=C2&lang=1",
+    "summary": "Papillary projections resemble small fingers extending from a surface. The IARC papilloma example illustrates these projections on a narrow stalk.",
+    "aliases": "papilloma papillary projections stalk వేళ్ల వంటి పొడుచుకొచ్చిన భాగాలు పాపిలోమా",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "This surface description cannot identify a cause or confirm a papilloma.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH11",
+    "title": "Rolled ulcer margins",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=B2a&lang=1",
+    "summary": "A rolled margin describes the raised edge of an ulcer that appears to turn outward.",
+    "aliases": "raised rolled everted ulcer margin border పైకి లేచిన పుండు అంచులు బయటకు తిరిగిన అంచులు",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "An edge shape alone cannot distinguish injury from malignancy.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH12",
+    "title": "Fissured tongue",
+    "url": "https://screening.iarc.fr/atlasoral_list.php?cat=f2&lang=1",
+    "summary": "Fissures are grooves in the upper surface of the tongue. They may vary in depth and branch out from a central groove.",
+    "aliases": "tongue fissures dorsal grooves నాలుకపై చీలికలు గీతలు పగుళ్లు",
+    "access": "Public IARC reference. Telugu search terms are drafts pending language review.",
+    "limitations": "A groove should not automatically be labeled an ulcer.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH13",
+    "title": "Dysphagia",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/dysphagia",
+    "summary": "Dysphagia means difficulty swallowing. It describes a symptom.",
+    "aliases": "dysphagia swallowing difficulty మింగడంలో ఇబ్బంది మింగడం కష్టం",
+    "access": "Public NCI dictionary entry. Telugu search terms are drafts pending language review.",
+    "limitations": "An oral photograph cannot determine swallowing function.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "MORPH14",
+    "title": "Xerostomia",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/xerostomia",
+    "summary": "Xerostomia describes a dry mouth and can occur with reduced saliva production.",
+    "aliases": "xerostomia dry mouth saliva నోరు ఎండిపోవడం లాలాజలం తగ్గడం",
+    "access": "Public NCI dictionary entry. Telugu search terms are drafts pending language review.",
+    "limitations": "Photographs cannot measure saliva production.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

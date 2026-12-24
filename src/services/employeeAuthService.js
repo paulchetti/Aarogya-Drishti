@@ -128,6 +128,20 @@ export const DEPARTMENT_CONFIGS = {
       return `spec.onco.${specSlug}.${nameSlug}`;
     },
   },
+  collector: {
+    id: 'collector',
+    label: 'District Collector',
+    shortLabel: 'Collector',
+    badgeColor: '#115e59',
+    bgColor: '#ccfbf1',
+    prefix: 'collector.asr.',
+    example: 'collector.asr.officer',
+    uniqueFeatureDescription: 'District summaries only. No access to individual patient records.',
+    regPrefix: 'ASR-COL-',
+    defaultFacilitySuffix: 'District Collectorate',
+    validate: username => typeof username === 'string' && /^collector\.asr\.[a-z0-9][a-z0-9._-]*$/i.test(username.trim()),
+    generateUsername: (name = '') => `collector.asr.${extractNameSlug(name, 'officer')}`,
+  },
   district_admin: {
     id: 'district_admin',
     label: 'District Health Officer (DMHO)',

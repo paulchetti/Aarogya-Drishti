@@ -1,0 +1,13 @@
+.work-trigger,.work-dialog button,.district-work button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cededc;background:#fff;color:#125d59;font:600 13px/1.3 system-ui;padding:8px 12px;border-radius:10px;cursor:pointer}
+.work-dialog{margin:auto;width:min(820px,94vw);max-height:88dvh;background:white;color:#163244;padding:24px;border:0;border-radius:20px;box-shadow:0 30px 90px #0b192f38;overflow:auto}
+.work-dialog::backdrop{background:#081f33a6}
+.dw-line{display:flex;align-items:center;gap:10px;margin:8px 0 14px}
+.dw-line h2,.dw-line strong{margin:0 auto 0 0}
+.district-work{font:14px/1.5 system-ui;color:#284153}
+.district-work form{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.district-work :is(select,input){max-width:100%;border-radius:8px;border:1px solid #c9d7de;background:white;color:#15384a;padding:8px}
+.district-work article{border-top:1px solid #d9e4e8;padding:16px 0}
+.district-work p{margin:6px 0}
+.district-work summary{cursor:pointer;color:#116b65}
+.district-work form button,.district-work [aria-pressed=true]{background:#0c655c;color:white}
+@media(max-width:1050px){.work-trigger span{display:none}.work-trigger{padding:7px}.work-dialog{padding:14px}}

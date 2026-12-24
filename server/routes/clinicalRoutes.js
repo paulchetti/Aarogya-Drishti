@@ -1,4 +1,7 @@
+import { readVisits, recordVisit } from '../encounters.js';
 import express from 'express';
+import { validateOrders, issueOrders } from '../prescriptions.js';
+import { orderReceipt } from '../orderReceipt.js';
 import {
   db,
   getAllPatientObjects,
@@ -12,6 +15,7 @@ import {
   requireAuth,
   persistImageIfDataUrl,
   canAccessPatientRecord,
+  matchesCitizenContact,
   filterPatientRecordsForAuth,
   enforcePatientRecordAccess,
 } from '../authMiddleware.js';
@@ -29,6 +33,10 @@ function actorSignature(auth) {
   const reg = u.regId || u.abhaId || 'VERIFIED';
   const fac = u.facility ? ` • ${u.facility}` : '';
   return `${u.name} (${reg}${fac})`;
+}
+
+function employeeActor(auth) {
+  return auth.userType === 'employee' ? auth.user.id : null;
 }
 
 /* ==========================================================================
@@ -96,6 +104,47 @@ router.use('/patients/:id', requireAuth, (req, res, next) => {
   if (!enforcePatientRecordAccess(req, res, patient)) return;
   req.patientRecord = patient;
   return next();
+});
+
+function canRecordVisit(req) {
+  return ['phc_officer', 'specialist'].includes(callerDesignation(req)) && req.auth.userType !== 'citizen';
+}
+
+function visitHistory(req) {
+  return {
+    success: true,
+    canRecord: canRecordVisit(req),
+    canAcknowledge: canRecordVisit(req) && callerDesignation(req)==='specialist',
+    ...readVisits(db, req.patientRecord.id,req.method === 'GET' ? req.query : {}),
+  };
+}
+
+router.get('/patients/:id/visits', (req, res) => res.json(visitHistory(req)));
+router.post('/patients/:id/handoffs/:referralId/acknowledge', (req,res) => {
+  const actor = req.auth.session?.user_id || req.auth.user?.id;
+  if (!actor || !canRecordVisit(req) || callerDesignation(req)!=='specialist') {
+    return res.status(403).json({success:false,message:'Specialist access required.'});
+  }
+  const key = [req.patientRecord.id, req.params.referralId];
+  const result = db.prepare(`UPDATE care_handoffs SET acknowledged_at=?, acknowledged_by=?
+    WHERE patient_id=? AND referral_id=? AND acknowledged_at IS NULL`).run(new Date().toISOString(),actor,...key);
+  if (!result.changes && !db.prepare('SELECT 1 FROM care_handoffs WHERE patient_id=? AND referral_id=? AND acknowledged_by=?').get(...key,actor)) {
+    return res.status(409).json({success:false,message:'Handoff unavailable. Reload Visits.'});
+  }
+  return res.json(visitHistory(req));
+});
+router.post('/patients/:id/visits', (req, res) => {
+  const actor = { id: req.auth.session?.user_id || req.auth.user?.id, name: req.auth.user?.name };
+  if (!canRecordVisit(req) || !actor.id || !actor.name) {
+    return res.status(403).json({ success:false, message:'A clinician account is required.' });
+  }
+  try {
+    recordVisit(db, req.patientRecord, actor, req.body || {});
+    return res.json(visitHistory(req));
+  } catch (error) {
+    if (!error.careStatus) throw error;
+    return res.status(error.careStatus).json({success:false, message:error.message});
+  }
 });
 
 router.get('/patients', requireAuth, (req, res) => {
@@ -192,16 +241,17 @@ router.post('/patients', requireAuth, async (req, res) => {
     if (ph && typeof ph === 'object') {
       return {
         ...ph,
+        actorId: employeeActor(req.auth),
+        actorSignature: null,
         url: await persistImageIfDataUrl(ph.url, { patientId: newId, uploadedBy: signer }),
       };
     }
     return ph;
   }));
 
-  const rawAge = parseInt(form.age, 10);
-  const safeAge = Number.isFinite(rawAge) && rawAge >= 0 && rawAge <= 120 ? rawAge : 40;
-  const rnd = new Uint32Array(3);
-  globalThis.crypto.getRandomValues(rnd);
+  const rawAge = String(form.age ?? '').trim();
+  const safeAge = /^\d{1,3}$/.test(rawAge) && Number(rawAge) <= 120 ? Number(rawAge) : null;
+  const gender = String(form.gender || form.sex || '').trim();
   const submittedCitizenReport = isCitizen && form.aiAssessment
     ? normalizeOralScreeningReport(form.aiAssessment)
     : null;
@@ -225,17 +275,17 @@ router.post('/patients', requireAuth, async (req, res) => {
 
   const newPatient = {
     id: newId,
+    registrationEmployeeId: employeeActor(req.auth),
     name: String(form.name || '').trim() || 'Citizen Patient',
     dob: String(form.dob || form.dateOfBirth || '').trim(),
     nameTe: form.nameTe || form.name || 'పౌరుడు',
-    ageSex: form.ageSex || `${safeAge} / ${form.gender === 'Female' || form.sex === 'Female' ? 'F' : 'M'}`,
+    ageSex: form.ageSex || [safeAge,gender].filter(v=>v!==null && v!=='').join(' / '),
     age: safeAge,
-    gender: form.gender || form.sex || 'Male',
-    contact: form.contact || '+91 90000 00000',
-    guardian: form.guardian || form.guardianName || 'Family Head',
-    abhaId:
-      form.abhaId ||
-      `14-${1000 + (rnd[0] % 9000)}-${1000 + (rnd[1] % 9000)}-${1000 + (rnd[2] % 9000)}`,
+    gender,
+    email: String(isCitizen ? req.auth.user.email || '' : form.email || '').trim().toLowerCase(),
+    contact: String(isCitizen ? req.auth.user.phone || '' : form.contact || form.phone || '').trim(),
+    guardian: form.guardian || form.guardianName || '',
+    abhaId: form.abhaId || '',
     mandal: form.mandal || 'G. Madugula',
     village: form.village || 'G. Madugula',
     habitation: form.habitation || '',
@@ -244,13 +294,7 @@ router.post('/patients', requireAuth, async (req, res) => {
     assignedPhc: routing.phc,
     exposureHistory: Array.isArray(form.exposureHistory) ? form.exposureHistory : [],
     symptoms: Array.isArray(form.symptoms) ? form.symptoms : [],
-    consents: form.consents || {
-      examinationConsent: true,
-      imagingConsent: true,
-      teleconsultConsent: true,
-      dataProcessingConsent: true,
-      timestamp: new Date().toISOString(),
-    },
+    consents: form.consents || {},
     status: !isCitizen && form.status ? form.status : 'phc_triage',
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
@@ -259,6 +303,7 @@ router.post('/patients', requireAuth, async (req, res) => {
     aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
     screeningHistory: (isCitizen ? citizenAssessment : form.aiAssessment) ? [{
       id: `SCR-${Date.now()}`,
+      actorId: employeeActor(req.auth),
       createdAt: new Date().toISOString(),
       report: isCitizen ? citizenAssessment : form.aiAssessment,
       photo: storedPhotos[0] || null,
@@ -271,7 +316,7 @@ router.post('/patients', requireAuth, async (req, res) => {
     navigation: {
       assignedNavigator: `ASHA ${routing.anm?.name?.split(',')[0] || 'Worker'}`,
       contactAttempts: [
-        { date: new Date().toLocaleDateString('en-GB'), type: 'Intake Completed', outcome: 'Consent and health record captured' },
+        { date: new Date().toLocaleDateString('en-GB'), type: 'Intake Completed', outcome: 'Registration recorded' },
       ],
       transportAssistance: 'Eligible for ITDA Travel Subsidy',
       remindersSent: 0,
@@ -281,7 +326,7 @@ router.post('/patients', requireAuth, async (req, res) => {
         date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
         actor: signer,
         action: 'Patient Registration & Medical History Completed',
-        details: `Recorded exposures, consent agreements, and routed to ${routing.phc.name}.`,
+        details: `Registered and routed to ${routing.phc.name}.`,
       },
     ],
   };
@@ -320,7 +365,7 @@ router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
   }
   current.oralPhotos ||= [];
   if (!current.oralPhotos.some(photo=>photo?.offlineReport?.id===offlineReport.id)) {
-    current.oralPhotos.unshift({site:'Oral Cavity',url,capturedAt:offlineReport.createdAt,offlineReport});
+    current.oralPhotos.unshift({site:'Oral Cavity',url,capturedAt:offlineReport.createdAt,offlineReport,actorId:employeeActor(req.auth)});
     savePatientObject(current);
     writeAuditEvent({actor:signer,role:req.auth.userType,event:'Offline photo pending clinician review',
       resource:current.id,ip:getClientIp(req),status:'PENDING',statusClass:'normal'});
@@ -375,6 +420,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     patient.screeningHistory = patient.screeningHistory || [];
     patient.screeningHistory.unshift({
       id: `SCR-${Date.now()}`,
+      actorId: employeeActor(req.auth),
       createdAt: new Date().toISOString(),
       report: patient.aiAssessment,
       photo: storedUrl ? patient.oralPhotos?.[0] || null : null,
@@ -410,9 +456,8 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
 
   const details = req.body || {};
   const signer = actorSignature(req.auth);
-  const regId = req.auth.user?.regId || 'APMC-VERIFIED';
-  const refSuffix = globalThis.crypto.randomUUID().slice(0, 4).toUpperCase();
-  const referralId = `REF-ITDA-2026-${refSuffix}`;
+  const regId = req.auth.user?.regId || '';
+  const referralId = 'REF-' + globalThis.crypto.randomUUID();
 
   const updatedReferral = {
     referralId,
@@ -421,6 +466,7 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
     priorityLabel: details.priority === 'urgent' ? 'URGENT (Action within 48-72h)' : 'ROUTINE SPECIALIST REVIEW',
     priorityLabelTe: details.priority === 'urgent' ? 'అత్యవసరం (48-72 గంటల్లోపు)' : 'సాధారణ స్పెషలిస్ట్ సమీక్ష',
     referringDoctor: signer,
+    referringEmployeeId: employeeActor(req.auth),
     referringRegId: regId,
     destinationHospital: TERTIARY_SPECIALIST_CENTER.hospitalName,
     specialistName: TERTIARY_SPECIALIST_CENTER.specialistName,
@@ -428,8 +474,8 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
       details.clinicalRationale ||
       'Clinical rationale not recorded.',
     indicatedProcedures: details.indicatedProcedures || [],
-    appointmentDate: details.appointmentDate || 'Tomorrow, 10:30 AM',
-    appointmentConfirmed: true,
+    appointmentDate: details.appointmentDate || null,
+    appointmentConfirmed: false,
     status: 'Specialist Review Queued',
   };
 
@@ -441,7 +487,7 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
     sessionPin: String(100000 + (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % 900000)),
     scheduledTime: updatedReferral.appointmentDate,
     mode: '3-way',
-    status: 'scheduled',
+    status: 'pending',
     participants: [
       { role: 'specialist', name: TERTIARY_SPECIALIST_CENTER.specialistName, ready: true },
       { role: 'doctor', name: signer, ready: true },
@@ -455,7 +501,7 @@ router.post('/patients/:id/referrals', requireAuth, (req, res) => {
     actor: signer,
     regId,
     action: `Specialist Referral Generated (${referralId})`,
-    details: `Priority: ${updatedReferral.priority.toUpperCase()}. Escalated to Area Hospital Paderu • E-Signed [${regId}].`,
+    details: `Priority: ${updatedReferral.priority.toUpperCase()}. Specialist review requested.`,
   });
 
   savePatientObject(patient);
@@ -486,8 +532,23 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
   const reviewData = req.body || {};
+  const receipt = orderReceipt(db,req,patient.id,'specialist');
+  if (receipt.error) return res.status(409).json({success:false,message:receipt.error});
+  if (receipt.previous) return res.json({success:true,patient,...receipt.previous});
+  const destination = String(reviewData.labDestination || '').trim();
+  const recipients = db.prepare(`SELECT id,designation,facility FROM employees
+    WHERE designation IN ('diagnostic_center','diagnostic_centre') AND status='Active'
+    AND lower(trim(facility))=lower(?)`).all(destination);
+  if (!destination || !recipients.length || !String(reviewData.biopsyType || '').trim()) {
+    return res.status(400).json({success:false,message:'Choose a procedure and an active diagnostic centre.'});
+  }
+  const orders = reviewData.prescriptions ?? [];
+  if (!Array.isArray(orders) || orders.length) {
+    const error = validateOrders(req.auth, orders);
+    if (error) return res.status(400).json({ success: false, message: error });
+  }
   const signedSpecialistName = actorSignature(req.auth);
-  const signedSpecialistReg = req.auth.user?.regId || TERTIARY_SPECIALIST_CENTER.specialistReg;
+  const signedSpecialistReg = req.auth.user?.regId || '';
 
   patient.status = 'biopsy_endorsed';
   patient.statusTe = 'బయాప్సీ సిఫార్సు ఆమోదించబడింది';
@@ -500,14 +561,14 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   }
 
   const now = new Date().toISOString();
-  const labId = `LAB-2026-${globalThis.crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+  const labId = 'LAB-' + globalThis.crypto.randomUUID();
   const newInvestigation = {
     id: labId,
     type: reviewData.biopsyType || 'Procedure not specified',
-    lab: reviewData.labDestination || 'Area Hospital Paderu Oral Pathology Unit',
+    lab: recipients[0].facility,
     orderedDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    status: 'scheduled',
-    statusLabel: 'Biopsy Scheduled • Cold-Chain Logistics Dispatched',
+    status: 'ordered',
+    statusLabel: 'Awaiting sample collection',
     tnmStage: reviewData.tnmStage || 'Not assessed',
     specialistSignedBy: signedSpecialistName,
     regId: signedSpecialistReg,
@@ -517,76 +578,69 @@ router.post('/patients/:id/specialist-review', requireAuth, (req, res) => {
   patient.investigations = patient.investigations || [];
   patient.investigations.unshift(newInvestigation);
 
-  db.prepare(`
-    INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'Within 48 Hours', 'Ordered', ?, ?, ?, ?)
-  `).run(
-    labId,
-    patient.id,
-    patient.name,
-    newInvestigation.type,
-    reviewData.tnmStage || 'Oral Mucosa Core',
-    newInvestigation.lab,
-    reviewData.impression || '',
-    signedSpecialistName,
-    now,
-    now
-  );
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(`
+      INSERT INTO lab_orders (id, patient_id, patient_name, test_type, specimen, destination_lab, urgency, status, result_summary, ordered_by, created_at, updated_at,ordering_employee_id)
+      VALUES (?, ?, ?, ?, ?, ?, 'Within 48 Hours', 'Awaiting Sample Collection', ?, ?, ?, ?,?)
+    `).run(
+      labId,
+      patient.id,
+      patient.name,
+      newInvestigation.type,
+      String(reviewData.specimen || ''),
+      newInvestigation.lab,
+      '',
+      signedSpecialistName,
+      now,
+      now,
+      employeeActor(req.auth)
+    );
 
-  if (Array.isArray(reviewData.prescriptions) && reviewData.prescriptions.length > 0) {
-    const insRx = db.prepare(`
-      INSERT INTO prescriptions (id, patient_id, patient_name, medication_name, dosage, frequency, duration, instructions, prescribed_by, prescriber_reg_id, status, refills_remaining, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', 2, ?)
-    `);
-    reviewData.prescriptions.forEach((rx) => {
-      const medName = typeof rx === 'string' ? rx : rx?.med || rx?.name || rx?.medicationName;
-      if (medName && String(medName).trim()) {
-        insRx.run(
-          `RX-2026-${globalThis.crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-          patient.id,
-          patient.name,
-          String(medName).trim(),
-          typeof rx === 'object' ? rx.dose || rx.dosage || '' : '',
-          typeof rx === 'object' ? rx.frequency || 'As directed' : 'As directed',
-          typeof rx === 'object' ? rx.duration || '14 Days' : '14 Days',
-          reviewData.phcAdvice || 'Follow specialist oral oncology protocol.',
-          signedSpecialistName,
-          signedSpecialistReg,
-          now
-        );
-      }
+    const issued = orders.length ? issueOrders(db, req.auth, patient, orders, now) : [];
+    newInvestigation.prescriptionIds = issued.map(order=>order.id);
+    receipt.save({labId,prescriptionIds:newInvestigation.prescriptionIds});
+    patient.timeline = patient.timeline || [];
+    patient.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: signedSpecialistName,
+      regId: signedSpecialistReg,
+      action: 'Tertiary Oncological Review & Biopsy Endorsement',
+      details: `AJCC TNM Staging: ${reviewData.tnmStage || 'Not assessed'}. Authorized ${newInvestigation.type}.`,
     });
+
+    savePatientObject(patient);
+    for (const lab of recipients) pushNotification({
+      recipientRole:lab.designation, recipientUserId:lab.id,
+      title:'New diagnostic order',message:'A specialist order is awaiting sample collection.',
+      category:'lab_order',severity:'high',linkTarget:'lab_orders',
+    });
+    const officers = db.prepare("SELECT id,designation,mandal,facility FROM employees WHERE status='Active' AND designation='phc_officer'").all();
+    for (const officer of officers.filter(user=>canAccessPatientRecord({userType:'employee',user},patient))) pushNotification({
+      recipientRole: 'phc_officer',
+      recipientUserId: officer.id,
+      title: `Biopsy Endorsed: ${patient.name}`,
+      message: `${signedSpecialistName} ordered ${newInvestigation.type} (${reviewData.tnmStage || 'Not assessed'}).`,
+      category: 'biopsy',
+      severity: 'high',
+      linkTarget: 'lab_orders',
+    });
+    writeAuditEvent({
+      actor: signedSpecialistName,
+      role: 'Oral Oncology Specialist',
+      event: `Authorized Biopsy ${newInvestigation.id} for ${patient.id}`,
+      resource: `${newInvestigation.type} • ${newInvestigation.lab}`,
+      ip: getClientIp(req),
+      status: 'BIOPSY ENDORSED',
+      statusClass: 'normal',
+    });
+
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
-
-  patient.timeline = patient.timeline || [];
-  patient.timeline.unshift({
-    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    actor: signedSpecialistName,
-    regId: signedSpecialistReg,
-    action: 'Tertiary Oncological Review & Biopsy Endorsement',
-    details: `AJCC TNM Staging: ${reviewData.tnmStage || 'Not assessed'}. Authorized ${newInvestigation.type}. Digitally e-signed (${signedSpecialistReg}).`,
-  });
-
-  savePatientObject(patient);
-  pushNotification({
-    recipientRole: 'phc_officer',
-    title: `Biopsy Endorsed: ${patient.name}`,
-    message: `${signedSpecialistName} ordered ${newInvestigation.type} (${reviewData.tnmStage || 'Not assessed'}).`,
-    category: 'biopsy',
-    severity: 'high',
-    linkTarget: 'lab_orders',
-  });
-  writeAuditEvent({
-    actor: signedSpecialistName,
-    role: 'Oral Oncology Specialist',
-    event: `Authorized Biopsy ${newInvestigation.id} for ${patient.id}`,
-    resource: `${newInvestigation.type} • ${newInvestigation.lab}`,
-    ip: getClientIp(req),
-    status: 'BIOPSY ENDORSED',
-    statusClass: 'normal',
-  });
-
-  return res.json({ success: true, patient });
+  return res.json({ success: true, patient, labId, prescriptionIds:newInvestigation.prescriptionIds });
 });
 
 router.post('/patients/:id/notes', requireAuth, (req, res) => {
@@ -668,14 +722,8 @@ router.post('/patients/:id/update-requests', requireAuth, (req, res) => {
   });
   savePatientObject(patient);
 
-  const patientPhone = String(patient.contact || patient.phone || '').replace(/\D/g, '').slice(-10);
-  const patientEmail = String(patient.email || '').trim().toLowerCase();
-  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all().filter((citizen) => {
-    const citizenPhone = String(citizen.phone || '').replace(/\D/g, '').slice(-10);
-    const citizenEmail = String(citizen.email || '').trim().toLowerCase();
-    return (patientPhone.length === 10 && citizenPhone === patientPhone) ||
-      (patientEmail && citizenEmail === patientEmail);
-  });
+  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all()
+    .filter(citizen=>matchesCitizenContact(citizen,patient));
   const recipientRole = callerDesignation(req) || 'phc_officer';
   linkedCitizens.forEach((citizen) => {
     pushNotification({
@@ -756,48 +804,7 @@ router.post('/patients/:id/update-requests/:requestId/respond', requireAuth, (re
   return res.json({ success: true, patient, request: updateRequest });
 });
 
-router.post('/patients/:id/appointments', requireAuth, (req, res) => {
-  if (req.auth.userType === 'citizen' && !getCitizenMatchedIds(req).has(req.params.id)) {
-    return res.status(403).json({ success: false, message: 'Citizens can only book appointments on their own record.' });
-  }
-  const patient = getPatientObjectById(req.params.id);
-  if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
-
-  const confirmation = req.body || {};
-  const signer = actorSignature(req.auth);
-  const appointmentToken = confirmation.tokenNumber || `TC-${globalThis.crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-
-  patient.appointments = patient.appointments || [];
-  patient.appointments.unshift({
-    ...confirmation,
-    tokenNumber: appointmentToken,
-    createdAt: new Date().toISOString(),
-    status: 'Confirmed & Scheduled',
-    bookedBy: signer,
-  });
-
-  patient.timeline = patient.timeline || [];
-  patient.timeline.unshift({
-    date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    actor: signer,
-    action: `${confirmation.consultType === 'teleconsult' ? 'Teleconsultation Slot Booked' : 'Physical OPD Visit Scheduled'} (${appointmentToken})`,
-    details: `${confirmation.doctor} • ${confirmation.slotDate} at ${confirmation.slotTime} • ${confirmation.facility}`,
-  });
-
-  savePatientObject(patient);
-  writeAuditEvent({
-    actor: signer,
-    role: req.auth.user?.roleLabel || 'Clinician',
-    event: `Booked Appointment ${appointmentToken} for ${patient.id}`,
-    resource: `${confirmation.slotDate} ${confirmation.slotTime}`,
-    ip: getClientIp(req),
-    status: 'SCHEDULED',
-    statusClass: 'normal',
-  });
-
-  return res.json({ success: true, patient });
-});
-
+// Legacy patient appointment posts use the shared schedule transaction in workflowRoutes.
 router.post('/patients/:id/navigation', requireAuth, (req, res) => {
   if (!enforceRoles(req, res, STAFF_ROLES)) return;
   const patient = getPatientObjectById(req.params.id);

@@ -129,18 +129,26 @@ export function getCitizenById(id) {
   return hydrateCitizenWithRecords(found);
 }
 
+import {requestBudget} from './serverWake';
+
 function authUnavailable(res) {
+  if (res.timedOut) {
+    return {success:false, message:'The sign-in request timed out. Check your connection and try again.'};
+  }
   if (res.status === 429) {
     return { success:false, message:'The sign-in server is limiting requests. Wait before requesting a new code.' };
   }
-  if (res.networkOffline || res.status >= 500) {
+  if (res.status >= 500) {
+    return {success:false, message:`The sign-in service returned an error (${res.status}). Please try again shortly.`};
+  }
+  if (res.networkOffline) {
     return { success:false, message:'The sign-in server is unreachable. Check your connection and request a new code when the server is available.' };
   }
   return null;
 }
 
 export async function requestCitizenOtpAsync(params) {
-  const res = await apiRequest('/citizen/request-otp', { method:'POST', body:params, timeoutMs:30000 });
+  const res = await apiRequest('/citizen/request-otp', { method:'POST', body:params, timeoutMs:requestBudget(30000) });
   const unavailable = authUnavailable(res);
   if (unavailable) return unavailable;
   if (!res.ok || !res.data?.success) {
@@ -150,7 +158,7 @@ export async function requestCitizenOtpAsync(params) {
 }
 
 export async function verifyCitizenOtpAsync(email, otpInput) {
-  const res = await apiRequest('/citizen/verify-otp', { method:'POST', body:{ email, otp:otpInput }, timeoutMs:30000 });
+  const res = await apiRequest('/citizen/verify-otp', { method:'POST', body:{ email, otp:otpInput }, timeoutMs:requestBudget(30000) });
   const unavailable = authUnavailable(res);
   if (unavailable) return unavailable;
   if (!res.ok || !res.data?.success) {

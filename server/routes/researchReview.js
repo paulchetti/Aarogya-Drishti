@@ -1,9 +1,51 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import express from 'express';
 import { requireAuth } from '../authMiddleware.js';
-import { db } from '../db.js';
+import { DatabaseSync } from 'node:sqlite';
+import { db, DB_PATH } from '../db.js';
+import { glossary } from '../../knowledge/retrieved/index.js';
 
 const router = express.Router();
+const termPath = '/research/term-reviews';
+const terms = glossary.map(term => ({
+  term,
+  version: createHash('sha256').update(JSON.stringify(term)).digest('hex'),
+}));
+
+// The main SQLite database may be snapshotted remotely. Keep this file separate.
+let reviewDb;
+router.use(termPath, requireAuth, (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (process.env.LOCAL_FINDINGS !== '1') return res.sendStatus(404);
+  if (req.auth.userType !== 'employee' || req.auth.designation !== 'specialist') return res.sendStatus(403);
+  reviewDb ??= new DatabaseSync(DB_PATH === ':memory:' ? ':memory:' : DB_PATH + '.term-reviews.db');
+  reviewDb.exec(`CREATE TABLE IF NOT EXISTS research_term_reviews (
+    reviewer TEXT NOT NULL, id TEXT NOT NULL, version TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('agree','flag')), reviewed TEXT NOT NULL,
+    PRIMARY KEY(reviewer,id,version)
+  )`);
+  next();
+});
+
+router.get(termPath, (req, res) => {
+  const reviews = reviewDb.prepare(`SELECT id,version,status,reviewed FROM research_term_reviews
+    WHERE reviewer=? ORDER BY reviewed DESC`).all(req.auth.user.id);
+  res.json({terms, reviews});
+});
+
+router.post(termPath, (req, res) => {
+  const {id, version, status} = req.body || {};
+  if (!['agree','flag'].includes(status) || typeof version !== 'string' ||
+      Object.keys(req.body).some(key => !['id','version','status'].includes(key))) return res.sendStatus(400);
+  const current = terms.find(entry => entry.term.id === id);
+  if (!current) return res.sendStatus(400);
+  if (current.version !== version) return res.sendStatus(409);
+  const reviewed = new Date().toISOString();
+  reviewDb.prepare(`INSERT INTO research_term_reviews (reviewer,id,version,status,reviewed)
+    VALUES (?,?,?,?,?) ON CONFLICT(reviewer,id,version) DO UPDATE SET
+    status=excluded.status, reviewed=excluded.reviewed`).run(req.auth.user.id,id,version,status,reviewed);
+  res.json({id,version,status,reviewed});
+});
 db.exec(`CREATE TABLE IF NOT EXISTS research_reviews (
   id TEXT PRIMARY KEY, author TEXT NOT NULL, created TEXT NOT NULL,
   snapshot TEXT NOT NULL, decision TEXT, reviewer TEXT, reviewed TEXT

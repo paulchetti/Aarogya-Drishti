@@ -11,9 +11,6 @@ import {
 import { isSupabaseStorageConfigured, uploadPrivateImage } from './supabaseStorage.js';
 
 const AUTH_SECRET = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
-if (!process.env.AUTH_SECRET && process.env.NODE_ENV === 'production') {
-  console.warn('[Security] AUTH_SECRET environment variable is not set; using fallback secret.');
-}
 
 export function getClientIp(req) {
   const fwd = req.headers['x-forwarded-for'];
@@ -66,7 +63,7 @@ export function canAccessPatientRecord(auth, patient) {
   }
 
   const designation = String(auth.designation || auth.session?.designation || auth.user?.designation || '').toLowerCase();
-  if (['specialist', 'district_admin', 'system_admin'].includes(designation)) return true;
+  if (['specialist', 'system_admin'].includes(designation)) return true;
   if (!['phc_officer', 'anm'].includes(designation)) return false;
 
   const assignedFacility = normalizedLocation(patientFacility(patient));
@@ -90,17 +87,18 @@ export function enforcePatientRecordAccess(req, res, patient) {
   return false;
 }
 
-export function hydrateCitizenProfile(citizenObj) {
-  if (!citizenObj) return null;
+export function matchesCitizenContact(citizenObj,p) {
   const normPhone = normalizePhoneLast10(citizenObj.phone);
   const cleanEmail = String(citizenObj.email || '').trim().toLowerCase();
-  const patients = getAllPatientObjects();
-  const matchedRecords = patients.filter((p) => {
-    const pPhone = normalizePhoneLast10(p.contact || p.phone || '');
-    const phoneMatch = normPhone.length === 10 && pPhone.length === 10 && pPhone === normPhone;
-    const emailMatch = cleanEmail && p.email && String(p.email).trim().toLowerCase() === cleanEmail;
-    return phoneMatch || emailMatch;
-  });
+  const pPhone = normalizePhoneLast10(p.contact || p.phone || '');
+  // Older intake forms used this placeholder when no number was provided.
+  const phoneMatch = normPhone.length === 10 && normPhone !== '9000000000' && !/^(\d)\1{9}$/.test(normPhone) && pPhone === normPhone;
+  return phoneMatch || Boolean(cleanEmail && p.email && String(p.email).trim().toLowerCase() === cleanEmail);
+}
+
+export function hydrateCitizenProfile(citizenObj) {
+  if (!citizenObj) return null;
+  const matchedRecords = getAllPatientObjects().filter(p=>matchesCitizenContact(citizenObj,p));
   const primaryRecord = matchedRecords[0] || null;
   return {
     ...citizenObj,

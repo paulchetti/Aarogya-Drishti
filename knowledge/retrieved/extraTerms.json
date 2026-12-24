@@ -1,0 +1,156 @@
+[
+  {
+    "id": "EXT01",
+    "title": "Stomatitis",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/stomatitis",
+    "summary": "Irritation or inflammation affects the lining inside the mouth. నోటి లోపలి పొరలో మంట లేదా వాపు.",
+    "aliases": "stomatitis mouth inflammation నోటి వాపు",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The term alone does not identify the cause.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT02",
+    "title": "Dysgeusia",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/dysgeusia",
+    "summary": "An unpleasant taste is present in the mouth. నోటిలో అసహ్యమైన రుచి అనిపించడం.",
+    "aliases": "dysgeusia parageusia bad taste రుచి మారడం",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "Taste is a reported symptom and cannot be assessed from an image.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT03",
+    "title": "Mucositis",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/mucositis",
+    "summary": "Some cancer treatments inflame the digestive lining. Mouth sores can be one sign. కొన్ని క్యాన్సర్ చికిత్సల వల్ల జీర్ణనాళం లోపలి పొరలో వాపు రావచ్చు. నోటిలో పుండ్లు కనిపించవచ్చు.",
+    "aliases": "mucositis treatment mouth sores నోటిలో పుండ్లు",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "A sore alone cannot establish a treatment-related cause.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT04",
+    "title": "Lymphedema",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/lymphedema",
+    "summary": "Lymph fluid collecting in tissues can cause swelling. కణజాలాల్లో లింఫ్ ద్రవం చేరడం వల్ల వాపు రావచ్చు.",
+    "aliases": "lymphedema lymph fluid swelling లింఫ్ ద్రవం వాపు",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The appearance of swelling alone does not identify the fluid involved.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT05",
+    "title": "Paresthesia",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/paresthesia",
+    "summary": "A person may feel tingling or burning without an external trigger. బయటి ప్రేరణ లేకుండానే సూదులు గుచ్చినట్లు లేదా మంటగా అనిపించడం.",
+    "aliases": "paresthesia prickling tingling burning తిమ్మిరి మంట",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "This sensation cannot be measured from a photograph.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT06",
+    "title": "Glossectomy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/glossectomy",
+    "summary": "A surgeon removes a portion of the tongue or the entire tongue. శస్త్రచికిత్సలో నాలుకలో కొంత భాగం లేదా మొత్తం నాలుకను తొలగించడం.",
+    "aliases": "glossectomy tongue surgery నాలుక శస్త్రచికిత్స",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The word alone does not specify the extent of surgery.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT07",
+    "title": "Neck dissection",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/neck-dissection",
+    "summary": "A surgeon removes lymph nodes and other tissue from the neck. శస్త్రచికిత్సలో మెడలోని లింఫ్ గ్రంథులు, ఇతర కణజాలాలను తొలగించడం.",
+    "aliases": "neck dissection lymph nodes మెడ శస్త్రచికిత్స లింఫ్ గ్రంథులు",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The procedure name does not establish whether nodes contained cancer.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT08",
+    "title": "Radiation therapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/radiation-therapy",
+    "summary": "High-energy radiation targets cancer cells to destroy them or reduce tumor size. క్యాన్సర్ కణాలను నాశనం చేయడానికి లేదా కణితి పరిమాణాన్ని తగ్గించడానికి అధిక శక్తిగల కిరణాలను ఉపయోగించడం.",
+    "aliases": "radiotherapy radiation irradiation కిరణ చికిత్స రేడియేషన్",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "This definition gives no dose, treatment field or schedule.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT09",
+    "title": "Chemotherapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/chemotherapy",
+    "summary": "Medicines can kill cancer cells or interfere with their division. క్యాన్సర్ కణాలను నాశనం చేయడానికి లేదా వాటి విభజనను అడ్డుకోవడానికి మందులు వాడటం.",
+    "aliases": "chemotherapy chemo కీమోథెరపీ మందులతో చికిత్స",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "A glossary match cannot identify a suitable medicine or regimen.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT10",
+    "title": "Immunotherapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/immunotherapy",
+    "summary": "Cancer immunotherapy changes immune activity to help the body fight cancer. క్యాన్సర్‌ను ఎదుర్కోవడానికి శరీర రోగనిరోధక వ్యవస్థ పనితీరులో మార్పు కలిగించే చికిత్స.",
+    "aliases": "immunotherapy immune system ఇమ్యూనోథెరపీ రోగనిరోధక వ్యవస్థ",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The term does not predict eligibility or response.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT11",
+    "title": "Adjuvant therapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/adjuvant-therapy",
+    "summary": "Additional treatment after the main treatment aims to reduce recurrence risk. క్యాన్సర్ మళ్లీ వచ్చే ప్రమాదాన్ని తగ్గించడానికి ప్రధాన చికిత్స తర్వాత ఇచ్చే అదనపు చికిత్స.",
+    "aliases": "adjuvant therapy after primary treatment ప్రధాన చికిత్స తర్వాత",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The timing and goal do not specify which therapy is appropriate.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT12",
+    "title": "Neoadjuvant therapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/neoadjuvant-therapy",
+    "summary": "Treatment before the main intervention aims to reduce tumor size. కణితి పరిమాణం తగ్గించడానికి ప్రధాన చికిత్సకు ముందు ఇచ్చే చికిత్స.",
+    "aliases": "neoadjuvant therapy before surgery ప్రధాన చికిత్సకు ముందు",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "This describes a treatment sequence and does not recommend it for a particular case.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT13",
+    "title": "Brachytherapy",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/brachytherapy",
+    "summary": "An internal radiation source is positioned in or close to a tumor. కణితిలో లేదా దాని దగ్గర శరీరం లోపల కిరణాల మూలాన్ని ఉంచే చికిత్స.",
+    "aliases": "brachytherapy internal radiation implant బ్రాకీథెరపీ అంతర్గత కిరణ చికిత్స",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The term does not determine the type of implant or treatment duration.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EXT14",
+    "title": "Reconstructive surgery",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/reconstructive-surgery",
+    "summary": "Surgery rebuilds or reshapes an area changed by a previous operation. గత శస్త్రచికిత్స వల్ల మారిన శరీర భాగాన్ని తిరిగి నిర్మించే లేదా ఆకారాన్ని సరిచేసే శస్త్రచికిత్స.",
+    "aliases": "reconstruction reconstructive surgery పునర్నిర్మాణ శస్త్రచికిత్స",
+    "access": "Public NCI dictionary entry. Telugu wording and search terms are drafts pending clinician and language review.",
+    "limitations": "The name does not specify the surgical technique or expected outcome.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

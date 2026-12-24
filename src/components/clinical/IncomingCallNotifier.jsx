@@ -31,8 +31,8 @@ export default function IncomingCallNotifier({ currentUser, onAcceptCall, isInCa
         );
 
         const newestRinging = incoming.find((item) => item.invite?.status === 'ringing');
-        if (newestRinging && newestRinging.call?.id !== lastRingingRef.current) {
-          lastRingingRef.current = newestRinging.call.id;
+        if (newestRinging && newestRinging.invite.invitedPeerId !== lastRingingRef.current) {
+          lastRingingRef.current = newestRinging.invite.invitedPeerId;
           // Subtle non-blocking notification chime via WebAudio API
           try {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -70,7 +70,7 @@ export default function IncomingCallNotifier({ currentUser, onAcceptCall, isInCa
   if (!currentUser || isInCall) return null;
 
   const activeRinging = incomingList.filter(
-    (item) => item.invite?.status === 'ringing' && !dismissedIds[item.call?.id]
+    (item) => item.invite?.status === 'ringing' && !dismissedIds[item.invite.invitedPeerId]
   );
 
   if (activeRinging.length === 0) return null;
@@ -90,9 +90,10 @@ export default function IncomingCallNotifier({ currentUser, onAcceptCall, isInCa
 
   const handleDecline = async () => {
     setBusyCallId(call.id);
-    await respondToCallInvite(call.id, 'decline');
+    const res = await respondToCallInvite(call.id, 'decline');
     setBusyCallId('');
-    setDismissedIds((prev) => ({ ...prev, [call.id]: true }));
+    if (!res?.declined) return;
+    setDismissedIds((prev) => ({ ...prev, [currentItem.invite.invitedPeerId]: true }));
     setIncomingList((prev) => prev.filter((x) => x.call?.id !== call.id));
   };
 

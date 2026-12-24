@@ -1,9 +1,32 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { db, writeAuditEvent } from '../db.js';
-import { getClientIp, requireAuth } from '../authMiddleware.js';
+import { db, writeAuditEvent, getPatientObjectById } from '../db.js';
+import { getClientIp, requireAuth, canAccessPatientRecord, matchesCitizenContact } from '../authMiddleware.js';
 
 const router = express.Router();
+
+function canSeeCall(auth, call) {
+  return !call.patient_id || canAccessPatientRecord(auth, getPatientObjectById(call.patient_id));
+}
+
+export function activeCallForParticipant(auth, callId) {
+  const userId = auth?.user?.id || auth?.session?.user_id;
+  if (!userId || typeof callId !== 'string') return null;
+  const call = db.prepare(`SELECT c.* FROM video_calls c WHERE c.id = ? AND c.status = 'active'
+    AND (c.host_user_id = ? OR EXISTS (SELECT 1 FROM video_call_invites i
+      WHERE i.call_id = c.id AND i.invited_user_id = ? AND i.status = 'accepted'))`)
+    .get(callId, userId, userId);
+  return call && canSeeCall(auth, call) ? call : null;
+}
+
+function eligibleParticipant(person, patient) {
+  if (person.status !== 'Active' || ['district_admin','collector'].includes(person.designation)) return false;
+  if (!patient) return true;
+  if (person.userType === 'citizen') {
+    return matchesCitizenContact(person,patient);
+  }
+  return canAccessPatientRecord({userType:'employee',user:person},patient);
+}
 
 function cleanSlug(val, fallback = 'room') {
   const s = String(val || '')
@@ -13,13 +36,9 @@ function cleanSlug(val, fallback = 'room') {
   return s || fallback;
 }
 
-export function buildParticipantPeerId(roomCode, userId) {
-  const roomPart = cleanSlug(roomCode, 'call');
-  const userPart = String(userId || 'usr')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .slice(0, 24);
-  return `aarogya-${roomPart}-${userPart}`;
+function newPeerId() {
+  // Keep employee, citizen and room identifiers out of the signaling service.
+  return 'ad-' + crypto.randomUUID();
 }
 
 function resolveUserRecord(userId) {
@@ -44,6 +63,7 @@ function resolveUserRecord(userId) {
     return {
       id: cit.id,
       userType: 'citizen',
+      phone: cit.phone,
       name: cit.name,
       role: 'Citizen / Patient',
       designation: 'citizen',
@@ -117,6 +137,10 @@ function listCallInvites(callId) {
    1. SEARCHABLE PEOPLE DIRECTORY (Employees + Citizens)
    ========================================================================== */
 router.get('/calls/directory', requireAuth, (req, res) => {
+  const patient = req.query.patientId && getPatientObjectById(String(req.query.patientId));
+  if (req.query.patientId && !canAccessPatientRecord(req.auth,patient)) {
+    return res.status(403).json({success:false,message:'Patient unavailable.'});
+  }
   const actor = getCurrentActor(req);
   const q = String(req.query.q || '').trim().toLowerCase();
   const isCitizenCaller = req.auth?.userType === 'citizen';
@@ -142,6 +166,7 @@ router.get('/calls/directory', requireAuth, (req, res) => {
     : db
         .prepare('SELECT * FROM citizens ORDER BY name ASC')
         .all()
+        .filter(c=>!patient || matchesCitizenContact(c,patient))
         .map((c) => ({
           id: c.id,
           userType: 'citizen',
@@ -157,7 +182,7 @@ router.get('/calls/directory', requireAuth, (req, res) => {
         }));
 
   const combined = [...employees, ...citizens].filter((person) => {
-    if (person.id === actor.id) return false;
+    if (person.id === actor.id || (person.userType==='employee' && !eligibleParticipant({...person,status:'Active'},patient))) return false;
     if (!q) return true;
     return [person.name, person.role, person.mandal, person.facility, person.username, person.email]
       .filter(Boolean)
@@ -172,15 +197,20 @@ router.get('/calls/directory', requireAuth, (req, res) => {
    ========================================================================== */
 router.post('/calls/host', requireAuth, (req, res) => {
   const actor = getCurrentActor(req);
-  const { patientId = null, patientName = null, roomCode: requestedRoom = '' } = req.body || {};
+  const { patientId = null, roomCode: requestedRoom = '' } = req.body || {};
+  const patient = typeof patientId === 'string' && patientId ? getPatientObjectById(patientId) : null;
+  if (patientId && !canAccessPatientRecord(req.auth,patient)) {
+    return res.status(403).json({success:false,message:'Patient unavailable.'});
+  }
+  const patientName = patient?.name || null;
 
-  const randomTag = crypto.randomBytes(2).toString('hex');
+  const randomTag = crypto.randomBytes(6).toString('hex');
   const roomCode = requestedRoom
-    ? cleanSlug(`${requestedRoom}-${randomTag}`)
-    : `call-${cleanSlug(actor.name.split(' ')[0], 'ad')}-${crypto.randomInt(1000, 10000)}-${randomTag}`;
+    ? `${cleanSlug(requestedRoom).slice(0, 18)}-${randomTag}`
+    : `call-${randomTag}`;
 
   const callId = `CALL-${Date.now()}-${randomTag}`;
-  const hostPeerId = buildParticipantPeerId(roomCode, actor.id);
+  const hostPeerId = newPeerId();
   const nowIso = new Date().toISOString();
 
   // Close any stale active calls hosted by this exact user so dashboards stay tidy
@@ -257,13 +287,20 @@ router.post('/calls/:callId/invite', requireAuth, (req, res) => {
   if (!target) {
     return res.status(404).json({ success: false, message: 'Selected user not found in directory.' });
   }
+  const patient = call.patient_id && getPatientObjectById(call.patient_id);
+  if ((call.patient_id && !canAccessPatientRecord(req.auth,patient)) || !eligibleParticipant(target,patient)) {
+    return res.status(403).json({success:false,message:'This participant is not linked to the consultation.'});
+  }
 
   const nowIso = new Date().toISOString();
-  const invitedPeerId = buildParticipantPeerId(call.room_code, target.id);
+  const invitedPeerId = newPeerId();
   const existingInvite = db
     .prepare('SELECT * FROM video_call_invites WHERE call_id = ? AND invited_user_id = ?')
     .get(call.id, target.id);
 
+  if (existingInvite && ['ringing', 'accepted'].includes(existingInvite.status)) {
+    return res.json({ success: true, invite: mapInviteRow(existingInvite), invites: listCallInvites(call.id) });
+  }
   if (existingInvite) {
     db.prepare(`
       UPDATE video_call_invites
@@ -340,7 +377,7 @@ router.get('/calls/invites/incoming', requireAuth, (req, res) => {
     ORDER BY inv.created_at DESC
   `).all(actor.id);
 
-  const incoming = rows.map((r) => ({
+  const incoming = rows.filter(r=>canSeeCall(req.auth,r)).map((r) => ({
     invite: mapInviteRow(r),
     call: {
       id: r.call_id,
@@ -349,7 +386,7 @@ router.get('/calls/invites/incoming', requireAuth, (req, res) => {
       hostName: r.host_name,
       hostRole: r.host_role,
       hostAvatar: r.host_avatar,
-      hostPeerId: r.host_peer_id,
+      hostPeerId: r.status === 'accepted' ? r.host_peer_id : '',
       patientId: r.patient_id,
       patientName: r.patient_name,
       status: r.call_status,
@@ -387,12 +424,13 @@ router.post('/calls/join', requireAuth, (req, res) => {
   }
 
   // Host rejoining their own active call
+  if (!canSeeCall(req.auth,call)) return res.status(403).json({success:false,message:'Consultation unavailable.'});
   if (call.host_user_id === actor.id) {
     return res.json({
       success: true,
       isHost: true,
       call: mapCallRow(call),
-      myPeerId: buildParticipantPeerId(call.room_code, actor.id),
+      myPeerId: call.host_peer_id,
       invites: listCallInvites(call.id),
     });
   }
@@ -402,7 +440,7 @@ router.post('/calls/join', requireAuth, (req, res) => {
     .prepare('SELECT * FROM video_call_invites WHERE call_id = ? AND invited_user_id = ?')
     .get(call.id, actor.id);
 
-  if (!invite) {
+  if (!invite || !['ringing', 'accepted', 'left'].includes(invite.status)) {
     writeAuditEvent({
       actor: actor.name,
       role: actor.role,
@@ -415,22 +453,21 @@ router.post('/calls/join', requireAuth, (req, res) => {
     return res.status(403).json({
       success: false,
       notInvited: true,
-      message: `Access denied: Only participants invited by ${call.host_name} can join this call.`,
+      message: 'An active invitation from the host is required.',
     });
   }
 
-  const nowIso = new Date().toISOString();
-  db.prepare(`
-    UPDATE video_call_invites
-    SET status = 'accepted', responded_at = ?
-    WHERE id = ?
-  `).run(nowIso, invite.id);
+  const myPeerId = invite.status === 'left' ? newPeerId() : invite.invited_peer_id;
+  if (invite.status !== 'accepted') {
+    db.prepare(`UPDATE video_call_invites SET status = 'accepted', responded_at = ?, invited_peer_id = ?
+      WHERE id = ?`).run(new Date().toISOString(), myPeerId, invite.id);
+  }
 
   return res.json({
     success: true,
     isHost: false,
     call: mapCallRow(call),
-    myPeerId: invite.invited_peer_id || buildParticipantPeerId(call.room_code, actor.id),
+    myPeerId,
     invites: listCallInvites(call.id),
   });
 });
@@ -440,9 +477,13 @@ router.post('/calls/join', requireAuth, (req, res) => {
    ========================================================================== */
 router.post('/calls/:callId/respond', requireAuth, (req, res) => {
   const actor = getCurrentActor(req);
-  const { action = 'accept' } = req.body || {};
+  const { action } = req.body || {};
+  if (!['accept', 'decline'].includes(action)) {
+    return res.status(400).json({success:false,message:'Accept or decline the invitation.'});
+  }
 
   const call = db.prepare('SELECT * FROM video_calls WHERE id = ?').get(req.params.callId);
+  if (call && !canSeeCall(req.auth,call)) return res.status(403).json({success:false,message:'Consultation unavailable.'});
   if (!call || call.status !== 'active') {
     return res.status(404).json({ success: false, message: 'This call has already ended.' });
   }
@@ -455,7 +496,10 @@ router.post('/calls/:callId/respond', requireAuth, (req, res) => {
   }
 
   const nextStatus = action === 'decline' ? 'declined' : 'accepted';
-  db.prepare(`
+  if (invite.status !== 'ringing' && invite.status !== nextStatus) {
+    return res.status(409).json({success:false,message:'This invitation is no longer ringing.'});
+  }
+  if (invite.status === 'ringing') db.prepare(`
     UPDATE video_call_invites
     SET status = ?, responded_at = ?
     WHERE id = ?
@@ -469,7 +513,7 @@ router.post('/calls/:callId/respond', requireAuth, (req, res) => {
     success: true,
     isHost: false,
     call: mapCallRow(call),
-    myPeerId: invite.invited_peer_id || buildParticipantPeerId(call.room_code, actor.id),
+    myPeerId: invite.invited_peer_id,
     invites: listCallInvites(call.id),
   });
 });
@@ -489,7 +533,7 @@ router.get('/calls/:callId', requireAuth, (req, res) => {
     .prepare('SELECT * FROM video_call_invites WHERE call_id = ? AND invited_user_id = ?')
     .get(call.id, actor.id);
 
-  if (!isHost && !invite) {
+  if ((!isHost && invite?.status !== 'accepted') || !canSeeCall(req.auth,call)) {
     return res.status(403).json({ success: false, message: 'Not authorized for this call.' });
   }
 
@@ -515,10 +559,11 @@ router.post('/calls/:callId/end', requireAuth, (req, res) => {
   const invite = db
     .prepare('SELECT * FROM video_call_invites WHERE call_id = ? AND invited_user_id = ?')
     .get(call.id, actor.id);
-  if (!isHost && !invite) {
+  if (!isHost && !['accepted','left'].includes(invite?.status)) {
     return res.status(403).json({ success: false, message: 'Not authorized to end or leave this call.' });
   }
 
+  if (call.status !== 'active' || invite?.status === 'left') return res.json({ success: true });
   const nowIso = new Date().toISOString();
   if (isHost) {
     db.prepare(`

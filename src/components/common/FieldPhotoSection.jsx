@@ -1,4 +1,5 @@
 import {useScreeningCamera} from './ScreeningCamera';
+import PhotoCrop from './PhotoCrop';
 import {ObservedFeatures} from './OralReview';
 import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import Outline from './Outline';
@@ -113,7 +114,13 @@ export default function FieldPhotoSection({
     setAnalysisError(null);
     setAnalyzing(false);
   }, [habitsSummary, photoConsentGranted, symptomKey]);
+  const [fullPhoto, setFullPhoto] = useState(null);
   function setCapturedImage(image) {
+    setFullPhoto(image);
+    changeArea(image);
+  }
+  function changeArea(image) {
+    setAnalysisError(null);
     setDescribePhoto(false);
     uploadVersion.current++;
     setObservations({});
@@ -691,6 +698,8 @@ export default function FieldPhotoSection({
             padding: '12px',
           }}
         >
+          <PhotoCrop source={fullPhoto} current={capturedImage} onChange={changeArea}
+            disabled={analyzing} te={language === 'te'}/>
           <div className={compact ? 'oral-photo-layout' : 'oral-photo-layout oral-photo-layout--wide'}>
             <div
               style={{
@@ -857,7 +866,7 @@ export default function FieldPhotoSection({
         </div>
       )}
 
-      {researchIntake && import.meta.env.DEV && (
+      {researchIntake && (import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1') && (
         <ClinicalCorePreview
           key={JSON.stringify([resetKey, researchIntake, isSampleImage])}
           history={researchIntake}

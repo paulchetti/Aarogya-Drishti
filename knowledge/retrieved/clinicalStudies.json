@@ -1,0 +1,202 @@
+[
+  {
+    "id": "PUB01",
+    "title": "Early complications in the ARTSCAN 2 oral cancer trial",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40515490/",
+    "summary": "The analysis found no significant difference in early surgical complications between patients given preoperative radiotherapy and the comparison group.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Early complication rates cannot establish long-term survival, function or quality of life.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB02",
+    "title": "Preliminary leukoplakia surgery and surveillance comparison",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38938085/",
+    "summary": "A multicentre trial reported one oral squamous cell carcinoma after excision and seven in the observation group at interim follow-up. Some lesions recurred after surgery.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Only eight cancer events occurred. Check final follow-up before interpreting preventive effects.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB03",
+    "title": "Education and oral self-examination behaviour",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38760829/",
+    "summary": "Three months after two educational programmes, participants in both groups reported more oral self-examination and greater intention to examine their mouths.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Behaviour change provides no measure of cancer detection accuracy or survival. This trial also appears in PMID 38191377.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB04",
+    "title": "Early swallowing training after oral free flap surgery",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/37392422/",
+    "summary": "A randomized study found better swallowing scores and earlier feeding tube removal in the training group after oral cancer reconstruction.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Follow-up focused on the first postoperative month. The findings cannot establish when an individual can swallow safely.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB05",
+    "title": "Evidence for neck management in early oral squamous cell carcinoma",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/37661515/",
+    "summary": "A network meta-analysis found evidence favouring elective neck dissection in clinically node-negative patients and identified limited data for sentinel node biopsy.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Trial comparisons may be indirect. Check for overlap with other neck management reviews and individual trials.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB06",
+    "title": "Tobacco use after an oral cancer education programme",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38191377/",
+    "summary": "A cluster trial reported greater oral cancer knowledge and less tobacco smoking after three months of behaviour-focused education.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Long-term cessation and cancer incidence remain separate outcomes. The registration number matches PMID 38760829.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB07",
+    "title": "Oral exercises after free flap reconstruction",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38143220/",
+    "summary": "A cluster trial found greater improvements in lip closure and mouth opening after personalized exercises. Tongue strength changes did not differ significantly between groups.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Separate individual functional outcomes from overall recovery. Check for overlap with other postoperative rehabilitation cohorts.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB08",
+    "title": "Nutritional support after oral cancer surgery",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35987809/",
+    "summary": "The intervention group reported fewer digestive problems and showed more stable body mass index during follow-up in a randomized comparison.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The programme included multiple elements. Its results cannot identify the effect of a particular nutrient.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB09",
+    "title": "Muscle biofeedback after accessory nerve dysfunction",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35821447/",
+    "summary": "A randomized study compared shoulder motor training with and without electromyographic feedback. Participants receiving feedback showed greater gains in arm function and scapular stability.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Trial NCT04476004 concerns patients with accessory nerve dysfunction. Its outcomes cannot assess tumour recurrence.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB10",
+    "title": "Individualized swallowing rehabilitation after oral cancer reconstruction",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/36126603/",
+    "summary": "After free flap transplantation, a cluster trial reported less weight loss and higher swallowing scores with personalized rehabilitation during the first month.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Short follow-up limits conclusions on persistent dysphagia. Related rehabilitation publications may share participants.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB11",
+    "title": "Perioperative metabolic responses in older free flap surgery patients",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35288009/",
+    "summary": "A randomized study of older oral cancer patients compared preoperative carbohydrate intake with a control condition and reported differences in glucose, insulin and thirst.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Metabolic outcomes cannot define a safe fasting protocol for an individual undergoing anaesthesia.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB12",
+    "title": "Narrative therapy and stigma during oral cancer care",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/33817894/",
+    "summary": "Patients receiving narrative therapy alongside standard care reported less shame and better self-esteem and social relationships in a randomized study.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Questionnaire outcomes address psychosocial experience. They cannot measure changes in cancer stage or progression.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB13",
+    "title": "Excision and follow-up of leukoplakia without dysplasia",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32958584/",
+    "summary": "A randomized comparison of excision and standard care examined oral cancer prevention and whether treated sites remained healed. The authors highlighted the role of continued clinical follow-up.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "This study concerned nondysplastic lesions. The findings should not be extended to lesions with dysplasia or unknown histology.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB14",
+    "title": "Shoulder blade control in oral cancer survivors",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/34412536/",
+    "summary": "In a trial of survivors with abnormal shoulder blade movement, adding conscious position control to exercises improved selected measures of shoulder movement and muscle function.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Trial NCT03545100 addressed a specific movement disorder. It cannot establish benefits for all survivors.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB15",
+    "title": "Elective neck dissection versus observation in early oral cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35712441/",
+    "summary": "A meta-analysis of randomized trials reported better overall survival and fewer nodal recurrences with elective neck dissection in clinically node-negative early oral cancer.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Some pooled outcomes varied across trials. Avoid counting individual trial reports again as independent evidence.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB16",
+    "title": "Exploratory biomarkers in an oral cancer phase one trial",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32022261/",
+    "summary": "Investigators detected a component of APG-157 in blood and tumour tissue and described changes in salivary inflammatory markers and tumour immune cells.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "This early study cannot establish anticancer efficacy or support using botanical supplements for treatment.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB17",
+    "title": "Taste alterations during combined chemotherapy and radiation",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/31258565/",
+    "summary": "The randomized study found no overall preventive benefit from zinc sulfate for treatment-related taste changes, although selected taste measures differed at individual visits.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "An isolated difference in one taste test does not establish a sustained overall benefit.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB18",
+    "title": "Shoulder mobility before radiotherapy after neck dissection",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32760097/",
+    "summary": "The randomized comparison examined shoulder strengthening with added motor control techniques. The combined approach improved selected shoulder movement and muscle activity measures.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The study addressed shoulder dysfunction before radiotherapy. Later functional effects require separate assessment.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB19",
+    "title": "Surgical wound infection in an oral cancer multicentre trial",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/29310375/",
+    "summary": "A randomized trial reported fewer surgical site infections in the group receiving topical tetracycline than in controls after oral cancer surgery.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The study cannot determine individual antibiotic suitability, local resistance or current infection control policy.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PUB20",
+    "title": "Feasibility of mobile support for oral cancer treatment adherence",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/30987685/",
+    "summary": "A pilot trial identified challenges with recruitment, site infrastructure, screening records and staff experience in multisite supportive care research.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The paper describes implementation barriers. It cannot establish that a mobile intervention improves adherence or survival.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

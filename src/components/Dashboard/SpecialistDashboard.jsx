@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { apiRequest } from '../../services/apiClient';
 import { useLanguage } from '../../context/LanguageContext';
 import DashboardNavbar from './DashboardNavbar';
 import Sidebar from './Sidebar';
@@ -96,6 +97,13 @@ export default function SpecialistDashboard({
     return p.get('teleconsult') === 'true' || !!p.get('room');
   });
   const [selectedReviewCase, setSelectedReviewCase] = useState(null);
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const reviewRequest = React.useRef(null);
+  const medicationFields = {
+    medicationName: 'Medication', strength: 'Strength', dosage: 'Dose', route: 'Route',
+    frequency: 'Frequency', duration: 'Duration or ongoing plan', startDate: 'Start date',
+    instructions: 'Patient instructions', authorizedRefills: 'Authorized refills (enter 0 for none)',
+  };
   const [isDiagnosticOrdersModalOpen, setIsDiagnosticOrdersModalOpen] = useState(false);
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -131,6 +139,9 @@ export default function SpecialistDashboard({
   const [diagnosticOrders, setDiagnosticOrders] = useState([]);
   const [scheduleSlots, setScheduleSlots] = useState([]);
   const [specialistDirectory, setSpecialistDirectory] = useState([]);
+  const labFacilities = [...new Set(specialistDirectory
+    .filter(c=>['diagnostic_center','diagnostic_centre'].includes(c.role))
+    .map(c=>c.facility).filter(Boolean))];
 
   const refreshAllSpecialistData = async () => {
     const allPts = getAllPatients();
@@ -158,7 +169,7 @@ export default function SpecialistDashboard({
       biopsyEndorsed: p.status === 'biopsy_endorsed',
       tnmStage: p.referral?.tnmStage || 'TX NX MX',
       biopsyType: p.referral?.biopsyType || '',
-      labDestination: 'Area Hospital Paderu Oral Pathology Lab',
+      labDestination: '',
       _rawPatient: p,
     }));
     setReferralQueue(mapped);
@@ -284,7 +295,7 @@ export default function SpecialistDashboard({
     activeTab: 'clinical',
     tnmStage: 'TX NX MX',
     biopsyType: '',
-    labDestination: 'Area Hospital Paderu Histopathology Unit',
+    labDestination: '',
     anesthesia: '', prescriptions: [], phcAdvice: '',
   });
 
@@ -355,22 +366,54 @@ export default function SpecialistDashboard({
   // 1. Authorize / Endorse Biopsy Action (Full SQLite Persistence)
   const handleEndorseBiopsy = async (caseItem) => {
     const ptId = caseItem.patientId || caseItem.id;
-    if (!reviewFormData.biopsyType) {
+    if (!reviewFormData.biopsyType || !labFacilities.includes(reviewFormData.labDestination)) {
       setReviewFormData(prev => ({ ...prev, activeTab: 'staging' }));
-      onToast?.('Choose a biopsy type before endorsing.');
+      onToast?.('Choose a biopsy type and a registered diagnostic centre before endorsing.');
       return;
     }
-    const updated = updateSpecialistReview(ptId, {
+    if (submittingReview) return;
+    const orders = reviewFormData.prescriptions;
+    if (orders.some(order => Object.keys(medicationFields).some(field => !order[field]?.trim()) ||
+        !/^\d+$/.test(order.authorizedRefills))) {
+      setReviewFormData(prev => ({ ...prev, activeTab: 'rx' }));
+      onToast?.('Complete each medication and enter a whole number of refills, or remove the medication.');
+      return;
+    }
+    const body = {
       tnmStage: reviewFormData.tnmStage,
       biopsyType: reviewFormData.biopsyType,
       labDestination: reviewFormData.labDestination,
-      prescriptions: reviewFormData.prescriptions,
+      prescriptions: orders.map(order => ({ ...order, authorizedRefills: Number(order.authorizedRefills) })),
       phcAdvice: reviewFormData.phcAdvice,
-      specialistName: `${specialistName} (${specialistRole})`,
-      specialistRegId: specialistRegId,
-    });
-
+      specialistName: specialistName + ' (' + specialistRole + ')',
+      specialistRegId,
+    };
+    const signature = JSON.stringify([ptId,body]);
+    if (reviewRequest.current?.signature !== signature) {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+      reviewRequest.current = {signature,id};
+    }
+    body.requestId = reviewRequest.current.id;
+    let updated;
+    if (!demoMode || orders.length) {
+      // Never issue medication optimistically or replay an unconfirmed prescription offline.
+      setSubmittingReview(true);
+      try {
+        const response = await apiRequest('/patients/' + encodeURIComponent(ptId) + '/specialist-review', { method: 'POST', body });
+        if (!response.ok || !response.data?.success) {
+          onToast?.(response.data?.message || 'Review unconfirmed. Check the patient record before retrying.');
+          return;
+        }
+        updated = response.data.patient;
+        await syncPatientsFromServer().catch(() => {});
+      } finally {
+        setSubmittingReview(false);
+      }
+    } else {
+      updated = updateSpecialistReview(ptId, body);
+    }
     if (!updated) { onToast?.('Could not record the review.'); return; }
+    reviewRequest.current = null;
     await refreshAllSpecialistData();
     if (onToast) {
       onToast(`Biopsy review recorded for ${caseItem.name}.`);
@@ -383,10 +426,11 @@ export default function SpecialistDashboard({
     e.preventDefault();
     if (!newLabOrder.patient) return;
 
-    const matchedPt = livePatients.find((p) => p.name.toLowerCase().includes(newLabOrder.patient.toLowerCase()));
+    const matchedPt = livePatients.find(p => p.id === newLabOrder.patient);
+    if (!matchedPt) return onToast?.('Select a registered patient.');
     const created = await createLabOrder({
-      patientId: matchedPt?.id || '',
-      patientName: newLabOrder.patient,
+      patientId: matchedPt.id,
+      patientName: matchedPt.name,
       testType: newLabOrder.specimen,
       specimen: newLabOrder.specimen,
       destinationLab: newLabOrder.lab,
@@ -652,7 +696,7 @@ export default function SpecialistDashboard({
                                     activeTab: 'clinical',
                                     tnmStage: r.tnmStage || 'TX NX MX',
                                     biopsyType: r.biopsyType || '',
-                                    labDestination: r.labDestination || 'Area Hospital Paderu Histopathology Unit',
+                                    labDestination: r.labDestination || (labFacilities.length===1 ? labFacilities[0] : ''),
                                     anesthesia: '', prescriptions: [], phcAdvice: '',
                                   });
                                 }}
@@ -1148,8 +1192,8 @@ export default function SpecialistDashboard({
                           onChange={(e) => setReviewFormData((prev) => ({ ...prev, labDestination: e.target.value }))}
                           style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                         >
-                          <option value="Area Hospital Paderu Histopathology Unit">Area Hospital Paderu Histopathology Unit (Rapid Turnaround)</option>
-                          <option value="King George Hospital (KGH) Visakhapatnam">King George Hospital (KGH) Visakhapatnam (Tertiary Pathology)</option>
+                          <option value="">Choose a registered diagnostic centre</option>
+                          {labFacilities.map(name=><option key={name} value={name}>{name}</option>)}
                         </select>
                       </div>
 
@@ -1175,36 +1219,36 @@ export default function SpecialistDashboard({
                   <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                       <h4 style={{ margin: 0, fontSize: '0.9rem', color: '#0f172a' }}>
-                        Prescribed Medical Management & Chemoprevention
+                        Medication orders
                       </h4>
-                      <span style={{ fontSize: '0.72rem', color: '#0d9488', fontWeight: 700 }}>
-                        Official Form {specialistRegId}
-                      </span>
+                      <button type="button" className="btn-secondary" onClick={() => setReviewFormData(prev => ({
+                        ...prev, prescriptions: [...prev.prescriptions, {}],
+                      }))}>Add medication</button>
                     </div>
-
-                    <div style={{ overflowX: 'auto' }}>
-                      <table style={{ width: '100%', minWidth: '460px', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                        <thead>
-                          <tr style={{ background: '#f1f5f9', textAlign: 'left' }}>
-                            <th style={{ padding: '6px 8px' }}>Medication Name</th>
-                            <th style={{ padding: '6px 8px' }}>Dosage & Route</th>
-                            <th style={{ padding: '6px 8px' }}>Duration</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {!reviewFormData.prescriptions.length && <tr><td colSpan={3}>No medication entered for this review.</td></tr>}
-                          {reviewFormData.prescriptions.map((rx, idx) => (
-                            <tr key={idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                              <td style={{ padding: '8px', fontWeight: 700, color: '#1e293b' }}>{rx.med}</td>
-                              <td style={{ padding: '8px', color: '#475569' }}>{rx.dose}</td>
-                              <td style={{ padding: '8px', color: '#0d9488', fontWeight: 700 }}>{rx.duration}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    {!reviewFormData.prescriptions.length && <p>No medication entered for this review.</p>}
+                    {reviewFormData.prescriptions.map((rx, idx) => (
+                      <fieldset key={idx} disabled={submittingReview} style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 10 }}>
+                        <legend>Medication {idx + 1}</legend>
+                        {Object.entries(medicationFields).map(([field, label]) => (
+                          <label key={field} style={{ display: 'grid', gap: 4, fontSize: '0.82rem' }}>
+                            {label}
+                            <input required value={rx[field] ?? ''} style={{ minWidth: 0, padding: 6 }}
+                              type={field === 'startDate' ? 'date' : field === 'authorizedRefills' ? 'number' : 'text'}
+                              min={field === 'authorizedRefills' ? 0 : undefined}
+                              onChange={e => {
+                                const value = e.target.value;
+                                setReviewFormData(prev => ({ ...prev, prescriptions: prev.prescriptions.map((item, i) =>
+                                  i === idx ? { ...item, [field]: value } : item) }));
+                              }} />
+                          </label>
+                        ))}
+                        <button type="button" onClick={() => setReviewFormData(prev => ({
+                          ...prev, prescriptions: prev.prescriptions.filter((_, i) => i !== idx),
+                        }))}>Remove medication</button>
+                      </fieldset>
+                    ))}
+                    <p>Submitting the biopsy review issues all listed orders under your account. An online connection is required for medication orders.</p>
                   </div>
-
                   <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '12px' }}>
                     <h4 style={{ margin: '0 0 6px 0', fontSize: '0.82rem', color: '#991b1b' }}>
                       Patient counselling
@@ -1296,6 +1340,7 @@ export default function SpecialistDashboard({
                 </button>
                 <button
                   type="button"
+                  disabled={submittingReview}
                   onClick={() => handleEndorseBiopsy(selectedReviewCase)}
                   style={{
                     background: '#ea580c',
@@ -1368,14 +1413,16 @@ export default function SpecialistDashboard({
                     <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       Patient Name
                     </label>
-                    <input
-                      type="text"
+                    <select
+                      aria-label="Patient name and ID"
                       required
-                      placeholder="e.g. Ramesh Babu"
                       value={newLabOrder.patient}
                       onChange={(e) => setNewLabOrder((prev) => ({ ...prev, patient: e.target.value }))}
                       style={{ width: '100%', padding: '7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                    />
+                    >
+                      <option value="">Select a registered patient</option>
+                      {livePatients.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}
+                    </select>
                   </div>
 
                   <div>

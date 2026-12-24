@@ -1,10 +1,12 @@
 /**
  * Aarogya Drishti - Unified HTTP Client for Backend REST API + Offline Detection
  */
+import { districtRouteAllowed } from '../../shared/districtAccess.js';
 const TOKEN_KEY = 'aarogya_api_token_v2';
 let memoryToken = '';
 let sessionVerification = { status: 'unverified', userId: '' };
-const VERIFICATION_STATUSES = new Set(['unverified', 'checking', 'verified', 'demo']);
+// District accounts are authenticated but cannot use patient caches or flush clinical writes.
+const VERIFICATION_STATUSES = new Set(['unverified', 'checking', 'verified', 'district', 'demo']);
 
 export function setSessionVerificationStatus(status, userId = '') {
   if (!VERIFICATION_STATUSES.has(status)) {
@@ -91,6 +93,10 @@ export function clearAuthToken() {
 
 export async function apiRequest(path, { method = 'GET', body = null, headers = {}, timeoutMs = 0 } = {}) {
   const cleanPath = path.startsWith('/api') ? path : `/api${path.startsWith('/') ? '' : '/'}${path}`;
+  if (sessionVerification.status === 'district' && !districtRouteAllowed(method.toUpperCase(), cleanPath.slice(4).split('?')[0])) {
+    return { ok: false, status: 403, blocked: true, networkOffline: false,
+      data: { success: false, message: 'District access is limited to summaries and ANM messages.' } };
+  }
   const demoDataRequest =
     sessionVerification.status === 'demo' &&
     cleanPath.startsWith('/api/') &&

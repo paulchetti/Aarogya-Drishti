@@ -1,0 +1,107 @@
+[
+  {
+    "id": "IYODA-JP",
+    "title": "Japan • Published tongue photograph and surgical pathology",
+    "url": "https://doi.org/10.1186/s43163-026-01048-w",
+    "summary": "Iyoda, Narukawa, Miyamoto et al. (2026). Figure 1 shows the clinical lesion. The authors report incisional biopsy confirmation of squamous cell carcinoma. Figure 3 shows the later resection specimen.",
+    "access": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ • Unmodified published illustrations for literature review only.",
+    "limitations": "One published case. Earlier lichenoid findings lacked biopsy confirmation. Excluded from model training, clinical advice and validation.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SMART-OM-V1",
+    "title": "SMART-OM v1 • Cancer photograph linkage audit",
+    "url": "https://doi.org/10.6084/m9.figshare.31341790.v1",
+    "summary": "Local audit of 20 oral cancer photographs found 16 unique descriptor matches. None of these had a usable SMITA participant code under the grouping rule.",
+    "access": "P D Madan Kumar and colleagues, CC BY 4.0. Study methods https://www.nature.com/articles/s41597-026-06954-5",
+    "limitations": "Obtain a verified patient, lesion and biopsy crosswalk before grouped evaluation. Check overlap with CODE and earlier SMART releases.",
+    "clinicalUse": false
+  },
+  {
+    "id": "ORALTRID-CN",
+    "title": "OralTriD • Oral lesion photographs and grouping audit",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13052149/",
+    "summary": "The study describes 350 participants. The local CSV contains 808 distinct image IDs. It covers leukoplakia, lichen planus and benign ulcers.",
+    "access": "Research archive https://doi.org/10.5281/zenodo.15702341",
+    "limitations": "No patient grouping key in the audited CSV. Do not infer individual biopsy confirmation or use this as a cancer test.",
+    "clinicalUse": false
+  },
+  {
+    "id": "BMIOCD-BD",
+    "title": "BMIOCD • Bangladesh clinical photo audit",
+    "url": "https://data.mendeley.com/datasets/x4rkbb9zbk/1",
+    "summary": "Local archive contains 330 cancer-labelled and 470 non-cancer-labelled photographs across four institutions.",
+    "access": "Check the original release and permitted uses before reuse.",
+    "limitations": "No verified patient crosswalk or matched pathology reports. A clinical label alone cannot establish biopsy confirmation.",
+    "clinicalUse": false
+  },
+  {
+    "id": "CODE-IN",
+    "title": "CODE v5.0 • Tamil Nadu, India",
+    "url": "https://doi.org/10.6084/m9.figshare.30550889",
+    "summary": "SMITA smartphone collection with participant metadata and polygon annotations. Of 5,632 captures from 704 people, 5,566 passed quality checks. The retained set has 5,386 normative and 180 abnormal images. Methods https://www.sciencedirect.com/science/article/pii/S2352340926008176",
+    "access": "Public Figshare release. The authors specify CC BY 4.0 for version 5.0.",
+    "limitations": "Group all views and annotation variants by participant. The strong class imbalance makes raw accuracy misleading. Abnormal includes noncancerous findings. Check overlap with SMART before assigning an external test cohort."
+  },
+  {
+    "id": "MEMOSA",
+    "title": "MeMoSA • India and four other Asian countries",
+    "url": "https://www.nature.com/articles/s41597-026-06998-7",
+    "summary": "30,039 images from 6,426 adults across India, Malaysia, Indonesia, Nepal and Sri Lanka. Country, cohort and patient identifiers support grouped evaluation. Clinical labels include referral decisions. Biopsy results exist for some cases.",
+    "access": "https://workbench.memosa.my requires approval and data use agreements. JSS India, Nepal and Sri Lanka use CC BY 4.0. Saveetha India, Indonesia and Malaysia use CC BY-NC 4.0.",
+    "limitations": "Hold out complete institutions and group by country, cohort and patient. The 17,291 teleconsultation images lacked additional consensus review. Separate clinical referral labels from pathology outcomes."
+  },
+  {
+    "id": "KARNATAKA",
+    "title": "Oral Images Dataset v2 • Karnataka, India",
+    "url": "https://data.mendeley.com/datasets/mhjyrn35p4/2",
+    "summary": "Mobile and intraoral camera collection. The original folder describes 165 benign and 158 malignant lesions. A separate folder contains transformed copies.",
+    "access": "Public on Mendeley Data under CC BY 4.0.",
+    "limitations": "Exclude augmented copies from evaluation. The public description does not establish distinct patient counts, grouping identifiers or biopsy confirmation. Limited to two lesion classes."
+  },
+  {
+    "id": "SMART-IN",
+    "title": "SMART • Tamil Nadu community health worker photography",
+    "url": "https://zenodo.org/records/16313710",
+    "summary": "SMITA project snapshot 10.5281/zenodo.16313710. Community health workers acquired 1,878 phone photos from 235 patients across multiple centres. Includes region annotations.",
+    "access": "Zenodo lists CC BY 4.0 but restricts files. Request authorized access before use.",
+    "limitations": "Versions describe an expanding cohort. Avoid pooling versions or counting CODE as independent without deduplication. Verify patient grouping and diagnosis provenance."
+  },
+  {
+    "id": "BIOCON-IN",
+    "title": "Biocon and KLE • Bengaluru outreach study",
+    "url": "https://www.mdpi.com/2072-6694/15/16/4120",
+    "summary": "White-light smartphone screening study. The reported split includes 1,344 training, 412 validation and 422 test images. Another 440 test images came from untrained frontline health workers.",
+    "access": "Restricted institutional data. Authors consider requests subject to a data use agreement and ethical and legal requirements. No public dataset license established.",
+    "limitations": "Reference standard was specialist assessment. Do not treat the labels as uniform histopathology or assume the random split was patient-disjoint. Confirm identities across sets before testing."
+  },
+  {
+    "id": "PERADENIYA",
+    "title": "Peradeniya • Sri Lanka oral cavity images",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39002299/",
+    "summary": "3,000 mobile phone photographs from 714 patients. Includes healthy, benign, potentially malignant and cancer categories, clinical metadata and polygon annotations.",
+    "access": "Restricted release https://zenodo.org/records/10664056 • CC BY-NC-ND 4.0 and additional access conditions. No permission obtained.",
+    "limitations": "Histological confirmation varies by category. Individual specimen linkage and independence from previous cohorts require custodian confirmation.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "TMC-IN",
+    "title": "Tata Memorial Centre • Hospital research enquiry in Varanasi, India",
+    "url": "https://mpmmcc.tmc.gov.in/academics/clinical-research-secretariat",
+    "summary": "The MPMMCC and Homi Bhabha Cancer Hospital Clinical Research Secretariat supports collaborative studies. Ask about independent external validation of full-frame and cropped oral photographs for oral cancer research.",
+    "access": "Enquiry only. Ask for a local investigator and confirm the institutional ethics process at https://mpmmcc.tmc.gov.in/academics/ethics-committee before planning data collection.",
+    "limitations": "No partnership, eligible cohort, data access or photo reuse permission confirmed. Clinical use blocked.",
+    "clinicalUse": false
+  },
+  {
+    "id": "HKL-MY",
+    "title": "Hospital Kuala Lumpur • Hospital research enquiry in Malaysia",
+    "url": "https://hkl.moh.gov.my/en/about-us/department/medical-iii/clinical-support-directorate/clinical-research-center",
+    "summary": "Ask the Clinical Research Centre about a local investigator in Oral and Maxillofacial Surgery for independent external validation of oral cancer research involving smartphone photographs.",
+    "access": "Enquiry only. Confirm National Medical Research Register (NMRR) registration, ethics review, department and hospital approvals, and collaboration agreements with the research centre.",
+    "limitations": "No partnership, eligible cohort, data access or photo reuse permission confirmed. Clinical use blocked.",
+    "clinicalUse": false
+  }
+]

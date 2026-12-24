@@ -8,7 +8,7 @@ import Toast from './components/Toast';
 import DashboardLayout from './components/clinical/DashboardLayout';
 import PHCDashboard from './components/Dashboard/PHCDashboard';
 import SpecialistDashboard from './components/Dashboard/SpecialistDashboard';
-import DistrictAdminDashboard from './components/Dashboard/DistrictAdminDashboard';
+import CollectorDashboard from './components/Dashboard/CollectorDashboard';
 import SystemAdminDashboard from './components/Dashboard/SystemAdminDashboard';
 import DiagnosticCentreDashboard from './components/Dashboard/DiagnosticCentreDashboard';
 import CitizenPortalLayout from './components/citizen/CitizenPortalLayout';
@@ -30,6 +30,8 @@ import {
 import { changeEmployeePasswordAsync } from './services/employeeAuthService';
 import { syncPatientsFromServer } from './services/referralRoutingService';
 
+import { isDistrictRole } from '../shared/districtAccess.js';
+
 export default function App() {
   const [field, setField] = useState(() => window.location.hash === '#offline');
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function App() {
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
-  return field ? <FieldScreening /> : <Portal />;
+  return field && !isDistrictRole(getStoredSession()?.designation) ? <FieldScreening /> : <Portal />;
 }
 
 function Portal() {
@@ -105,7 +107,7 @@ function Portal() {
               setUser(res.user);
               if (res.viewMode) setViewMode(res.viewMode);
             }
-            if (res.userType !== 'demo') {
+            if (res.userType !== 'demo' && !isDistrictRole(res.user?.designation)) {
               syncPatientsFromServer().catch((error) => {
                 console.error('Unable to synchronize patient records:', error);
               });
@@ -146,6 +148,8 @@ function Portal() {
     if (user) {
       if (viewMode === 'specialist_dashboard') {
         title = 'Aarogya Drishti | Hospital Specialist (Cancer Care)';
+      } else if (viewMode === 'collector_dashboard') {
+        title = 'Aarogya Drishti | District Collector';
       } else if (viewMode === 'district_admin_dashboard') {
         title = 'Aarogya Drishti | District Health Office';
       } else if (viewMode === 'system_admin_dashboard') {
@@ -198,7 +202,7 @@ function Portal() {
               `Please sign in with your departmental credentials to join teleconsultation${roomParam ? ` (Room: ${roomParam})` : ''}.`
             );
           }
-        } else if (demoMode && roleParam) {
+        } else if (demoMode && roleParam && !isDistrictRole(user.designation)) {
           if (roleParam === 'specialist') handleSwitchDashboard('specialist_dashboard');
           else if (roleParam === 'patient') handleSwitchDashboard('patient');
           else if (roleParam === 'anm') handleSwitchDashboard('anm_portal');
@@ -238,6 +242,7 @@ function Portal() {
   };
 
   const handleSwitchDashboard = async (targetMode) => {
+    if (isDistrictRole(user?.designation)) return;
     if (!demoMode) {
       showToast('🔒 Strict Auth Active: Sign out and log in with that department’s credentials, or enable Demo Mode in the footer.');
       return;
@@ -427,7 +432,7 @@ function Portal() {
       rememberMe: Boolean(data.rememberMe),
       serverToken: data.serverToken || null,
     });
-    syncPatientsFromServer().catch(() => {});
+    if (!isDistrictRole(authEmp.designation)) syncPatientsFromServer().catch(() => {});
 
     if (data.passwordJustUpdated) {
       showToast(`🔐 Personal password saved! Welcome ${authEmp.name} (${authEmp.facility}).`);
@@ -484,7 +489,7 @@ function Portal() {
 
   // Floating Switcher: ONLY rendered when explicit Demo Mode is toggled ON
   const renderFloatingSwitcher = () => {
-    if (!demoMode) return null;
+    if (!demoMode || isDistrictRole(user?.designation)) return null;
 
     return (
       <div
@@ -708,11 +713,27 @@ function Portal() {
           <p role="status" aria-live="polite">
             {language === 'te' ? 'మీ సురక్షిత సెషన్‌ను ధృవీకరిస్తోంది…' : 'Verifying your secure session…'}
           </p>
-          <FieldEntry />
+          {!isDistrictRole(user?.designation) && <FieldEntry />}
         </main>
       );
     }
     if (authStatus !== 'verified' && authStatus !== 'demo') return null;
+    if (isDistrictRole(user.designation) || viewMode === 'district_admin_dashboard' || viewMode === 'collector_dashboard') {
+      return (
+        <>
+          <CollectorDashboard
+            currentUser={user}
+            language={language}
+            onToggleLanguage={toggleLanguage}
+            onLogout={handleLogout}
+            onChangePassword={() => setIsChangePwdOpen(true)}
+            onToast={showToast}
+          />
+          {renderChangePasswordModal()}
+          <Toast message={toast.message} visible={toast.visible} />
+        </>
+      );
+    }
 
     const renderProtectedPortal = () => {
     if (viewMode === 'phc_dashboard' || viewMode === 'oral_screening') {
@@ -738,24 +759,6 @@ function Portal() {
         <div style={{ position: 'relative' }}>
           {renderFloatingSwitcher()}
           <SpecialistDashboard
-            user={user}
-            demoMode={demoMode}
-            onToast={showToast}
-            onSwitchDashboard={handleSwitchDashboard}
-            onLogout={handleLogout}
-            onChangePassword={() => setIsChangePwdOpen(true)}
-          />
-          {renderChangePasswordModal()}
-          <Toast message={toast.message} visible={toast.visible} />
-        </div>
-      );
-    }
-
-    if (viewMode === 'district_admin_dashboard') {
-      return (
-        <div style={{ position: 'relative' }}>
-          {renderFloatingSwitcher()}
-          <DistrictAdminDashboard
             user={user}
             demoMode={demoMode}
             onToast={showToast}

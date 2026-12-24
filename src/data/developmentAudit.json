@@ -1,0 +1,163 @@
+{
+  "folds": [
+    {
+      "MobileNet linear": 0.727129859387924,
+      "Two-backbone linear ensemble": 0.727129859387924,
+      "Combined RBF SVM": 0.5598014888337469
+    },
+    {
+      "MobileNet linear": 0.5577192982456141,
+      "Two-backbone linear ensemble": 0.604561403508772,
+      "Combined RBF SVM": 0.5026315789473684
+    },
+    {
+      "MobileNet linear": 0.5749501688158484,
+      "Two-backbone linear ensemble": 0.5856431951619683,
+      "Combined RBF SVM": 0.4929992271081642
+    },
+    {
+      "MobileNet linear": 0.7346453036108208,
+      "Two-backbone linear ensemble": 0.7321055381400209,
+      "Combined RBF SVM": 0.5318123766399628
+    },
+    {
+      "MobileNet linear": 0.5120490620490621,
+      "Two-backbone linear ensemble": 0.4986291486291486,
+      "Combined RBF SVM": 0.39473304473304477
+    }
+  ],
+  "results": {
+    "MobileNet linear": {
+      "images": 1741,
+      "groups": 224,
+      "classes": [
+        1542,
+        120,
+        79,
+        0
+      ],
+      "persons": [
+        223,
+        74,
+        38,
+        0
+      ],
+      "matrix": [
+        [
+          1212,
+          211,
+          119,
+          0
+        ],
+        [
+          39,
+          45,
+          36,
+          0
+        ],
+        [
+          5,
+          18,
+          56,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "balanced": 0.6232843257975011,
+      "accuracy": 0.7541642734060885
+    },
+    "Two-backbone linear ensemble": {
+      "images": 1741,
+      "groups": 224,
+      "classes": [
+        1542,
+        120,
+        79,
+        0
+      ],
+      "persons": [
+        223,
+        74,
+        38,
+        0
+      ],
+      "matrix": [
+        [
+          1232,
+          214,
+          96,
+          0
+        ],
+        [
+          41,
+          47,
+          32,
+          0
+        ],
+        [
+          6,
+          19,
+          54,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "balanced": 0.6247244523250531,
+      "accuracy": 0.7656519241815049
+    },
+    "Combined RBF SVM": {
+      "images": 1741,
+      "groups": 224,
+      "classes": [
+        1542,
+        120,
+        79,
+        0
+      ],
+      "persons": [
+        223,
+        74,
+        38,
+        0
+      ],
+      "matrix": [
+        [
+          1505,
+          22,
+          15,
+          0
+        ],
+        [
+          87,
+          22,
+          11,
+          0
+        ],
+        [
+          35,
+          17,
+          27,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "balanced": 0.5003702244331708,
+      "accuracy": 0.8925904652498564
+    }
+  }
+}

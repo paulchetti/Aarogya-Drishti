@@ -19,6 +19,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
   const [filter, setFilter] = useState('upcoming');
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState('');
+  const [bookingError,setBookingError] = useState('');
   const [clinicInfo, setClinicInfo] = useState(null);
   const [consultations, setConsultations] = useState([]);
   const [availableDoctors, setAvailableDoctors] = useState([]);
@@ -26,14 +27,14 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [consultMode, setConsultMode] = useState('Video Teleconsult');
   const [consultDate, setConsultDate] = useState(new Date().toISOString().slice(0, 10));
-  const [consultSlot, setConsultSlot] = useState('10:30 AM');
+  const [consultSlot, setConsultSlot] = useState('10:30');
   const [consultReason, setConsultReason] = useState('');
 
   const loadConsultData = async () => {
     try {
       const [schedRes, dirRes] = await Promise.all([
         fetchSchedules().catch(() => ({ slots: [] })),
-        fetchCallDirectory().catch(() => []),
+        fetchCallDirectory('',patient?.id).catch(() => []),
       ]);
 
       const rawContacts = Array.isArray(dirRes) ? dirRes : (dirRes?.contacts || dirRes?.users || []);
@@ -43,9 +44,8 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
           id: u.id,
           name: u.name,
           title: u.roleLabel || u.role,
-          specialty: u.facility || 'ITDA Paderu Clinical Hub',
-          facility: u.facility || 'G. Madugula PHC',
-          slots: ['09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM'],
+          specialty: u.roleLabel || u.role,
+          facility: u.facility || '',
         }));
       setAvailableDoctors(clinicians);
       if (clinicians.length && !selectedDoctorId) {
@@ -53,18 +53,20 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
       }
 
       const rawSlots = schedRes?.slots || [];
-      const mapped = rawSlots.map((s) => ({
+      const mapped = rawSlots.filter(s=>s.patientId && s.patientId===patient?.id).map((s) => ({
         id: s.id,
         doctor: s.clinicianName,
         title: s.specialty,
         specialty: s.facility,
         date: s.slotDate,
         time: s.slotTime,
-        mode: s.specialty?.toLowerCase().includes('clinic') ? 'In-Clinic Physical' : 'Video Teleconsult',
+        mode: s.consultType==='home_followup' ? 'Home visit' :
+          s.consultType==='in_clinic' ? 'In-Clinic Physical' :
+          s.consultType==='teleconsult' ? 'Video Teleconsult' : 'Appointment',
         status: s.status === 'booked' ? 'Confirmed' : s.status === 'completed' ? 'Completed' : 'Available',
         reason: s.patientName ? `Booked for ${s.patientName}` : `${s.specialty} • Open OPD Slot`,
         patientName: s.patientName || patient?.name || currentUser?.name || 'Citizen Patient',
-        isLiveNow: Boolean(schedRes?.onCall) && s.status === 'booked',
+        isLiveNow: false,
       }));
       setConsultations(mapped);
     } catch (e) {
@@ -78,12 +80,15 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
 
   const handleBookConsultation = async (e) => {
     e.preventDefault();
-    const doc = availableDoctors.find((d) => d.id === selectedDoctorId) || availableDoctors[0];
+    const doc = availableDoctors.find((d) => d.id === selectedDoctorId);
+    if (!doc || !patient?.id) return setBookingError('Select a linked patient and clinician.');
+    setBookingError('');
     const bookedRes = await bookConsultationSlot({
       patientId: patient?.id || '',
       patientName: patient?.name || currentUser?.name || 'Citizen Patient',
-      clinicianName: doc?.name || 'Dr. Sandeep Kumar',
-      facility: doc?.facility || 'G. Madugula PHC',
+      clinicianId: doc.id,
+      clinicianName: doc.name,
+      facility: doc.facility,
       slotDate: consultDate,
       slotTime: consultSlot,
       consultType: consultMode.includes('Video') ? 'teleconsult' : 'in_clinic',
@@ -98,7 +103,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
       );
       setTimeout(() => setBookingSuccess(''), 5000);
       await loadConsultData();
-    }
+    } else setBookingError(bookedRes?.message || 'The appointment was not saved.');
   };
 
   const filteredConsultations = consultations.filter((c) => {
@@ -265,7 +270,7 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
                     }
                   >
                     <Video size={16} />
-                    <span>{c.isLiveNow ? 'Join Live Consultation Now' : 'Join Video Room'}</span>
+                    <span>Open consultation lobby</span>
                   </button>
                 )}
 
@@ -393,16 +398,13 @@ export default function ScheduledConsultationsView({ onStartTeleconsult, patient
                 </div>
 
                 <div className="form-group">
-                  <label>Available Time Slot *</label>
-                  <select
+                  <label>Appointment time *</label>
+                  <input type="time" required
                     className="form-control"
                     value={consultSlot}
                     onChange={(e) => setConsultSlot(e.target.value)}
-                  >
-                    {(availableDoctors.find((d) => d.id === selectedDoctorId)?.slots || ['09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM']).map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
+                  />
+                  {bookingError && <p role="alert">{bookingError}</p>}
                 </div>
               </div>
 

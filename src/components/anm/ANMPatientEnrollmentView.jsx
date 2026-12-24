@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import AadhaarAccess from '../AadhaarAccess';
 import {
   registerPatient,
   staffCatchment,
@@ -46,7 +47,6 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
     age: '',
     dob: '',
     phone: '',
-    aadhaar: '',
     mandal: catchment?.mandal || 'Paderu',
     hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
     vulnerability: 'General BPL',
@@ -126,7 +126,6 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         age: parseInt(formData.age, 10),
         dob: formData.dob,
         contact: formData.phone,
-        aadhaar: formData.aadhaar || '',
         vulnerability: formData.vulnerability,
         habitation: formData.hamlet,
         village: formData.hamlet,
@@ -195,7 +194,6 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         age: '',
         dob: '',
         phone: '',
-        aadhaar: '',
         mandal: catchment?.mandal || 'Paderu',
         hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
         vulnerability: 'General BPL',
@@ -322,10 +320,13 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
               Step 1: Citizen Demographic &amp; Household Profile
             </h4>
             <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-              Enter full Aadhaar or local verification details
+              Enter details manually or use optional verified sharing.
             </span>
           </div>
         </div>
+
+        <AadhaarAccess mode="enroll" catchment={catchment}
+          onApply={fields => setFormData(prev => ({ ...prev, ...fields }))} />
 
         {formError && (
           <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '0.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -407,21 +408,6 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
               onChange={handleInputChange}
               placeholder="10-digit Mobile"
               required
-              style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-              Aadhaar Number (12 Digits)
-            </label>
-            <input
-              type="text"
-              name="aadhaar"
-              maxLength={12}
-              value={formData.aadhaar}
-              onChange={handleInputChange}
-              placeholder="XXXX XXXX XXXX"
               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
             />
           </div>

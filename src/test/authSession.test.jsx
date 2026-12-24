@@ -56,10 +56,25 @@ describe('authentication behavior', () => {
     expect(authenticateEmployeeAsync).not.toHaveBeenCalled();
   });
 
+  it('submits the District Collector designation through staff authentication', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const collector = { designation: 'collector', name: 'Trial Collector' };
+    authenticateEmployeeAsync.mockResolvedValueOnce({ success: true, user: collector, token: 'collector-token' });
+    render(<LanguageProvider><LoginForm onSubmit={submit} /></LanguageProvider>);
+    await user.selectOptions(screen.getByLabelText('Designation'), 'collector');
+    await user.type(screen.getByLabelText('Username'), 'collector.asr.trial');
+    await user.type(screen.getByLabelText('Password'), 'synthetic-test');
+    await user.click(screen.getByRole('button', { name: /Log in securely/i }));
+    expect(authenticateEmployeeAsync).toHaveBeenCalledWith('collector', 'collector.asr.trial', 'synthetic-test', expect.any(Boolean));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ authenticatedEmployee: collector, serverToken: 'collector-token' }));
+  });
+
   it.each([
     ['phc_officer', 'phc_dashboard'],
     ['specialist', 'specialist_dashboard'],
     ['district_admin', 'district_admin_dashboard'],
+    ['collector', 'collector_dashboard'],
     ['system_admin', 'system_admin_dashboard'],
     ['anm', 'anm_portal'],
     ['citizen', 'patient'],
@@ -89,6 +104,15 @@ describe('authentication behavior', () => {
     expect(sessionStorage.getItem('aarogya_active_session_v2')).toBeNull();
     expect(localStorage.getItem('aarogya_active_session_v2')).toBeNull();
     expect(apiMocks.setSessionVerificationStatus).toHaveBeenLastCalledWith('unverified');
+  });
+
+  it.each(['district_admin', 'collector'])('keeps %s out of clinical sync on login and reload', async designation => {
+    const user = { id: 'district-test', designation };
+    saveSession({ userType: 'employee', userId: user.id, designation, serverToken: 'trial' });
+    expect(apiMocks.setSessionVerificationStatus).toHaveBeenLastCalledWith('district', user.id);
+    apiMocks.apiRequest.mockResolvedValueOnce({ ok: true, data: { success: true, userType: 'employee', user } });
+    await verifySessionWithServer();
+    expect(apiMocks.setSessionVerificationStatus).toHaveBeenLastCalledWith('district', user.id);
   });
 
   it('does not treat an unverified login as an authenticated session', () => {

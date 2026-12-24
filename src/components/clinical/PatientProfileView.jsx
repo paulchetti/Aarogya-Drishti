@@ -4,7 +4,6 @@ import OfflineOralReport from '../common/OfflineOralReport';
 import {
   ArrowLeft,
   Phone,
-  MessageSquare,
   Copy,
   Check,
   Calendar,
@@ -18,7 +17,10 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
-import { logNavigationContact, initiateSpecialistReferral } from '../../services/referralRoutingService';
+import { initiateSpecialistReferral } from '../../services/referralRoutingService';
+import VisitHistory from './VisitHistory';
+import CarePath from './CarePath';
+import PrescriptionActions from './PrescriptionActions';
 import {
   fetchEhrDocuments,
   uploadEhrDocument,
@@ -31,7 +33,7 @@ import {
   requestPatientUpdate,
 } from '../../services/workflowService';
 import { cachePatientRecordFromServer } from '../../services/referralRoutingService';
-import { resolveMediaUrl } from '../../services/apiClient';
+import { apiRequest, resolveMediaUrl } from '../../services/apiClient';
 import SynopticReport from '../common/SynopticReport';
 import {printReport} from '../common/ReportPrint';
 
@@ -72,6 +74,7 @@ export default function PatientProfileView({
 }) {
   const { language } = useLanguage();
   const [activeTab, setActiveTab] = useState('Overview');
+  const [pathRevision, setPathRevision] = useState(0);
   const [copied, setCopied] = useState(false);
   const [actionBanner, setActionBanner] = useState('');
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -81,6 +84,8 @@ export default function PatientProfileView({
   const [chartWindow, setChartWindow] = useState('6m');
   const [milestoneFilter, setMilestoneFilter] = useState('Overall Care');
   const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [bookableTasks, setBookableTasks] = useState([]);
+  const [followupId, setFollowupId] = useState('');
   const [scheduleDate, setScheduleDate] = useState(getLocalDateValue);
   const [scheduleTime, setScheduleTime] = useState('');
   const [scheduleType, setScheduleType] = useState('in_clinic');
@@ -93,7 +98,8 @@ export default function PatientProfileView({
   const [isSavingClinicalAction, setIsSavingClinicalAction] = useState(false);
 
   const [ehrDocs, setEhrDocs] = useState([]);
-  const [rxList, setRxList] = useState([]);
+  const [loadedOrders, setRxList] = useState([]);
+  const rxList = loadedOrders.filter(rx => rx.patientId === patient?.id);
   const [patientLabs, setPatientLabs] = useState([]);
   const [patientAppointments, setPatientAppointments] = useState(
     Array.isArray(patient?.appointments) ? patient.appointments : []
@@ -123,6 +129,25 @@ export default function PatientProfileView({
   const resolvedId = srcPatient.id || '';
   const isCitizenView = currentUser?.userType === 'citizen' ||
     String(currentUser?.role || '').toLowerCase().includes('citizen');
+
+  useEffect(() => {
+    setFollowupId('');
+    setBookableTasks([]);
+    if (!showScheduleForm || isCitizenView || !resolvedId) return;
+    let active = true;
+    apiRequest(`/workflow/followups?patientId=${encodeURIComponent(resolvedId)}`)
+      .then(({ ok, data }) => {
+        if (!active) return;
+        if (!ok || !data?.success) throw new Error();
+        setBookableTasks((data.followups || []).filter((task) =>
+          task.patientId === resolvedId && task.status === 'pending' && !task.slotId
+        ));
+      })
+      .catch(() => {
+        if (active) setScheduleError('Follow-ups unavailable. Close and reopen to retry before linking a task.');
+      });
+    return () => { active = false; };
+  }, [showScheduleForm, resolvedId, isCitizenView]);
 
   useEffect(() => {
     setPatientAppointments(srcPatientAppointments(patient));
@@ -351,16 +376,6 @@ export default function PatientProfileView({
     setTimeout(() => setActionBanner(''), 5000);
   };
 
-  const handleSendSmsReminder = () => {
-    logNavigationContact(p.id, {
-      mode: 'Telugu Appointment SMS Reminder',
-      outcome: `Dispatched Telugu SMS follow-up reminder to ${p.phone}`,
-      clinicianSignature: currentUser?.name || 'Attending Clinician',
-    });
-    setActionBanner(`SMS appointment reminder logged & queued for ${p.name} (${p.phone}).`);
-    setTimeout(() => setActionBanner(''), 3500);
-  };
-
   const handleScheduleVisitClick = () => {
     if (isCitizenView) {
       onScheduleVisit?.();
@@ -376,6 +391,7 @@ export default function PatientProfileView({
     setIsScheduling(true);
     const result = await bookConsultationSlot({
       patientId: p.id,
+      ...(followupId ? { followupId } : {}),
       patientName: p.name,
       clinicianName: currentUser?.name || doctorName,
       facility: currentUser?.facility || p.catchmentPhc,
@@ -394,6 +410,7 @@ export default function PatientProfileView({
       : patientAppointments));
     if (result.patient) cachePatientRecordFromServer(result.patient);
     setShowScheduleForm(false);
+    setPathRevision(n => n + 1);
     setActionBanner(`Visit scheduled for ${result.appointment?.slotDate || scheduleDate} at ${result.appointment?.slotTime || scheduleTime}.`);
     setTimeout(() => setActionBanner(''), 5000);
   };
@@ -589,6 +606,19 @@ export default function PatientProfileView({
                 Reason (optional)
                 <input value={scheduleReason} onChange={(event) => setScheduleReason(event.target.value)} maxLength={240} />
               </label>
+              {bookableTasks.length > 0 && (
+                <label style={{ display: 'grid', gap: '6px', color: '#475569', fontSize: '0.8rem', fontWeight: 700 }}>
+                  Link pending follow-up
+                  <select value={followupId} onChange={(event) => setFollowupId(event.target.value)}>
+                    <option value="">No linked task</option>
+                    {bookableTasks.map((task) => (
+                      <option key={task.id} value={task.id}>
+                        {task.category} · {task.dueDate || 'Date unconfirmed'} · {task.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             {scheduleError && <p role="alert" style={{ margin: '12px 0 0', color: '#b91c1c', fontSize: '0.82rem', fontWeight: 700 }}>{scheduleError}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' }}>
@@ -650,15 +680,6 @@ export default function PatientProfileView({
                 title="Direct Telehealth Video/Audio Call"
               >
                 <Phone size={17} />
-              </button>
-
-              <button
-                type="button"
-                className="pp-action-icon-btn"
-                title="Send WhatsApp / SMS Clinical Reminder"
-                onClick={handleSendSmsReminder}
-              >
-                <MessageSquare size={17} />
               </button>
 
               <button
@@ -1521,7 +1542,7 @@ export default function PatientProfileView({
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b' }}>PHASE 3 • LAB &amp; RX</span>
                     <h4 style={{ margin: '6px 0', fontSize: '14px' }}>Pathology &amp; Prescriptions</h4>
                     <span style={{ color: '#2563eb', fontSize: '12px', fontWeight: 700 }}>
-                      {patientLabs.length} Lab Order(s) • {rxList.length} Active Rx
+                      {patientLabs.length} Lab Order(s) • {rxList.length} Prescription(s)
                     </span>
                   </div>
                 </div>
@@ -1531,6 +1552,10 @@ export default function PatientProfileView({
             {/* TAB CONTENT 3: VISITS & LONGITUDINAL TIMELINE */}
             {activeTab === 'Visits' && (
               <div className="pp-card">
+                {resolvedId && <CarePath patientId={resolvedId} refreshKey={pathRevision} />}
+                {resolvedId && <VisitHistory key={resolvedId} patientId={resolvedId} prescriptions={rxList}
+                  onChange={() => setPathRevision(n => n + 1)}
+                  patient={srcPatient} labs={patientLabs} documents={ehrDocs} />}
                 <h3 className="pp-card-title" style={{ marginBottom: '16px' }}>
                   Clinical Encounters, Appointments &amp; Outreach ({(srcPatient.timeline?.length || 0) + patientAppointments.length + clinicalNotes.length})
                 </h3>
@@ -1546,6 +1571,7 @@ export default function PatientProfileView({
                         {appointment.tokenNumber ? ` • ${appointment.tokenNumber}` : ''}
                       </div>
                       {appointment.reason && <div style={{ marginTop: '4px', fontSize: '12px', color: '#475569' }}>Reason: {appointment.reason}</div>}
+                      {appointment.followupId && <div>Linked follow-up {appointment.followupId}</div>}
                     </div>
                   ))}
                   {clinicalNotes.map((note, index) => (
@@ -1814,8 +1840,11 @@ export default function PatientProfileView({
                         {rx.dosage} • {rx.frequency} ({rx.duration})
                       </div>
                       <div style={{ fontSize: '10.5px', color: '#64748b', marginTop: '4px' }}>
-                        Signed: {rx.prescribedBy} • Status: <strong>{rx.status}</strong>
+                        Prescriber: {rx.prescribedBy || 'Not recorded'} • Status: <strong>{rx.status}</strong>
+                        {' • '}Refills remaining {rx.refillsRemaining ?? 'not recorded'}
                       </div>
+                      <PrescriptionActions key={rx.events?.[0]?.seq || 0} order={rx} orders={rxList}
+                        onRefresh={async () => setRxList(await fetchPrescriptions(resolvedId))} />
                     </div>
                   ))}
 

@@ -2,10 +2,14 @@ import {dictionary as d, classes, check} from './dictionary.ts'
 import type {Intake, Vision, Tier} from './types.ts'
 
 export function evaluateScreening(intake: Intake, vision?: Vision) {
-  check(intake && d.sub_sites.some(s=>s.id===intake.site) && d.lesion_types.some(l=>l.id===intake.lesion))
+  // A nested vision result would otherwise be overwritten by the optional
+  // second argument, silently dropping RF08. Reject misplaced fields.
+  check(intake && Object.keys(intake).every(key =>
+    ['site','lesion','habits','ulcerDays','openingMm','neckLump','swallowingDifficulty'].includes(key)))
+  check(d.sub_sites.some(s=>s.id===intake.site) && d.lesion_types.some(l=>l.id===intake.lesion))
   const {habits, ulcerDays, openingMm, neckLump, swallowingDifficulty} = intake
   check(Array.isArray(habits) && habits.length<=d.risk_factors.length &&
-    habits.every(h=>d.risk_factors.some(f=>f.id===h)) && new Set(habits).size===habits.length)
+    [...habits].every(h=>d.risk_factors.some(f=>f.id===h)) && new Set(habits).size===habits.length)
   check(Number.isSafeInteger(ulcerDays) && ulcerDays>=0 && Number.isFinite(openingMm) &&
     openingMm>=0 && openingMm<=100 && typeof neckLump==='boolean' && typeof swallowingDifficulty==='boolean')
   check(vision===undefined || (vision && classes.includes(vision.classification) &&

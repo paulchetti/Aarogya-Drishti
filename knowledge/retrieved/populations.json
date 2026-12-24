@@ -1,0 +1,1523 @@
+[
+  {
+    "id": "GCO004",
+    "country": "Afghanistan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 602,
+    "deaths": 340,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/4-afghanistan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO008",
+    "country": "Albania",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 107,
+    "deaths": 38,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/8-albania-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO012",
+    "country": "Algeria",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 424,
+    "deaths": 207,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/12-algeria-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO024",
+    "country": "Angola",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 634,
+    "deaths": 400,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/24-angola-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO032",
+    "country": "Argentina",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1341,
+    "deaths": 593,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/32-argentina-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO051",
+    "country": "Armenia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 62,
+    "deaths": 24,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/51-armenia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO036",
+    "country": "Australia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2813,
+    "deaths": 533,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/36-australia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO040",
+    "country": "Austria",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 627,
+    "deaths": 252,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/40-austria-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO031",
+    "country": "Azerbaijan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 85,
+    "deaths": 27,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/31-azerbaijan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO044",
+    "country": "Bahamas",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 6,
+    "deaths": 4,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/44-bahamas-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO048",
+    "country": "Bahrain",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 26,
+    "deaths": 14,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/48-bahrain-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO050",
+    "country": "Bangladesh",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 14889,
+    "deaths": 9210,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/50-bangladesh-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO052",
+    "country": "Barbados",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 7,
+    "deaths": 6,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/52-barbados-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO056",
+    "country": "Belgium",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 962,
+    "deaths": 221,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/56-belgium-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO084",
+    "country": "Belize",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 0,
+    "deaths": 0,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/84-belize-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO204",
+    "country": "Benin",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 106,
+    "deaths": 62,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/204-benin-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO072",
+    "country": "Botswana",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 69,
+    "deaths": 40,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/72-botswana-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO076",
+    "country": "Brazil",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 11621,
+    "deaths": 4818,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/76-brazil-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO100",
+    "country": "Bulgaria",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 419,
+    "deaths": 198,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/100-bulgaria-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO854",
+    "country": "Burkina Faso",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 291,
+    "deaths": 187,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/854-burkina-faso-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO108",
+    "country": "Burundi",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 97,
+    "deaths": 61,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/108-burundi-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO116",
+    "country": "Cambodia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 527,
+    "deaths": 340,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/116-cambodia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO120",
+    "country": "Cameroon",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 216,
+    "deaths": 144,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/120-cameroon-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO124",
+    "country": "Canada",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 3619,
+    "deaths": 806,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/124-canada-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO132",
+    "country": "Cape Verde",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 14,
+    "deaths": 11,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/132-cape-verde-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO140",
+    "country": "Central African Republic",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 30,
+    "deaths": 18,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/140-central-african-republic-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO148",
+    "country": "Chad",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 247,
+    "deaths": 146,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/148-chad-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO152",
+    "country": "Chile",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 255,
+    "deaths": 153,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/152-chile-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO156",
+    "country": "China",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 39438,
+    "deaths": 20699,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/156-china-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO170",
+    "country": "Colombia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1103,
+    "deaths": 446,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/170-colombia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO174",
+    "country": "Comoros",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 5,
+    "deaths": 4,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/174-comoros-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO188",
+    "country": "Costa Rica",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 118,
+    "deaths": 47,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/188-costa-rica-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO191",
+    "country": "Croatia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 308,
+    "deaths": 160,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/191-croatia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO192",
+    "country": "Cuba",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 736,
+    "deaths": 415,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/192-cuba-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO196",
+    "country": "Cyprus",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 58,
+    "deaths": 17,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/196-cyprus-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO203",
+    "country": "Czechia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 884,
+    "deaths": 400,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/203-czechia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO208",
+    "country": "Denmark",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 510,
+    "deaths": 146,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/208-denmark-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO262",
+    "country": "Djibouti",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 15,
+    "deaths": 8,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/262-djibouti-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO214",
+    "country": "Dominican Republic",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 169,
+    "deaths": 91,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/214-dominican-republic-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO218",
+    "country": "Ecuador",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 192,
+    "deaths": 107,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/218-ecuador-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO818",
+    "country": "Egypt",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1644,
+    "deaths": 791,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/818-egypt-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO222",
+    "country": "El Salvador",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 93,
+    "deaths": 49,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/222-el-salvador-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO226",
+    "country": "Equatorial Guinea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 19,
+    "deaths": 12,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/226-equatorial-guinea-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO232",
+    "country": "Eritrea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 41,
+    "deaths": 26,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/232-eritrea-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO233",
+    "country": "Estonia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 109,
+    "deaths": 50,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/233-estonia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO748",
+    "country": "Eswatini",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 7,
+    "deaths": 6,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/748-eswatini-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO231",
+    "country": "Ethiopia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 865,
+    "deaths": 557,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/231-ethiopia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO242",
+    "country": "Fiji",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 26,
+    "deaths": 7,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/242-fiji-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO246",
+    "country": "Finland",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 454,
+    "deaths": 135,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/246-finland-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO250",
+    "country": "France Metropolitan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 6423,
+    "deaths": 1570,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/250-france-metropolitan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO258",
+    "country": "French Polynesia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 16,
+    "deaths": 4,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/258-french-polynesia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO266",
+    "country": "Gabon",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 22,
+    "deaths": 15,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/266-gabon-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO268",
+    "country": "Georgia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 171,
+    "deaths": 77,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/268-georgia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO276",
+    "country": "Germany",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 7077,
+    "deaths": 2379,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/276-germany-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO288",
+    "country": "Ghana",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 268,
+    "deaths": 167,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/288-ghana-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO300",
+    "country": "Greece",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 675,
+    "deaths": 216,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/300-greece-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO316",
+    "country": "Guam",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 4,
+    "deaths": 0,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/316-guam-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO320",
+    "country": "Guatemala",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 107,
+    "deaths": 56,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/320-guatemala-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO324",
+    "country": "Guinea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 0,
+    "deaths": 0,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/324-guinea-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO624",
+    "country": "Guinea Bissau",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 6,
+    "deaths": 5,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/624-guinea-bissau-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO328",
+    "country": "Guyana",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 14,
+    "deaths": 6,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/328-guyana-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO332",
+    "country": "Haiti",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 93,
+    "deaths": 27,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/332-haiti-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO348",
+    "country": "Hungary",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1072,
+    "deaths": 495,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/348-hungary-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO352",
+    "country": "Iceland",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 28,
+    "deaths": 4,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/352-iceland-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO356",
+    "country": "India",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 205878,
+    "deaths": 86307,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/356-india-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO360",
+    "country": "Indonesia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 4745,
+    "deaths": 2872,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/360-indonesia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO364",
+    "country": "Iran",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1619,
+    "deaths": 977,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/364-iran-islamic-republic-of-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO368",
+    "country": "Iraq",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 258,
+    "deaths": 150,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/368-iraq-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO372",
+    "country": "Ireland",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 294,
+    "deaths": 92,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/372-ireland-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO376",
+    "country": "Israel",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 291,
+    "deaths": 76,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/376-israel-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO380",
+    "country": "Italy",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 4686,
+    "deaths": 1659,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/380-italy-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO388",
+    "country": "Jamaica",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 32,
+    "deaths": 13,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/388-jamaica-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO392",
+    "country": "Japan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 12317,
+    "deaths": 4001,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/392-japan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO400",
+    "country": "Jordan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 59,
+    "deaths": 19,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/400-jordan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO398",
+    "country": "Kazakhstan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 390,
+    "deaths": 238,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/398-kazakhstan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO404",
+    "country": "Kenya",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 882,
+    "deaths": 535,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/404-kenya-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO414",
+    "country": "Kuwait",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 64,
+    "deaths": 30,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/414-kuwait-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO417",
+    "country": "Kyrgyzstan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 129,
+    "deaths": 78,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/417-kyrgyzstan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO418",
+    "country": "Laos",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 203,
+    "deaths": 120,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/418-lao-peoples-democratic-republic-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO428",
+    "country": "Latvia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 146,
+    "deaths": 97,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/428-latvia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO422",
+    "country": "Lebanon",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 106,
+    "deaths": 47,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/422-lebanon-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO426",
+    "country": "Lesotho",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 17,
+    "deaths": 11,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/426-lesotho-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO434",
+    "country": "Libya",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 80,
+    "deaths": 42,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/434-libya-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO440",
+    "country": "Lithuania",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 227,
+    "deaths": 127,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/440-lithuania-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO442",
+    "country": "Luxembourg",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 18,
+    "deaths": 6,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/442-luxembourg-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO450",
+    "country": "Madagascar",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 267,
+    "deaths": 189,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/450-madagascar-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO454",
+    "country": "Malawi",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 154,
+    "deaths": 85,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/454-malawi-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO458",
+    "country": "Malaysia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 791,
+    "deaths": 514,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/458-malaysia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO462",
+    "country": "Maldives",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 43,
+    "deaths": 29,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/462-maldives-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO466",
+    "country": "Mali",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 261,
+    "deaths": 168,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/466-mali-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO470",
+    "country": "Malta",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 36,
+    "deaths": 11,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/470-malta-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO478",
+    "country": "Mauritania",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 40,
+    "deaths": 24,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/478-mauritania-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO480",
+    "country": "Mauritius",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 57,
+    "deaths": 30,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/480-mauritius-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO484",
+    "country": "Mexico",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1526,
+    "deaths": 748,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/484-mexico-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO496",
+    "country": "Mongolia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 47,
+    "deaths": 16,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/496-mongolia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO499",
+    "country": "Montenegro",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 55,
+    "deaths": 16,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/499-montenegro-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO504",
+    "country": "Morocco",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 480,
+    "deaths": 292,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/504-morocco-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO508",
+    "country": "Mozambique",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 242,
+    "deaths": 157,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/508-mozambique-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO104",
+    "country": "Myanmar",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 3689,
+    "deaths": 2313,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/104-myanmar-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO516",
+    "country": "Namibia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 131,
+    "deaths": 88,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/516-namibia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO524",
+    "country": "Nepal",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1369,
+    "deaths": 843,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/524-nepal-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO540",
+    "country": "New Caledonia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 17,
+    "deaths": 3,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/540-new-caledonia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO554",
+    "country": "New Zealand",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 402,
+    "deaths": 100,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/554-new-zealand-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO558",
+    "country": "Nicaragua",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 63,
+    "deaths": 31,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/558-nicaragua-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO562",
+    "country": "Niger",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 313,
+    "deaths": 201,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/562-niger-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO566",
+    "country": "Nigeria",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2033,
+    "deaths": 1268,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/566-nigeria-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO408",
+    "country": "North Korea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 345,
+    "deaths": 218,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/408-korea-democratic-peoples-republic-of-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO807",
+    "country": "North Macedonia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 93,
+    "deaths": 35,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/807-north-macedonia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO578",
+    "country": "Norway",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 477,
+    "deaths": 94,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/578-norway-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO512",
+    "country": "Oman",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 93,
+    "deaths": 39,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/512-oman-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO586",
+    "country": "Pakistan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 9474,
+    "deaths": 5764,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/586-pakistan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO591",
+    "country": "Panama",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 82,
+    "deaths": 33,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/591-panama-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO598",
+    "country": "Papua New Guinea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1414,
+    "deaths": 851,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/598-papua-new-guinea-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO600",
+    "country": "Paraguay",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 127,
+    "deaths": 73,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/600-paraguay-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO604",
+    "country": "Peru",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1098,
+    "deaths": 295,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/604-peru-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO608",
+    "country": "Philippines",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1633,
+    "deaths": 1004,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/608-philippines-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO616",
+    "country": "Poland",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2894,
+    "deaths": 1759,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/616-poland-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO620",
+    "country": "Portugal",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1240,
+    "deaths": 431,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/620-portugal-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO630",
+    "country": "Puerto Rico",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 313,
+    "deaths": 193,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/630-puerto-rico-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO634",
+    "country": "Qatar",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 49,
+    "deaths": 22,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/634-qatar-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO642",
+    "country": "Romania",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2035,
+    "deaths": 916,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/642-romania-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO643",
+    "country": "Russian Federation",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 11240,
+    "deaths": 5001,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/643-russian-federation-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO646",
+    "country": "Rwanda",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 105,
+    "deaths": 67,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/646-rwanda-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO662",
+    "country": "Saint Lucia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2,
+    "deaths": 1,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/662-saint-lucia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO882",
+    "country": "Samoa",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2,
+    "deaths": 1,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/882-samoa-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO678",
+    "country": "Sao Tome And Principe",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 0,
+    "deaths": 0,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/678-sao-tome-and-principe-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO682",
+    "country": "Saudi Arabia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 420,
+    "deaths": 182,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/682-saudi-arabia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO686",
+    "country": "Senegal",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 96,
+    "deaths": 61,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/686-senegal-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO688",
+    "country": "Serbia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 688,
+    "deaths": 266,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/688-serbia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO694",
+    "country": "Sierra Leone",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 73,
+    "deaths": 41,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/694-sierra-leone-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO702",
+    "country": "Singapore",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 176,
+    "deaths": 53,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/702-singapore-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO703",
+    "country": "Slovakia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 588,
+    "deaths": 297,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/703-slovakia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO705",
+    "country": "Slovenia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 168,
+    "deaths": 34,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/705-slovenia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO090",
+    "country": "Solomon Islands",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 14,
+    "deaths": 6,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/90-solomon-islands-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO706",
+    "country": "Somalia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 173,
+    "deaths": 114,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/706-somalia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO710",
+    "country": "South Africa",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1235,
+    "deaths": 625,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/710-south-africa-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO410",
+    "country": "South Korea",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1909,
+    "deaths": 658,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/410-korea-republic-of-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO728",
+    "country": "South Sudan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 133,
+    "deaths": 85,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/728-south-sudan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO724",
+    "country": "Spain",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 4455,
+    "deaths": 1283,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/724-spain-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO144",
+    "country": "Sri Lanka",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2457,
+    "deaths": 1601,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/144-sri-lanka-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO729",
+    "country": "Sudan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 766,
+    "deaths": 456,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/729-sudan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO740",
+    "country": "Suriname",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 18,
+    "deaths": 8,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/740-suriname-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO752",
+    "country": "Sweden",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 885,
+    "deaths": 211,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/752-sweden-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO756",
+    "country": "Switzerland",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 784,
+    "deaths": 221,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/756-switzerland-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO760",
+    "country": "Syrian Arab Republic",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 186,
+    "deaths": 110,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/760-syrian-arab-republic-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO762",
+    "country": "Tajikistan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 148,
+    "deaths": 82,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/762-tajikistan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO834",
+    "country": "Tanzania",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 484,
+    "deaths": 311,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/834-tanzania-united-republic-of-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO764",
+    "country": "Thailand",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 4764,
+    "deaths": 2831,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/764-thailand-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO528",
+    "country": "The Netherlands",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 1466,
+    "deaths": 321,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/528-the-netherlands-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO626",
+    "country": "Timor Leste",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 14,
+    "deaths": 13,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/626-timor-leste-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO768",
+    "country": "Togo",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 122,
+    "deaths": 76,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/768-togo-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO780",
+    "country": "Trinidad And Tobago",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 30,
+    "deaths": 17,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/780-trinidad-and-tobago-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO788",
+    "country": "Tunisia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 231,
+    "deaths": 112,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/788-tunisia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO792",
+    "country": "Turkiye",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 2166,
+    "deaths": 494,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/792-turkiye-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO795",
+    "country": "Turkmenistan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 175,
+    "deaths": 93,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/795-turkmenistan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO800",
+    "country": "Uganda",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 424,
+    "deaths": 284,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/800-uganda-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO804",
+    "country": "Ukraine",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 3059,
+    "deaths": 1707,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/804-ukraine-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO784",
+    "country": "United Arab Emirates",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 179,
+    "deaths": 86,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/784-united-arab-emirates-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO826",
+    "country": "United Kingdom",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 5839,
+    "deaths": 1699,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/826-united-kingdom-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO840",
+    "country": "United States",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 29547,
+    "deaths": 5264,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/840-united-states-of-america-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO858",
+    "country": "Uruguay",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 174,
+    "deaths": 83,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/858-uruguay-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO860",
+    "country": "Uzbekistan",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 661,
+    "deaths": 379,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/860-uzbekistan-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO548",
+    "country": "Vanuatu",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 6,
+    "deaths": 0,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/548-vanuatu-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO862",
+    "country": "Venezuela",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 615,
+    "deaths": 290,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/862-venezuela-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO704",
+    "country": "Viet Nam",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 3401,
+    "deaths": 2239,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/704-viet-nam-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO900",
+    "country": "World",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 452205,
+    "deaths": 194108,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/900-world-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO887",
+    "country": "Yemen",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 177,
+    "deaths": 100,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/887-yemen-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO894",
+    "country": "Zambia",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 146,
+    "deaths": 85,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/894-zambia-fact-sheet.pdf#page=2"
+  },
+  {
+    "id": "GCO716",
+    "country": "Zimbabwe",
+    "year": 2024,
+    "kind": "estimates",
+    "cases": 135,
+    "deaths": 86,
+    "url": "https://gco.iarc.who.int/media/globocan/factsheets/populations/716-zimbabwe-fact-sheet.pdf#page=2"
+  }
+]

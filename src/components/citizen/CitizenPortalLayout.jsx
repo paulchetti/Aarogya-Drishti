@@ -1,3 +1,4 @@
+import WorkflowPanel from '../clinical/WorkflowPanel';
 import React, { useState, useEffect } from 'react';
 import './citizenPortal.css';
 import {
@@ -287,6 +288,7 @@ export default function CitizenPortalLayout({
 
             {/* Right: Citizen Profile + Logout Button */}
             <div className="patient-header-right">
+              <WorkflowPanel citizen/>
               {ringingInvites.length > 0 && (
                 <button
                   type="button"

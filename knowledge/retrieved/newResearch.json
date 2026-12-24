@@ -1,0 +1,132 @@
+[
+  {
+    "id": "EVID01",
+    "title": "Surgical staging of the neck in oral cavity cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38153725/",
+    "summary": "The American Head and Neck Society review weighs the extent of node surgery against operative risks and cancer outcomes.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "A surgical review cannot stage a neck from a mouth photograph.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID02",
+    "title": "Sentinel European Node Trial and false negatives",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/26597442/",
+    "summary": "The prospective SENT study followed people with early oral cancer after sentinel node biopsy. Investigators documented false negatives during follow-up.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The study excluded cases where no sentinel node could be identified.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID03",
+    "title": "Sentinel node navigation and postoperative neck function",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/33877855/",
+    "summary": "A randomized noninferiority trial studied survival, complications and neck function after two approaches to neck surgery in early oral cavity cancer.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Eligibility required histologically confirmed disease with no clinical nodal involvement or distant metastasis.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID04",
+    "title": "SEND trial of elective neck dissection",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/31611612/",
+    "summary": "The SEND investigators examined early oral tumours with clinically negative neck nodes. They reported occult nodal disease even in patients with small primary tumours.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The randomized study, observational cohort and pooled evidence have different denominators.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID05",
+    "title": "Mumbai trial of elective and delayed neck dissection",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/26027881/",
+    "summary": "Investigators at Tata Memorial Centre compared surgery on neck nodes during primary tumour removal with observation and surgery at nodal relapse.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "The trial concerned lateralized T1 or T2 oral squamous cell carcinomas.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID06",
+    "title": "Erythroplakia at biopsy and during follow-up",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35488780/",
+    "summary": "A review of ten observational studies distinguished cancers already present at the first biopsy from those developing during surveillance.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "A red patch alone cannot establish either outcome.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID07",
+    "title": "Oral lichen planus and diagnostic criteria",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/31422203/",
+    "summary": "This review found that studies reported different transformation rates depending on how investigators classified lichenoid lesions and handled dysplasia.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Check the diagnostic criteria before combining estimates from different cohorts.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID08",
+    "title": "Oral leukoplakia and malignant transformation",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39314164/",
+    "summary": "A synthesis of 55 studies found higher transformation risk for larger lesions, nonuniform appearances and lesions on the lateral tongue.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "These group associations cannot predict the outcome of a specific white patch.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID09",
+    "title": "Biomarkers in proliferative verrucous leukoplakia",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/42823913/",
+    "summary": "A systematic review found substantial variability in reported outcomes and insufficient evidence to use biomarkers routinely for individual risk assessment.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "This evidence concerns the proliferative verrucous subtype.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID10",
+    "title": "Agreement between pathologists grading epithelial dysplasia",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/34994584/",
+    "summary": "A systematic review compared grading frameworks and reported better agreement between readers using a binary classification in the included studies.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Reviewer disagreement and variability across studies limit the comparison. Agreement measures consistency and cannot establish diagnostic accuracy or equivalence between grades.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID11",
+    "title": "Oral submucous fibrosis in community and hospital cohorts",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/33205543/",
+    "summary": "Nine observational studies tracked cancer after a diagnosis of oral submucous fibrosis. Pooled estimates varied between hospital and population samples.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Missing demographic information and differences in recruitment limit comparisons.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID12",
+    "title": "Salivary adjuncts for early oral cancer detection",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/42803738/",
+    "summary": "The 2026 guideline panel restricted salivary tests for early detection to research settings in adults with or without visible abnormalities.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "Version 1.0 of a living guideline. Check for updates before interpreting the recommendations.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "EVID13",
+    "title": "Time from oral cancer symptoms to treatment",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/37614446/",
+    "summary": "A systematic review examined three intervals separately, from symptoms to presentation, presentation to diagnosis and diagnosis to treatment.",
+    "access": "Public PubMed abstract. Check publisher terms for full text and figures.",
+    "limitations": "These intervals describe care pathways. They do not define a safe waiting period for an individual.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

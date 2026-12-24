@@ -1,0 +1,11 @@
+# Optional overlay. Provide only GEMINI_API_KEY through the host environment.
+services:
+  app:
+    environment:
+      AI_PROVIDER: gemini
+      GEMINI_API_KEY_FILE: /run/secrets/gemini
+    secrets:
+      - gemini
+secrets:
+  gemini:
+    environment: GEMINI_API_KEY

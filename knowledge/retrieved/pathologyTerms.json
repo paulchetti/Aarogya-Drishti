@@ -1,0 +1,68 @@
+[
+  {
+    "id": "PATH01",
+    "title": "Oral epithelial dysplasia",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/dysplasia",
+    "summary": "Dysplasia describes abnormal cells seen in tissue. The pathologist may grade the changes as mild, moderate or severe. Some cases progress to cancer.",
+    "aliases": "OED epithelial atypia mild moderate severe dysplasia డిస్ప్లాసియా కణాల్లో అసాధారణ మార్పులు",
+    "access": "Public US National Cancer Institute reference. Telugu search terms are drafts.",
+    "limitations": "Dysplasia alone does not establish invasive cancer. Keep the reported grade.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PATH02",
+    "title": "Surgical margins",
+    "url": "https://www.cancer.gov/publications/dictionaries/cancer-terms/def/margin",
+    "summary": "A margin is the cut edge of the removed tissue. A positive or involved margin contains cancer cells at that edge. A negative or clear margin has no cancer cells at the examined edge.",
+    "aliases": "resection surgical margin positive involved negative clear close మార్జిన్ శస్త్రచికిత్స అంచులు కణజాల అంచు",
+    "access": "Public US National Cancer Institute reference. Telugu search terms are drafts.",
+    "limitations": "Preserve each named margin and the reported distance. Do not recode a close margin as positive.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PATH03",
+    "title": "Perineural invasion",
+    "url": "https://staging.seer.cancer.gov/eod_public/input/3.3/cutaneous_carcinoma_head_neck/perineural_invasion/",
+    "summary": "Perineural invasion describes tumour cells entering a nerve or spreading along its course.",
+    "aliases": "PNI neurotropism perineural invasion nerve involvement నరాల వెంట వ్యాప్తి నరంలోకి చొచ్చుకుపోవడం",
+    "access": "Public US National Cancer Institute reference. Telugu search terms are drafts.",
+    "limitations": "SEER provides a general definition on a cutaneous head and neck page. Do not apply its staging rules to oral cavity tumours. Silence in a report leaves PNI unknown.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PATH04",
+    "title": "Lymphovascular invasion",
+    "url": "https://www.iccr-cancer.org/wp-content/uploads/2024/08/ICCR-Oral-Cavity-2nd-ed-v2.0-bookmarked.pdf#page=12",
+    "summary": "The pathologist looks for tumour cells inside a channel lined by endothelial cells, such as a lymphatic or blood vessel. Tissue preparation can create gaps that resemble vessels.",
+    "aliases": "LVI lymphatic vascular invasion lymphovascular space invasion రక్తనాళాల్లోకి వ్యాప్తి శోషరస నాళాల్లోకి వ్యాప్తి",
+    "access": "Public ICCR oral cavity reporting guide. ICCR reuse terms apply. Telugu search terms are drafts.",
+    "limitations": "Retain indeterminate results. LVI alone does not establish lymph node metastasis.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PATH05",
+    "title": "Depth of invasion",
+    "url": "https://www.iccr-cancer.org/docs/ICCR-Oral-Depthinvas.pdf#page=1",
+    "summary": "In oral squamous cell carcinoma, the pathologist measures perpendicularly from the reconstructed level of the adjacent basement membrane to the deepest invasive tumour. Reports usually give the distance in millimetres.",
+    "aliases": "DOI depth of invasion invasion depth mm దాడి లోతు కణితి చొచ్చుకుపోయిన లోతు",
+    "access": "Public ICCR oral cavity reporting guide. ICCR reuse terms apply. Telugu search terms are drafts.",
+    "limitations": "Tumour thickness and invasion depth are different measurements. A surface photograph cannot supply this microscopic depth. The source is used for the measurement definition only.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PATH06",
+    "title": "Extranodal extension",
+    "url": "https://staging.seer.cancer.gov/eod_public/input/3.2/cervical_lymph_nodes_occult_head_neck/extranodal_ext_hn_path/?breadcrumbs=%28~view_schema~%2C~cervical_lymph_nodes_occult_head_neck~%29",
+    "summary": "Extranodal extension means metastatic tumour has crossed a lymph node capsule and entered surrounding tissue.",
+    "aliases": "ENE extracapsular extension spread ECE nodal capsule లింఫ్ నోడ్ వెలుపల వ్యాప్తి శోషరస గ్రంథి వెలుపల వ్యాప్తి",
+    "access": "Public US National Cancer Institute reference. Telugu search terms are drafts.",
+    "limitations": "A positive node alone does not establish extranodal extension. Use the head and neck reference for terminology only.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

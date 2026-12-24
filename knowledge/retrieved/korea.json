@@ -1,0 +1,72 @@
+[
+  {
+    "id": "KR01",
+    "country": "South Korea",
+    "title": "Korean surgical guidance for oral cancer",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6453784/",
+    "summary": "The Korean Society of Thyroid-Head and Neck Surgery issued 68 recommendations across 34 categories covering surgical management, with attention to patient and anatomical factors.",
+    "access": "Open article under CC BY-NC 4.0. Attribute the source and restrict use under this license to noncommercial purposes.",
+    "limitations": "Published in 2019. Check current local standards with a specialist before applying guidance.",
+    "kind": "guideline"
+  },
+  {
+    "id": "KR02",
+    "country": "South Korea",
+    "title": "Korean incidence and mortality trends, 2001–2021",
+    "url": "https://link.springer.com/article/10.1186/s12903-025-06351-1",
+    "summary": "The authors combined national cancer registration and death statistics to examine trends by anatomical site, sex and age.",
+    "access": "CC BY 4.0 article. Credit authors and source, link the license and indicate changes. Check third-party credit lines separately.",
+    "limitations": "The analysis includes pharyngeal sites and salivary glands. Its aggregate counts cannot represent oral cavity disease alone.",
+    "kind": "burden"
+  },
+  {
+    "id": "KR03",
+    "country": "South Korea",
+    "title": "GSE87593 · Recurrence in stage IV oral squamous cell carcinoma",
+    "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE87593",
+    "summary": "Korea University researchers compared gene expression in tumors and regional lymph nodes from four patients with recurrence and four without recurrence.",
+    "access": "Public GEO metadata. NCBI does not grant unrestricted reuse. Review submitter rights and https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html before using data.",
+    "limitations": "Eight patients with advanced disease. Microarrays cannot validate a camera screening system.",
+    "kind": "dataset"
+  },
+  {
+    "id": "KR04",
+    "country": "Japan",
+    "title": "Japanese oral cancer practice guidelines, 2023 edition",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39721909/",
+    "summary": "Two Japanese specialist societies describe diagnosis, treatment, follow-up and supportive care for oral squamous cell carcinoma. Eleven clinical questions underwent systematic review using GRADE.",
+    "access": "Public PubMed abstract. No reuse license assumed for the abstract or full article.",
+    "limitations": "The summary describes a national guideline and does not establish suitability for other health systems.",
+    "kind": "guideline"
+  },
+  {
+    "id": "KR05",
+    "country": "Japan",
+    "title": "GSE4676 · Oral tongue cancer gene expression",
+    "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE4676",
+    "summary": "The Japan-based submission describes microarray measurements on tongue tumor biopsies collected before brachytherapy.",
+    "access": "Public GEO metadata. NCBI does not grant unrestricted reuse. Review submitter rights and https://www.ncbi.nlm.nih.gov/geo/info/disclaimer.html before using data.",
+    "limitations": "These are tissue expression measurements in a selected treatment cohort. Duplicate hybridizations are technical replicates.",
+    "kind": "dataset"
+  },
+  {
+    "id": "KR06",
+    "country": "Taiwan",
+    "title": "Evaluation of oral mucosal screening and mortality among men",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/36361205/",
+    "summary": "Researchers estimated oral cancer mortality trends with and without a national screening program, accounting for changes in smoking and betel nut use.",
+    "access": "Public PubMed abstract. No redistribution rights assumed.",
+    "limitations": "Interrupted time series with a modeled comparison group. Results concern men in Taiwan.",
+    "kind": "study"
+  },
+  {
+    "id": "KR07",
+    "country": "Taiwan",
+    "title": "Oral screening, diagnosis stage and time to treatment",
+    "url": "https://ir.lib.nycu.edu.tw/handle/11536/183063/full",
+    "summary": "A national observational study of 16,430 patients found an association between screening and lower odds of diagnosis at stage III or IV. The researchers also studied treatment delays and mortality.",
+    "access": "Public university repository metadata and abstract. Check article license before reuse.",
+    "limitations": "Observational associations in patients diagnosed during 2010–2013 cannot establish individual benefit or accuracy of an image classifier.",
+    "kind": "study"
+  }
+]

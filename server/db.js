@@ -1,3 +1,6 @@
+import { initializeEncounters } from './encounters.js';
+import { initializePatientBlocks, hydratePatient, saveVersioned } from './patientBlocks.js';
+import { synthetic } from './runtimeMode.js';
 import { initializeOralKnowledge } from './oralKnowledge.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -409,6 +412,16 @@ db.exec(`
   );
 `);
 
+initializeEncounters(db);
+initializePatientBlocks(db);
+db.exec('CREATE TABLE IF NOT EXISTS order_receipts(request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, result TEXT NOT NULL)');
+const prescriptionColumns = db.prepare('PRAGMA table_info(prescriptions)').all();
+for (const column of ['strength', 'route', 'start_date']) {
+  if (!prescriptionColumns.some(field => field.name === column)) {
+    db.exec(`ALTER TABLE prescriptions ADD COLUMN ${column} TEXT`);
+  }
+}
+
 const labOrderMigrations = [
   'ALTER TABLE lab_orders ADD COLUMN sample_required INTEGER NOT NULL DEFAULT 1',
   'ALTER TABLE lab_orders ADD COLUMN sample_collected INTEGER NOT NULL DEFAULT 0',
@@ -656,8 +669,10 @@ function seedWorkflowTablesIfEmpty() {
   }
 }
 
-seedIfEmpty();
-seedWorkflowTablesIfEmpty();
+if (synthetic) {
+  seedIfEmpty();
+  seedWorkflowTablesIfEmpty();
+}
 
 // Backfill patient-record avatars from the linked citizen account. This keeps
 // existing profile uploads visible in clinical reports after deployment.
@@ -752,20 +767,22 @@ function safeJsonParse(raw, fallback) {
 }
 
 export function getAllPatientObjects() {
-  const rows = db.prepare('SELECT data_json FROM patients ORDER BY updated_at DESC').all();
-  return rows.map((r) => safeJsonParse(r.data_json, null)).filter(Boolean);
+  const rows = db.prepare('SELECT id,data_json FROM patients ORDER BY updated_at DESC').all();
+  return rows.map(r => hydratePatient(db,r)).filter(Boolean);
 }
 
 export function getPatientObjectById(id) {
-  const row = db.prepare('SELECT data_json FROM patients WHERE id = ?').get(id);
-  return row ? safeJsonParse(row.data_json, null) : null;
+  return hydratePatient(db,db.prepare('SELECT id,data_json FROM patients WHERE id = ?').get(id));
 }
 
 export function savePatientObject(patientObj, explicitUpdatedAt = null) {
+  return saveVersioned(db,patientObj,json => persistPatientHeader(patientObj,explicitUpdatedAt,json));
+}
+
+function persistPatientHeader(patientObj,explicitUpdatedAt,jsonStr) {
   const now = explicitUpdatedAt || new Date().toISOString();
   const existing = db.prepare('SELECT id, created_at FROM patients WHERE id = ?').get(patientObj.id);
   const createdAt = existing?.created_at || now;
-  const jsonStr = JSON.stringify(patientObj);
 
   if (existing) {
     db.prepare(`

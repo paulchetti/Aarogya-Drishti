@@ -1,0 +1,85 @@
+{
+  "records": 407,
+  "results": [
+    {
+      "split": "development",
+      "name": "previous",
+      "lang": "en",
+      "positive": 38,
+      "top1": 28,
+      "top5": 30,
+      "negative": 16,
+      "rejected": 16
+    },
+    {
+      "split": "development",
+      "name": "previous",
+      "lang": "te",
+      "positive": 38,
+      "top1": 28,
+      "top5": 32,
+      "negative": 16,
+      "rejected": 16
+    },
+    {
+      "split": "development",
+      "name": "researchSearch",
+      "lang": "en",
+      "positive": 38,
+      "top1": 29,
+      "top5": 32,
+      "negative": 16,
+      "rejected": 16
+    },
+    {
+      "split": "development",
+      "name": "researchSearch",
+      "lang": "te",
+      "positive": 38,
+      "top1": 28,
+      "top5": 33,
+      "negative": 16,
+      "rejected": 16
+    },
+    {
+      "split": "blind",
+      "name": "previous",
+      "lang": "en",
+      "positive": 8,
+      "top1": 5,
+      "top5": 6,
+      "negative": 4,
+      "rejected": 3
+    },
+    {
+      "split": "blind",
+      "name": "previous",
+      "lang": "te",
+      "positive": 8,
+      "top1": 4,
+      "top5": 4,
+      "negative": 4,
+      "rejected": 3
+    },
+    {
+      "split": "blind",
+      "name": "researchSearch",
+      "lang": "en",
+      "positive": 8,
+      "top1": 5,
+      "top5": 6,
+      "negative": 4,
+      "rejected": 3
+    },
+    {
+      "split": "blind",
+      "name": "researchSearch",
+      "lang": "te",
+      "positive": 8,
+      "top1": 4,
+      "top5": 4,
+      "negative": 4,
+      "rejected": 3
+    }
+  ]
+}

@@ -24,3 +24,18 @@ coverage/
 npm-debug.log*
 
 Oral Cancer Photos/
+**/.env*
+**/*.pem
+**/*.key
+**/*.docx
+server/data/
+server/uploads/
+data/
+ml/
+!ml/camera.html
+!ml/camera.js
+.vscode/
+aarogya_drishti_login_ui/
+knowledge/retrieved/photos/
+knowledge/retrieved/catalog/
+knowledge/retrieved/library.jsonl

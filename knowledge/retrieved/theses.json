@@ -1,0 +1,122 @@
+[
+  {
+    "id": "TH01",
+    "kind": "thesis",
+    "country": "India",
+    "title": "Evaluation of Visual Screening in Prevention of Cervical and Oral Cancer in India",
+    "url": "https://trepo.tuni.fi/bitstream/10024/67888/1/978-951-44-7441-5.pdf",
+    "summary": "Richard Muwonge, University of Tampere, Finland. In Trivandrum, three rounds of visual inspection by trained workers led to more early-stage diagnoses (41% versus 23%). Overall mortality reduction was statistically inconclusive. The subgroup using tobacco or alcohol showed lower mortality.",
+    "access": "Repository PDF available. No open license for underlying records or images verified.",
+    "limitations": "This cluster trial evaluated human examination. Subgroup and overall findings must be reported separately.",
+    "year": 2008,
+    "status": "Academic dissertation"
+  },
+  {
+    "id": "TH02",
+    "kind": "thesis",
+    "country": "India",
+    "title": "Low Cost Optical Imaging Systems for Early Detection of Oral Cancer",
+    "url": "https://repository.rice.edu/server/api/core/bitstreams/0c845f82-707c-4b96-b5aa-af091498afbe/content",
+    "summary": "Mohammed Saidur Rahman, Rice University, USA. A clinical study in India informed an image analysis algorithm for differentiating normal oral sites from high-risk and cancerous sites using low-cost optical equipment.",
+    "access": "Repository PDF available. No open license for underlying records or images verified.",
+    "limitations": "The specialised optical modalities differ from standard mobile camera photographs.",
+    "year": 2009,
+    "status": "PhD"
+  },
+  {
+    "id": "TH03",
+    "kind": "thesis",
+    "country": "India and Bangladesh",
+    "title": "Oral Potentially Malignant Disorders in high-risk groups in South Asia: A novel approach to screening and the way forward",
+    "url": "https://etheses.whiterose.ac.uk/id/eprint/33845/",
+    "summary": "Zainab Kidwai, University of York, UK. Community health workers in India and Bangladesh found remotely delivered training and locally adapted oral screening guidance feasible and acceptable.",
+    "access": "Thesis licensed CC BY-NC-ND 4.0. No separate patient data license verified.",
+    "limitations": "Training feasibility does not establish mortality benefit or image classifier accuracy.",
+    "year": 2023,
+    "status": "PhD"
+  },
+  {
+    "id": "TH04",
+    "kind": "thesis",
+    "country": "China (Hong Kong)",
+    "title": "New world vs old world : refining oral cancer screening, diagnosis, and prediction",
+    "url": "https://hub.hku.hk/handle/10722/327843",
+    "summary": "John Ademola Adeoye, University of Hong Kong. The thesis reports improved screening candidate selection with ensemble models and investigates progression prediction for leukoplakia and lichenoid mucositis.",
+    "access": "Thesis licensed CC BY-NC-ND 4.0. No separate patient data license verified.",
+    "limitations": "Risk selection and later malignant transformation are distinct endpoints. University location does not establish the provenance of every cohort.",
+    "year": 2023,
+    "status": "PhD"
+  },
+  {
+    "id": "TH05",
+    "kind": "thesis",
+    "country": "China (Hong Kong)",
+    "title": "Oral microbiome in oral cancers and oral potentially malignant disorders",
+    "url": "https://hub.hku.hk/handle/10722/282305",
+    "summary": "Divya Gopinath, University of Hong Kong. The author found differences in microbial communities between healthy controls and patients with oral cancer or potentially malignant disorders.",
+    "access": "Thesis licensed CC BY-NC-ND 4.0. No separate patient data license verified.",
+    "limitations": "Laboratory associations cannot supply labels for a photo classifier. The country identifies the university.",
+    "year": 2020,
+    "status": "PhD"
+  },
+  {
+    "id": "TH06",
+    "kind": "thesis",
+    "country": "South Africa",
+    "title": "Risk of oral cancer associated with tobacco smoking and alcohol consumption- A case control study in the western Cape, South Africa",
+    "url": "https://uwcscholar.uwc.ac.za/items/911ed35c-a2fa-4bb2-94fb-8acf1da24076",
+    "summary": "Rakesh Chandran, University of the Western Cape. A Cape Town study compared 67 histologically confirmed cases and 67 matched controls. The author reported an interaction between alcohol use and smoking.",
+    "access": "Repository PDF available. No open license for underlying records or images verified.",
+    "limitations": "Hospital selection and interview-based exposures limit generalisation. Do not turn the study odds ratio into individual risk.",
+    "year": 2003,
+    "status": "MSc Dentistry"
+  },
+  {
+    "id": "TH07",
+    "kind": "thesis",
+    "country": "South Africa",
+    "title": "Profiling of oral squamous cell carcinoma in patients presenting to the Department of Oral Medicine and Periodontology Wits Oral Health",
+    "url": "https://wiredspace.wits.ac.za/items/bb5b8435-3137-43af-8422-b89d4dfd22df/full",
+    "summary": "Rhoodie Garrana, University of the Witwatersrand. The oral medicine service reported frequent presentation among middle-aged men and highlighted the floor of the mouth as a common tumour site.",
+    "access": "Public repository metadata and abstract issued in 2015 for the 2014 report. No clinical reuse permission established.",
+    "limitations": "Referral-clinic case profiles cannot establish prevalence among people screened in the community.",
+    "year": 2014,
+    "status": "MSc Dentistry research report"
+  },
+  {
+    "id": "TH08",
+    "kind": "thesis",
+    "country": "South Africa",
+    "title": "Oral health-related quality of life (ohrqol) of oral squamous cell carcinoma (oscc) patients",
+    "url": "https://uwcscholar.uwc.ac.za/items/bbed17a9-50d4-4dbc-a175-a3d231f0ab6e",
+    "summary": "Mohamed Abdelkarim Hassan Elsheikh, University of the Western Cape. This work investigates patient-reported oral health and quality of life after treatment for oral squamous cell carcinoma.",
+    "access": "Repository PDF available. No open license for underlying records or images verified.",
+    "limitations": "The abstract gives the study objective without numerical outcomes. This is a post-treatment endpoint.",
+    "year": 2021,
+    "status": "MChD"
+  },
+  {
+    "id": "TH09",
+    "kind": "thesis",
+    "country": "United Kingdom",
+    "title": "Artificial Intelligence based Assessment of Oral Precancer to Aid Early Detection of Oral Cancer",
+    "url": "https://etheses.whiterose.ac.uk/id/eprint/34375/",
+    "summary": "Hanya Mahmood, University of Sheffield. The author reported six histological features associated with transformation and recurrence in oral epithelial dysplasia and tested predictive models on external data.",
+    "access": "Thesis licensed CC BY-NC-ND 4.0. No separate patient data license verified.",
+    "limitations": "The inputs were histological images. The reported performance cannot be transferred to smartphone photographs.",
+    "year": 2023,
+    "status": "PhD"
+  },
+  {
+    "id": "TH10",
+    "kind": "thesis",
+    "country": "United Kingdom",
+    "title": "Screening for oral cancer and precancer in general dental practice: Evaluation of machine learning software in the identification of high risk groups",
+    "url": "https://discovery.ucl.ac.uk/id/eprint/10100464/",
+    "summary": "Kenneth Lim, University College London. In north London dental practices, risk selection models reached sensitivities of 85% and 80% but specificities of only 27% and 31%, respectively.",
+    "access": "UCL lists green open access. No underlying patient data license established.",
+    "limitations": "The target included oral lesions and conditions. Only two squamous cell cancers were observed. These are screening selection metrics.",
+    "year": 2004,
+    "status": "PhD"
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {"id":"QA01","en":"My aunt smokes a chutta with the burning end inside her mouth. Is that harmful?","te":"మా అత్త చుట్ట కాలే వైపు నోట్లో పెట్టుకుని తాగుతుంది. అది ప్రమాదమా?"},
+  {"id":"QA02","en":"If I spit out the gutka every time, can it still harm me?","te":"గుట్కా నమిలి ఉమ్మేస్తాను. మింగకపోయినా దానివల్ల సమస్య ఉంటుందా?"},
+  {"id":"QA03","en":"The packet says tobacco free. Is the areca nut in it still a problem?","te":"ప్యాకెట్ మీద పొగాకు లేదని రాశారు. అందులో ఉన్న వక్క కూడా హాని చేస్తుందా?"},
+  {"id":"QA04","en":"A sore under my tongue is still there after a month. Have I waited too long to get it checked?","te":"నాలుక కింద పుండు వచ్చి నెలైంది. ఇంకా ఆగాలా లేక చూపించాలా?"},
+  {"id":"QA06","en":"I can barely open my jaw wide enough to take a bite. Do I need an examination?","te":"ముద్ద తినడానికి కూడా నోరు సరిగ్గా తెరుచుకోవడం లేదు. చూపించుకోవాలా?"},
+  {"id":"QA08","en":"I'm booked for a biopsy on Friday. Where can I get instructions on what to do beforehand?","te":"శుక్రవారం బయాప్సీ చేయిస్తాను. ముందుగా ఏం చేయాలో ఎవరిని అడగాలి?"},
+  {"id":"QA09","en":"My mother noticed a lump below her ear on the neck. Can someone check it?","te":"అమ్మకి చెవి కింద మెడ మీద గడ్డ వచ్చింది. ఎవరితో పరీక్ష చేయించాలి?"},
+  {"id":"QA11","en":"After years of smoking, is there any benefit to stopping tobacco now?","te":"ఏళ్లుగా పొగాకు వాడుతున్నాను. ఇప్పుడైనా మానేస్తే లాభం ఉంటుందా?"},
+  {"id":"QA13","en":"What is the health worker looking for when she checks inside my mouth at the screening camp?","te":"శిబిరంలో ఆరోగ్య కార్యకర్త నోట్లోకి చూసి దేనికోసం పరీక్ష చేస్తారు?"},
+  {"id":"QA14","en":"The camera picked up a spot. Does that prove I have cancer?","te":"ఫోటోలో మచ్చ కనిపించింది. అంత మాత్రాన నాకు క్యాన్సర్ అని తేలిపోయిందా?"},
+  {"id":"QA17","en":"My dentures used to fit perfectly and now they rub. Should I see someone about that change?","te":"ఇంతకుముందు చక్కగా సరిపోయిన కట్టుడు పళ్ళు ఇప్పుడు రాసుకుంటున్నాయి. చూపించడం మంచిదా?"},
+  {"id":"QA18","en":"Can oral cancer start in the gums and cheeks too or only on the tongue?","te":"నోటి క్యాన్సర్ నాలుక మీదే వస్తుందా లేక చిగుళ్లకు, చెంప లోపల కూడా వస్తుందా?"},
+  {"id":null,"en":"Where is the mouth of the Godavari river?","te":"గోదావరి నది సముద్రంలో ఎక్కడ కలుస్తుంది?"},
+  {"id":null,"en":"How do I quit this game without saving?","te":"సేవ్ చేయకుండా ఈ ఆట నుంచి ఎలా బయటకు రావాలి?"},
+  {"id":null,"en":"Why does my printer leave red patches on white paper?","te":"ప్రింటర్ నుంచి వచ్చిన తెల్ల కాగితం మీద ఎర్ర మచ్చలు ఎందుకు వస్తున్నాయి?"},
+  {"id":null,"en":"Can a tailor shorten the neck of this blouse?","te":"ఈ జాకెట్టు మెడ లోతు తగ్గించవచ్చా?"},
+  {"id":null,"en":"What size photo should I upload with my passport application?","te":"పాస్‌పోర్ట్ దరఖాస్తుకు ఎంత సైజు ఫోటో పెట్టాలి?"},
+  {"id":null,"en":"How do I follow a cricket match online?","te":"ఆన్‌లైన్‌లో క్రికెట్ ఆట ఎలా చూడాలి?"},
+  {"id":null,"en":"Does the bus stop at the market or at the railway station?","te":"బస్సు మార్కెట్ దగ్గర ఆగుతుందా లేక రైలు స్టేషన్ దగ్గరా?"},
+  {"id":null,"en":"How many teeth does a bicycle gear have?","te":"సైకిల్ గేరుకు ఎన్ని పళ్ళు ఉంటాయి?"}
+]

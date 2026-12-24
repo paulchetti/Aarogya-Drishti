@@ -1,0 +1,126 @@
+[
+  {
+    "id": "WHO01",
+    "kind": "study",
+    "country": "Global",
+    "title": "IARC Handbook 19 · Oral cancer prevention",
+    "url": "https://publications.iarc.who.int/Book-And-Report-Series/Iarc-Handbooks-Of-Cancer-Prevention/Oral-Cancer-Prevention-2023",
+    "summary": "IARC evaluated evidence on reducing exposure to risk factors, support for quitting smokeless tobacco and areca nut, and screening by clinical oral examination.",
+    "access": "IARC public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "Evidence review specific to oral cancer. It does not validate automated image screening or prescribe cancer treatment.",
+    "year": 2023,
+    "status": "Oral cancer evidence review"
+  },
+  {
+    "id": "WHO02",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO guide to cancer early diagnosis",
+    "url": "https://www.who.int/publications/i/item/9789241511940",
+    "summary": "WHO describes how programme managers can address barriers between symptom recognition, diagnostic evaluation, referral and access to treatment.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "Covers symptomatic cancer presentation across sites. Population screening requires separate evidence and planning.",
+    "year": 2017,
+    "status": "General cancer programme guidance"
+  },
+  {
+    "id": "WHO03",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO clinical treatment guideline for tobacco cessation in adults",
+    "url": "https://www.who.int/publications/i/item/9789240096431",
+    "summary": "WHO reviews behavioural support and pharmacological approaches to help adults stop using tobacco.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "Covers adult tobacco cessation. It does not establish a treatment pathway for an oral lesion or for areca nut use alone.",
+    "year": 2024,
+    "status": "Adult tobacco cessation guidance"
+  },
+  {
+    "id": "WHO04",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO cancer control programme module on diagnosis and treatment",
+    "url": "https://www.who.int/publications/i/item/9789241547406",
+    "summary": "WHO outlines public health planning for diagnostic and treatment services within national cancer control programmes.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "Historical programme guidance. Individual treatment decisions require current specialist protocols.",
+    "year": 2008,
+    "status": "General cancer service planning"
+  },
+  {
+    "id": "WHO05",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO Model List of Essential Medicines, 24th list",
+    "url": "https://www.who.int/publications/i/item/B09474",
+    "summary": "WHO provides a reference for countries developing essential medicine lists based on local clinical needs and disease burden.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "A model formulary cannot establish a patient’s treatment, local availability or coverage. Check national lists and protocols.",
+    "year": 2025,
+    "status": "Formulary policy reference"
+  },
+  {
+    "id": "WHO06",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO cancer pain management in adults and adolescents",
+    "url": "https://www.who.int/publications/i/item/9789241550390",
+    "summary": "WHO addresses pharmacological and radiotherapeutic approaches to cancer pain relief and quality of life in adults and adolescents.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "The year follows the WHO web publication date. This resource concerns symptom management across cancers and requires clinician oversight.",
+    "year": 2019,
+    "status": "General supportive cancer care"
+  },
+  {
+    "id": "WHO07",
+    "kind": "burden",
+    "country": "Global",
+    "title": "WHO global oral health status report",
+    "url": "https://www.who.int/publications/i/item/9789240061484/",
+    "summary": "WHO reviews the burden of major oral diseases, shared risk factors and health system challenges in access to oral care.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "Population estimates reflect the data available for the 2022 report and cannot determine individual risk.",
+    "year": 2022,
+    "status": "Population health report"
+  },
+  {
+    "id": "WHO08",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO global strategy and action plan on oral health 2023–2030",
+    "url": "https://www.who.int/publications/i/item/9789240090538/",
+    "summary": "WHO brings together policy priorities, actions and monitoring goals for improving oral health and expanding access to care.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "A policy strategy covering oral health broadly. It does not specify treatment for an individual patient.",
+    "year": 2024,
+    "status": "Oral health policy strategy"
+  },
+  {
+    "id": "WHO09",
+    "kind": "guideline",
+    "country": "Global",
+    "title": "WHO guidance on less invasive care for dental caries",
+    "url": "https://www.who.int/publications/i/item/9789240116948",
+    "summary": "WHO evaluates minimally invasive approaches and mercury-free materials for preventing and managing tooth decay.",
+    "access": "WHO public publication page. Check publication-specific reuse terms before redistribution.",
+    "limitations": "The scope is dental caries. These recommendations cannot be applied to suspected oral cancer or unexplained mucosal lesions.",
+    "year": 2026,
+    "status": "Dental caries prevention and management"
+  },
+  {
+    "id":"WHO10","kind":"guideline","country":"Global","title":"Cancer diagnosis and treatment across the care pathway",
+    "url":"https://www.who.int/news-room/fact-sheets/detail/cancer",
+    "summary":"WHO describes early diagnosis, specialist assessment and selection of surgery, radiotherapy or systemic therapy based on the cancer and the individual. Oral cancer is among the cancers with better prospects when found early and appropriately treated.",
+    "access":"Public WHO fact sheet. Check usage terms before redistribution.",
+    "limitations":"General cancer guidance. For oral cavity treatment decisions use a multidisciplinary team and current local guidelines.",
+    "status":"Public health overview"
+  },
+  {
+    "id":"WHO11","kind":"study","country":"Global","title":"IARC assessment of oral examination in high-risk populations",
+    "url":"https://handbooks.iarc.who.int/documents-handbooks/hb19/vol19-evaluations.pdf#page=1",
+    "summary":"The 2023 evaluation assigns Group B to clinical oral examination for high-risk populations. The outcome assessed was oral cancer mortality.",
+    "access":"Public IARC evaluation table.",
+    "limitations":"This evaluation does not measure diagnostic accuracy of an app or photographs.",
+    "year":2023,"status":"Evidence evaluation"
+  }
+]

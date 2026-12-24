@@ -1,4 +1,6 @@
 import { Pool } from 'pg';
+import { decodeSnapshot, persistChunks } from './snapshotChunks.js';
+import { hydratePatient } from './patientBlocks.js';
 import { databaseOptions, databaseUrl } from './supabaseConnection.js';
 
 // The application continues to use its established synchronous SQLite API. This
@@ -11,6 +13,8 @@ let syncTimer = null;
 let syncInFlight = null;
 let lastError = null;
 let lastSyncedAt = null;
+let useChunks = process.env.CARE_CHUNKED_SNAPSHOTS === '1';
+let version = null;
 
 function configured() {
   return Boolean(databaseUrl());
@@ -29,9 +33,10 @@ function snapshot(sqlite) {
 
 async function storeSnapshot(sqlite, initial = false) {
   if (!pool || !enabled) return;
-  const state = snapshot(sqlite);
   try {
-    await pool.query(
+    const state = snapshot(sqlite);
+    if (useChunks) version = await persistChunks(pool, state, version);
+    else await pool.query(
       `INSERT INTO public.app_state_snapshots (snapshot_key, state, updated_at)
        VALUES ('primary', $1::jsonb, NOW())
        ${initial ? '' : 'ON CONFLICT (snapshot_key) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()'}`,
@@ -50,6 +55,10 @@ function queueSync(sqlite) {
   if (!enabled || syncTimer) return;
   syncTimer = setTimeout(() => {
     syncTimer = null;
+    if (syncInFlight) {
+      queueSync(sqlite);
+      return;
+    }
     syncInFlight = storeSnapshot(sqlite).finally(() => { syncInFlight = null; });
   }, 350);
 }
@@ -108,6 +117,13 @@ export function restoreSnapshot(sqlite, state) {
       const insert = sqlite.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
       for (const row of rows) insert.run(...columns.map((column) => row[column] ?? null));
     }
+    if (tables.includes('patient_blocks')) {
+      for (const row of state.patients) {
+        if (!row.data_json?.includes('"_careBlocks"')) continue;
+        if (!state.patient_blocks || !hydratePatient(sqlite,row)) throw Error('Incomplete patient history');
+      }
+    }
+    if (sqlite.prepare('PRAGMA foreign_key_check').get()) throw Error('Invalid snapshot relationships');
     sqlite.exec('COMMIT; PRAGMA foreign_keys = ON;');
     return true;
   } catch (error) {
@@ -131,11 +147,15 @@ export async function initializeSupabasePersistence(sqlite) {
     );
     ALTER TABLE public.app_state_snapshots ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.app_state_snapshots FROM PUBLIC, anon, authenticated;`);
-    const { rows } = await pool.query("SELECT state, updated_at FROM public.app_state_snapshots WHERE snapshot_key = 'primary'");
+    const { rows } = await pool.query("SELECT snapshot_key,state,updated_at,updated_at::text AS version FROM public.app_state_snapshots WHERE snapshot_key = 'primary' OR snapshot_key LIKE 'care:%'");
+    const root = rows.find(row => row.snapshot_key === 'primary');
+    if (!root && rows.length) throw Error('Snapshot manifest missing');
+    version = root?.version ?? null;
+    if (root?.state?.format === 'care-chunks-v1') useChunks = true;
     enabled = true;
-    const restored = rows.length ? restoreSnapshot(sqlite, rows[0].state) : false;
+    const restored = root ? restoreSnapshot(sqlite, decodeSnapshot(root.state, new Map(rows.map(r => [r.snapshot_key,r.state])))) : false;
     if (!restored) await storeSnapshot(sqlite, true);
-    else lastSyncedAt = rows[0].updated_at.toISOString();
+    else lastSyncedAt = root.updated_at.toISOString();
     console.log(`[Supabase] Persistent state ${restored ? 'restored' : 'initialized'}.`);
     return { enabled: true, restored };
   } catch (error) {
@@ -157,5 +177,5 @@ export async function flushSupabasePersistence(sqlite) {
 }
 
 export function getSupabasePersistenceStatus() {
-  return { enabled, lastSyncedAt, lastError };
+  return { enabled, lastSyncedAt, lastError, chunked: useChunks };
 }

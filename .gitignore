@@ -49,3 +49,7 @@ ml/artifacts/
 *.litertlm
 
 /Oral Cancer Photos/
+
+# Local collection checkpoints, outside the searchable catalog
+/knowledge/retrieved/catalog/*-deep.ndjson
+/knowledge/retrieved/catalog/*-deep.meta.json

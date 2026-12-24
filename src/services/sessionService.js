@@ -4,6 +4,7 @@
 import { generateSalt } from './cryptoHash.js';
 import { getEmployeeById } from './employeeAuthService.js';
 import { getCitizenById } from './citizenAuthService.js';
+import { isDistrictRole } from '../../shared/districtAccess.js';
 import {
   apiRequest,
   getAuthToken,
@@ -18,12 +19,19 @@ const DEMO_MODE_KEY = 'aarogya_demo_mode_v2';
 let memorySession = null;
 let memoryDemoMode = false;
 
+function verifiedStatus(userType, designation) {
+  if (userType === 'demo') return 'demo';
+  return isDistrictRole(designation) ? 'district' : 'verified';
+}
+
 export function designationToViewMode(designation) {
   switch (designation) {
     case 'specialist':
       return 'specialist_dashboard';
     case 'district_admin':
       return 'district_admin_dashboard';
+    case 'collector':
+      return 'collector_dashboard';
     case 'system_admin':
       return 'system_admin_dashboard';
     case 'diagnostic_center':
@@ -55,7 +63,7 @@ export function saveSession({
   } else {
     clearAuthToken();
   }
-  setSessionVerificationStatus(userType === 'demo' ? 'demo' : serverToken ? 'verified' : 'unverified', userId);
+  setSessionVerificationStatus(serverToken || userType === 'demo' ? verifiedStatus(userType, designation) : 'unverified', userId);
 
   const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
   const payload = {
@@ -208,7 +216,7 @@ export async function verifySessionWithServer() {
     return { valid: false, reason: 'invalid_or_revoked' };
   }
   setSessionVerificationStatus(
-    res.data.userType === 'demo' ? 'demo' : 'verified',
+    verifiedStatus(res.data.userType, res.data.user?.designation),
     res.data.user?.id || getStoredSession()?.userId || ''
   );
   return {

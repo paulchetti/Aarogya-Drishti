@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, setSessionVerificationStatus } from '../services/apiClient.js';
+import { apiRequest, setSessionVerificationStatus, canPerformClinicalWrites, canAccessProtectedClinicalData } from '../services/apiClient.js';
 
 describe('clinical API session gate', () => {
   afterEach(() => {
@@ -19,6 +19,22 @@ describe('clinical API session gate', () => {
       })
     ).resolves.toMatchObject({ blocked: true, status: 401 });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('permits district metrics and flags while blocking clinical operations', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    setSessionVerificationStatus('district', 'district-user');
+    expect(canPerformClinicalWrites()).toBe(false);
+    expect(canAccessProtectedClinicalData()).toBe(false);
+    for (const path of ['/patients', '/workflow/documents', '/admin/employees', '/fleet/vans']) {
+      await expect(apiRequest(path)).resolves.toMatchObject({ blocked: true, status: 403 });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const path of ['/collector/overview', '/collector/performance', '/collector/records?kind=scans', '/district-actions']) {
+      await expect(apiRequest(path)).resolves.toMatchObject({ ok: true });
+    }
+    await expect(apiRequest('/district-actions', { method: 'POST', body: { message: 'Check status' } })).resolves.toMatchObject({ ok: true });
   });
 
   it('keeps demo mode isolated from production clinical endpoints', async () => {

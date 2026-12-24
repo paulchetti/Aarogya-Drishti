@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ResearchTools from './ResearchTools';
+import EvidenceReview from './EvidenceReview';
 import { dictionary, classes } from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import { evaluateScreening } from '../../../aarogya-drishti-ai/src/triageEngine.ts';
 import { OncologyKnowledgeRetriever } from '../../../aarogya-drishti-ai/src/offlineSearch.ts';
@@ -21,12 +22,12 @@ function initialFields({ symptoms = [], weeks, opening, habits = [] }) {
   };
 }
 
-export default function ClinicalCorePreview({ history, report, sample, language }) {
+export default function ClinicalCorePreview({ history = {}, report, sample, language }) {
   const [fields, setFields] = useState(() => initialFields(history));
   const [confirmed, setConfirmed] = useState(false);
   const [query, setQuery] = useState('');
   const lang = language === 'te' ? 'te' : 'en';
-  const vision = report?.isOralCavityImage && report.imageQuality === 'ADEQUATE' &&
+  const vision = report?.isOralCavityImage === true && report.imageQuality === 'ADEQUATE' && report.classification !== 'INDETERMINATE' &&
     classes.includes(report.classification) ? { classification: report.classification } : undefined;
   const update = (key, value) => {
     setConfirmed(false);
@@ -36,7 +37,7 @@ export default function ClinicalCorePreview({ history, report, sample, language 
     /^\d+$/.test(fields.ulcerDays) && /^\d+(\.\d+)?$/.test(fields.openingMm);
   let result;
   let intake;
-  if (confirmed && complete && !sample && (!report || vision)) {
+  if (confirmed && complete && !sample) {
     try {
       intake = {
         ...fields,
@@ -64,10 +65,18 @@ export default function ClinicalCorePreview({ history, report, sample, language 
     <details style={{marginTop:16, padding:12, background:'white', borderRadius:10, color:'#164e48'}}
       onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
       <summary style={{cursor:'pointer',fontWeight:700}}>Clinical AI preview · Research only</summary>
-      <p>Use synthetic cases only. Unvalidated rules and translations. Optional research submissions stay separate from patient records and referrals.</p>
+      <p>Use synthetic cases only. Rules and translations are unvalidated. This preview does not change the patient record or referral.</p>
       {sample ? <p>Sample photo excluded. Clear it to preview intake.</p> : <>
         <p>Registration history · {[...(history.habits || []), ...(history.symptoms || []), history.tobacco].filter(Boolean).join(', ') || 'Unspecified'}</p>
-        <p>Check prefilled defaults and specify any chewing tobacco product below. Review one finding at a time.</p>
+        <p>Check prefilled defaults. Review one finding at a time.</p>
+        {history.habits?.includes('alcohol') && <p role="note">
+          {lang === 'te' ? 'మద్యం తాగుతారని నమోదైంది. మోతాదు, తరచుదనం నిర్ధారించిన తర్వాతే అధిక మద్యపానం ఎంచుకోండి.' :
+            'Alcohol use reported. Confirm amount and frequency before selecting heavy alcohol use. This box is never preselected.'}
+        </p>}
+        {history.habits?.includes('chewing_tobacco') && <p role="note">
+          {lang === 'te' ? 'పొగాకు నములుతారని నమోదైంది. ఉత్పత్తిని నిర్ధారించిన తర్వాతే ఎంచుకోండి.' :
+            'Chewing tobacco reported. Confirm the specific product before selecting an exposure. No product is inferred from chewing alone.'}
+        </p>}
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:10}}>
           {select('site','Oral site ',dictionary.sub_sites)}
           {select('lesion','Finding ',dictionary.lesion_types)}
@@ -91,12 +100,14 @@ export default function ClinicalCorePreview({ history, report, sample, language 
         <label><input type="checkbox" disabled={!complete} checked={confirmed}
           onChange={e => setConfirmed(e.target.checked)}/> I checked all findings and exposures</label>
         <div aria-live="polite">
-          {result ? <p><strong>Draft tier · {result.tier}</strong> · v{result.version}
+          {result && (!report || vision) ? <p><strong>Draft tier · {result.tier}</strong> · v{result.version}
             {result.flags.map(f => <span key={f.id}><br/>{f.id} · {f[lang]}</span>)}
           </p> : confirmed && (!report || vision) ? 'Check the measurements.' : null}
         </div>
       </>}
-      <ResearchTools intake={result && !vision ? intake : null}/>
+      {!sample && <EvidenceReview history={history} report={report} language={language}
+        intake={result ? intake : undefined} triage={result}/>}
+      {import.meta.env.DEV && <ResearchTools intake={result && !report ? intake : null}/>}
       <label style={{display:'block',marginTop:12}}>Search local cards
         <input type="search" value={query} maxLength={300} placeholder="biopsy / బయాప్సీ" onChange={e => setQuery(e.target.value)}/>
       </label>

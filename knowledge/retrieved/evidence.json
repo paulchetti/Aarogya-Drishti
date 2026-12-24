@@ -1,0 +1,200 @@
+[
+  {
+    "id": "WEB01",
+    "title": "Factors linked to oral cancer",
+    "url": "https://www.who.int/news-room/fact-sheets/detail/oral-health",
+    "source": "WHO",
+    "en": "WHO identifies tobacco, alcohol and areca nut use as major causes of oral cancer.",
+    "te": "పొగాకు, మద్యం, వక్క వాడకం నోటి క్యాన్సర్‌కు ప్రధాన కారణాలని ప్రపంచ ఆరోగ్య సంస్థ పేర్కొంటుంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "tobacco alcohol areca వక్క మద్యం",
+    "relatedIds": [
+      "QA01",
+      "QA02",
+      "QA03",
+      "QA15"
+    ]
+  },
+  {
+    "id": "WEB02",
+    "title": "Betel quid without tobacco",
+    "url": "https://publications.iarc.who.int/_publications/media/download/5255/acb03faa0bbde7cf84987d1d7d287e2f74e8399b.pdf#page=6",
+    "source": "IARC",
+    "en": "IARC reports that betel quid can cause cancer even when it contains no tobacco.",
+    "te": "పొగాకు లేని తాంబూలం కూడా క్యాన్సర్‌కు కారణం కావచ్చని ఐఏఆర్‌సీ తెలిపింది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "supari areca paan betel quid వక్క పాన్",
+    "relatedIds": [
+      "QA03"
+    ]
+  },
+  {
+    "id": "WEB03",
+    "title": "Smoking and chewing tobacco",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "Smoking and chewing tobacco both raise oral cancer risk.",
+    "te": "పొగాకు తాగడం, నమలడం రెండూ నోటి క్యాన్సర్ ప్రమాదాన్ని పెంచుతాయి.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "smoking chewing smokeless tobacco పొగాకు",
+    "relatedIds": [
+      "QA01",
+      "QA02"
+    ]
+  },
+  {
+    "id": "WEB04",
+    "title": "Alcohol and tobacco together",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "Heavy drinking raises oral cancer risk. Combining alcohol and tobacco increases risk further.",
+    "te": "అధికంగా మద్యం తాగితే నోటి క్యాన్సర్ ప్రమాదం పెరుగుతుంది. పొగాకు కూడా వాడితే ప్రమాదం మరింత పెరుగుతుంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "alcohol drinking tobacco మద్యం పొగాకు",
+    "relatedIds": [
+      "QA15"
+    ]
+  },
+  {
+    "id": "WEB05",
+    "title": "Persistent sores or patches",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "NIDCR recommends a dental or medical examination if a mouth sore or red or white patch lasts more than two weeks.",
+    "te": "నోటిలో పుండు, ఎర్రటి లేదా తెల్లటి మచ్చ రెండు వారాలకు మించి ఉంటే దంత వైద్యుడిని లేదా వైద్యుడిని సంప్రదించాలని ఎన్‌ఐడీసీఆర్ సూచిస్తుంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "ulcer patch sore weeks పుండు మచ్చ",
+    "relatedIds": [
+      "QA04",
+      "QA05"
+    ]
+  },
+  {
+    "id": "WEB06",
+    "title": "Movement and swallowing changes",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "NIDCR lists trouble swallowing or moving the jaw or tongue among possible oral cancer symptoms.",
+    "te": "మింగడంలో లేదా దవడను, నాలుకను కదిలించడంలో ఇబ్బంది నోటి క్యాన్సర్ లక్షణాల్లో ఒకటి కావచ్చు.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "swallowing jaw tongue movement మింగడం దవడ",
+    "relatedIds": [
+      "QA06",
+      "QA10"
+    ]
+  },
+  {
+    "id": "WEB07",
+    "title": "Changes in sensation and denture fit",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "Possible signs include oral numbness and jaw swelling that changes how dentures fit.",
+    "te": "నోటిలో తిమ్మిరి, దవడ వాపు వల్ల కట్టుడు పళ్లు సరిగ్గా అమరకపోవడం సంభావ్య లక్షణాలు.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "numbness dentures swelling తిమ్మిరి కట్టుడు పళ్ళు",
+    "relatedIds": [
+      "QA16",
+      "QA17"
+    ]
+  },
+  {
+    "id": "WEB08",
+    "title": "Oral visual examination in India",
+    "url": "https://aam.mohfw.gov.in/download/document/b09f1edf31a9165aebf486a55bbe54f5.pdf#page=80",
+    "source": "India",
+    "en": "Indian Ministry of Health training material describes oral visual screening by a trained health worker, including an auxiliary nurse midwife.",
+    "te": "శిక్షణ పొందిన ఏఎన్‌ఎం వంటి ఆరోగ్య కార్యకర్త నోటిని పరిశీలించి స్క్రీనింగ్ చేయవచ్చని భారత ఆరోగ్య మంత్రిత్వ శాఖ శిక్షణ పత్రం వివరిస్తుంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "screening oral visual examination ANM పరీక్ష",
+    "relatedIds": [
+      "QA13"
+    ]
+  },
+  {
+    "id": "WEB09",
+    "title": "What a mouth examination covers",
+    "url": "https://www.cancer.gov/types/head-and-neck/patient/adult/lip-mouth-treatment-pdq",
+    "source": "NCI",
+    "en": "A clinician checks the cheeks, lips, gums, tongue, roof and floor of the mouth and feels the neck for enlarged lymph nodes.",
+    "te": "వైద్యులు బుగ్గలు, పెదవులు, చిగుళ్లు, నాలుక, నోటి పైకింది భాగాలను పరిశీలించి మెడలో లింఫ్ గ్రంథులు వాచాయేమో తడిమి చూస్తారు.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "sites tongue gums neck lump నాలుక మెడ గడ్డ",
+    "relatedIds": [
+      "QA09",
+      "QA13",
+      "QA18"
+    ]
+  },
+  {
+    "id": "WEB10",
+    "title": "What a biopsy checks",
+    "url": "https://www.cancer.gov/types/head-and-neck/patient/adult/lip-mouth-treatment-pdq",
+    "source": "NCI",
+    "en": "During a biopsy, a clinician collects tissue or cells. A pathologist examines the sample under a microscope.",
+    "te": "బయాప్సీలో వైద్యులు కణజాలం లేదా కణాలను సేకరిస్తారు. పాథాలజిస్ట్ ఆ నమూనాను సూక్ష్మదర్శినితో పరిశీలిస్తారు.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "biopsy tissue microscope బయాప్సీ కణజాలం",
+    "relatedIds": [
+      "QA07"
+    ]
+  },
+  {
+    "id": "WEB11",
+    "title": "Follow-up after lip or oral cavity cancer",
+    "url": "https://www.cancer.gov/types/head-and-neck/patient/adult/lip-mouth-treatment-pdq",
+    "source": "NCI",
+    "en": "NCI stresses follow-up because people who have had these cancers face a higher risk of another cancer in the head or neck.",
+    "te": "పెదవి లేదా నోటి క్యాన్సర్ వచ్చినవారికి తల లేదా మెడలో మరో క్యాన్సర్ వచ్చే ప్రమాదం ఎక్కువగా ఉండటంతో తదుపరి పరీక్షలు ముఖ్యమని ఎన్‌సీఐ చెబుతోంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "followup follow-up checkups తదుపరి పరీక్ష",
+    "relatedIds": [
+      "QA12"
+    ]
+  },
+  {
+    "id": "WEB12",
+    "title": "Where oral cancers can occur",
+    "url": "https://www.nidcr.nih.gov/health-info/oral-cancer",
+    "source": "NIDCR",
+    "en": "Oral cancers can arise on the tongue, gums, lining of the mouth or under the tongue.",
+    "te": "నాలుకపై, చిగుళ్లపై, నోటి లోపలి పొరలో లేదా నాలుక కింద నోటి క్యాన్సర్ రావచ్చు.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "sites tongue gums lining నాలుక చిగుళ్లు",
+    "relatedIds": [
+      "QA18"
+    ]
+  },
+  {
+    "id": "WEB13",
+    "title": "Preparing for an oral biopsy",
+    "source": "Guy's and St Thomas' NHS Foundation Trust",
+    "url": "https://www.guysandstthomas.nhs.uk/oral-biopsy",
+    "en": "The treating team needs a medication history before biopsy, including any medicines that affect clotting. Confirm preparation instructions with that team.",
+    "te": "బయాప్సీకి ముందు రక్తం గడ్డకట్టడంపై ప్రభావం చూపే మందులతో సహా వాడుతున్న మందుల గురించి వైద్యుడికి చెప్పాలి. ఎలా సిద్ధం కావాలో వైద్య బృందాన్ని అడగాలి.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "biopsy preparation medicines",
+    "relatedIds": ["QA08"]
+  },
+  {
+    "id": "WEB14",
+    "title": "Diagnostic limits of screening aids",
+    "source": "American Dental Association",
+    "url": "https://www.ada.org/resources/research/science/evidence-based-dental-research/oral-cancer-guideline",
+    "en": "The ADA identifies biopsy as the diagnostic standard. Treat a photograph as supplementary information and leave diagnostic confirmation to the clinical team.",
+    "te": "నిర్ధారణకు బయాప్సీ ప్రామాణిక పరీక్ష అని ADA పేర్కొంటుంది. ఫోటోను అదనపు సమాచారంగా పరిగణించి వైద్య బృందం ద్వారా నిర్ధారణ చేయించాలి.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "photo screening limitations",
+    "relatedIds": ["QA14"]
+  },
+  {
+    "id": "WEB15",
+    "title": "Planning to quit tobacco",
+    "source": "WHO",
+    "url": "https://www.who.int/campaigns/world-no-tobacco-day/2026/quit-today",
+    "en": "WHO's quitting guide suggests choosing a quit date, asking others for support and planning how to handle situations that trigger tobacco use.",
+    "te": "పొగాకు మానడానికి తేదీని ఎంచుకోవడం, ఇతరుల సహాయం కోరడం, పొగాకు వాడాలనిపించే పరిస్థితులను ఎలా ఎదుర్కోవాలో ముందుగా ఆలోచించడం గురించి WHO మార్గదర్శిని వివరిస్తుంది.",
+    "teStatus": "Draft translation for clinical and language review",
+    "aliases": "quit cessation tobacco",
+    "relatedIds": ["QA11"]
+  }
+]

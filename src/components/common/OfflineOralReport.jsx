@@ -6,6 +6,8 @@ import { Award, CircleCheck, FileText, Info, List, MapPin } from 'lucide-react';
 import './synoptic.css';
 import ReportPrint from './ReportPrint';
 import Observations from './Observations';
+import ScreeningEvidence from './ScreeningEvidence';
+import ScanReferences from './ScanReferences';
 import { dictionary } from '../../../aarogya-drishti-ai/src/dictionary.ts';
 
 export default function OfflineOralReport({report, language, experimentalLabel, sample, review, vision, visualReview}) {
@@ -40,6 +42,8 @@ export default function OfflineOralReport({report, language, experimentalLabel, 
         {checked?<CircleCheck/>:<Info/>}<div>Image quality<strong>{checked?'Basic checks passed':pending}</strong></div>
       </div>
     </header>
+    <ScreeningEvidence offline te={te} sample={sample}/>
+    {import.meta.env.VITE_SYNTHETIC_TRIAL==='1' && <ScanReferences report={report} offline te={te}/>}
     {visualReview}
     <article aria-label="Local report summary" style={{padding:16, background:'#f0fdfa', borderRadius:12, marginBlock:12, lineHeight:1.55}}>
       <h4>{te ? 'ఫోటో వివరాలు మరియు లక్షణాలు' : 'Photo and intake summary'}</h4>

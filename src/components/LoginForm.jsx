@@ -599,6 +599,7 @@ export default function LoginForm({
             <option value="phc_officer">Primary Health Centre (PHC) Medical Officer</option>
             <option value="specialist">Oral Oncology Specialist</option>
             <option value="district_admin">District Health Officer (DMHO)</option>
+            <option value="collector">District Collector</option>
             <option value="anm">Village Health Worker (ANM / ASHA)</option>
             <option value="system_admin">System Administrator</option>
             <option value="diagnostic_center">Diagnostic Centre Staff</option>
@@ -794,6 +795,18 @@ export default function LoginForm({
                 type="button"
                 onClick={() => handleQuickFill('district_admin', 'dmho.asr.venkateswara', 'Dmho@2026!')}
                 style={{ fontSize: '0.7rem', padding: '2px 6px', background: '#c2410c', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+              >
+                Fill
+              </button>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>
+                <strong>Collector (trial):</strong> <code>collector.asr.demo</code> / <code>Collector@2026!</code>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('collector', 'collector.asr.demo', 'Collector@2026!')}
+                style={{ fontSize: '0.7rem', padding: '2px 6px', background: '#115e59', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
               >
                 Fill
               </button>

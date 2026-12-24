@@ -4,6 +4,7 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {LanguageProvider} from '../context/LanguageContext';
 import Inline from '../components/common/InlineOralScreeningSection';
 import Field from '../components/common/FieldPhotoSection';
+import CameraCheck from '../CameraCheck';
 
 let media;
 const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
@@ -27,6 +28,26 @@ afterEach(()=>{
   else delete navigator.mediaDevices;
 });
 const open = ()=>fireEvent.click(screen.getByRole('button',{name:/Open Camera to Capture/i}));
+it('checks a rear camera locally and releases it after capture', async ()=>{
+  const rear=stream('Rear');
+  media.getUserMedia.mockResolvedValue(rear);
+  const drawImage=vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+  vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/jpeg;base64,AAAA');
+  render(<CameraCheck/>);
+  fireEvent.click(screen.getByText('Open rear camera'));
+  await screen.findByText('Capture');
+  expect(media.getUserMedia.mock.calls[0][0].video.facingMode.ideal).toBe('environment');
+  const video=document.querySelector('video');
+  Object.defineProperties(video,{readyState:{value:4},videoWidth:{value:1920},videoHeight:{value:1080}});
+  fireEvent.playing(video);
+  fireEvent.click(screen.getByText('Capture'));
+  expect(drawImage).toHaveBeenCalledWith(video,0,0);
+  expect(rear.track.stop).toHaveBeenCalled();
+  expect(screen.getByText('Zoom and select area')).toBeTruthy();
+  fireEvent.click(screen.getByText('Discard photo'));
+  expect(screen.queryByRole('img')).toBeNull();
+});
 async function readyVideo() {
   await screen.findByText(/Capture Oral Photo/i);
   const video=document.querySelector('video');
@@ -81,6 +102,40 @@ it('does not retry with a different camera when access is denied',async()=>{
   await screen.findByText(/Allow camera access in the browser/);
   expect(media.getUserMedia).toHaveBeenCalledOnce();
   expect(screen.getByText(/Upload Oral Photo/)).toBeInTheDocument();
+});
+
+it.each([Inline, Field])('reviews a zoomed area and restores the full camera frame #%#',async Form=>{
+  const webcam=stream('Built in');
+  media.getUserMedia.mockResolvedValue(webcam);
+  const onChange=vi.fn();
+  const full='data:image/jpeg;base64,AAAA', crop='data:image/jpeg;base64,BBBB';
+  const drawImage=vi.fn();
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+    drawImage,getImageData:()=>({data:[90,90,90,255]}),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValueOnce(full).mockReturnValue(crop);
+  render(<LanguageProvider><Form photoConsentGranted onScreeningChange={onChange}/></LanguageProvider>);
+  open();
+  await readyVideo();
+  fireEvent.click(screen.getByText(/Capture Oral Photo/i));
+  expect(webcam.track.stop).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button',{name:/Zoom and select area/i}));
+  const image=screen.getByAltText('Full photo for cropping');
+  Object.defineProperties(image,{naturalWidth:{value:1280},naturalHeight:{value:720}});
+  fireEvent.load(image);
+  const zoom=screen.getByRole('slider',{name:/Zoom/i});
+  fireEvent.change(zoom,{target:{value:'6'}});
+  expect(screen.getByRole('button',{name:/Use selected area/i})).toBeDisabled();
+  fireEvent.change(zoom,{target:{value:'2'}});
+  fireEvent.change(screen.getByRole('slider',{name:/Left \/ right/i}),{target:{value:'1'}});
+  fireEvent.change(screen.getByRole('slider',{name:/Up \/ down/i}),{target:{value:'0'}});
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({image:full}));
+  fireEvent.click(screen.getByRole('button',{name:/Use selected area/i}));
+  await waitFor(()=>expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({image:crop,aiResult:null})));
+  expect(drawImage).toHaveBeenLastCalledWith(image,640,0,640,360,0,0,640,360);
+  fireEvent.click(screen.getByRole('button',{name:/Restore full photo/i}));
+  expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({image:full,aiResult:null}));
+  expect(media.getUserMedia).toHaveBeenCalledOnce();
 });
 
 it('releases a camera permission granted after cancellation',async()=>{

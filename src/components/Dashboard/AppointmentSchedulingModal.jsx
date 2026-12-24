@@ -18,7 +18,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import {
   getAllPatients,
-  TERTIARY_SPECIALIST_CENTER,
+
 } from '../../services/referralRoutingService';
 import { fetchSchedules, bookConsultationSlot } from '../../services/workflowService';
 
@@ -54,9 +54,6 @@ export default function AppointmentSchedulingModal({
     allPatients.find((p) => p.id === selectedPatientId) || initialPatient || allPatients[0];
 
   const [consultType, setConsultType] = useState('teleconsult');
-  const [specialty, setSpecialty] = useState('Head & Neck Surgical Oncology');
-  const [facility, setFacility] = useState(TERTIARY_SPECIALIST_CENTER.hospitalName);
-  const [selectedDoctor, setSelectedDoctor] = useState('Dr. Ananya Varma, MD (Surgical Oncology)');
   const [slotDate, setSlotDate] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -68,7 +65,7 @@ export default function AppointmentSchedulingModal({
   const [priority, setPriority] = useState('Urgent (Within 48h)');
   const [transportAssistance, setTransportAssistance] = useState(true);
   const [assignNavigator, setAssignNavigator] = useState(true);
-  const [smsNotification, setSmsNotification] = useState(true);
+
 
   const [isBooked, setIsBooked] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState(null);
@@ -101,6 +98,11 @@ export default function AppointmentSchedulingModal({
           facility: s.facility,
         }));
 
+  const selectedSlot = serverSlots.find(slot=>slot.id===selectedSlotId);
+  const selectedDoctor = selectedSlot?.clinicianName || currentUser?.name || '';
+  const facility = selectedSlot?.facility || currentUser?.facility || '';
+  const specialty = selectedSlot?.specialty || currentUser?.specialty || '';
+
   const handleBookAppointment = async (e) => {
     e.preventDefault();
     setBookingError('');
@@ -124,7 +126,7 @@ export default function AppointmentSchedulingModal({
 
     const tokenNumber = bookedApi.tokenNumber;
     const navigatorName = currentPatient.assignedAnm?.name || 'Village ANM / ASHA Navigator';
-    const navigatorPhone = currentPatient.assignedAnm?.contact || '+91 94912 38012';
+    const navigatorPhone = currentPatient.assignedAnm?.contact || 'Contact unavailable';
     const confirmation = {
       tokenNumber,
       patientId: currentPatient.id,
@@ -138,9 +140,7 @@ export default function AppointmentSchedulingModal({
       priority,
       transportAssistance,
       navigatorAssigned: assignNavigator ? `${navigatorName} (${navigatorPhone})` : 'Self-Arranged',
-      smsDispatched: smsNotification,
-      meetingRoomId: `paderu-telemed-${currentPatient.id.slice(-4)}`,
-      meetingLink: `${window.location.origin}/?teleconsult=true&room=paderu-telemed-${currentPatient.id.slice(-4)}&role=specialist`,
+      ...bookedApi.appointment,
     };
 
     setBookingConfirmation(confirmation);
@@ -368,51 +368,9 @@ export default function AppointmentSchedulingModal({
               </div>
             </div>
 
-            {/* Step 3: Destination Hospital & Specialist Selection */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '18px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '6px' }}>
-                  {language === 'te' ? 'నిర్దేశిత ఆసుపత్రి' : 'Designated Hospital'}
-                </label>
-                <select
-                  value={facility}
-                  onChange={(e) => setFacility(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1.5px solid #cbd5e1',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                  }}
-                >
-                  <option value={TERTIARY_SPECIALIST_CENTER.hospitalName}>Area Hospital Paderu (Tribal Oncology Hub)</option>
-                  <option value="King George Hospital (KGH) - Visakhapatnam">King George Hospital (KGH) Visakhapatnam</option>
-                  <option value="Mahatma Gandhi Cancer Hospital (MGCHRI) - Vizag">MGCHRI Comprehensive Cancer Centre</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: '#475569', marginBottom: '6px' }}>
-                  {language === 'te' ? 'స్పెషలిస్ట్ సర్జన్' : 'Specialist Clinician'}
-                </label>
-                <select
-                  value={selectedDoctor}
-                  onChange={(e) => setSelectedDoctor(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1.5px solid #cbd5e1',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                  }}
-                >
-                  <option value="Dr. Ananya Varma, MD (Surgical Oncology)">Dr. Ananya Varma, MD (Surgical Oncology)</option>
-                  <option value="Dr. M. Prasad, MDS (Oral & Maxillofacial Pathology)">Dr. M. Prasad, MDS (Oral Pathology)</option>
-                  <option value="On-Call Tribal Tele-Oncology Board">On-Call Tribal Tele-Oncology Board</option>
-                </select>
-              </div>
+            <div style={{marginBottom:18}}>
+              <strong>{selectedDoctor} {facility && ' / '+facility}</strong>
+              <p>Choose a published slot below or enter a time on your own schedule.</p>
             </div>
 
             {/* Step 4: Manually Entered Date & Time */}
@@ -528,14 +486,7 @@ export default function AppointmentSchedulingModal({
                     <strong>{language === 'te' ? 'గ్రామ ఆశా వర్కర్‌ను పేషెంట్ నావిగేటర్‌గా కేటాయించండి (పార్వతీ దేవి)' : 'Assign dedicated ASHA Patient Navigator (Parvathi Devi)'}</strong>
                   </span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#334155', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={smsNotification}
-                    onChange={(e) => setSmsNotification(e.target.checked)}
-                  />
-                  <span>{language === 'te' ? 'రోగి ఫోన్‌కు తెలుగులో నాన్-సెన్సిటివ్ ఎస్ఎంఎస్ రిమైండర్ పంపండి' : 'Dispatch non-sensitive bilingual SMS reminder to patient phone'}</span>
-                </label>
+
               </div>
             </div>
 

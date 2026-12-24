@@ -1,14 +1,37 @@
 import crypto from 'node:crypto';
+import { retrieve } from '../../knowledge/retrieve.js';
+import { linkedSources } from '../../knowledge/retrieved/index.js';
 import { describePhotoDifferentials } from '../photoDifferentials.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, writeAuditEvent, UPLOADS_DIR } from '../db.js';
+import { db, sqlite, writeAuditEvent, UPLOADS_DIR } from '../db.js';
+import { synthetic } from '../runtimeMode.js';
+import { findingKnowledge } from '../findingKnowledge.js';
 import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
 import { downloadPrivateImage } from '../supabaseStorage.js';
 import { buildOralScreeningPrompt, normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
 const router = express.Router();
+const findings=process.env.LOCAL_FINDINGS==='1' ? findingKnowledge(sqlite,synthetic) : null;
+function recordFinding(provider,result,res){
+  if(!findings || res.req.body?.sampleImage===true) return;
+  try {
+    if(findings.record(provider,result)) return;
+  } catch {}
+  res.set('X-Findings-Status','unavailable');
+  console.warn('Local findings counter unavailable');
+}
+router.get('/research/findings',requireAuth,(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!findings) return res.sendStatus(404);
+  if(req.auth.userType!=='employee'||!['phc_officer','specialist'].includes(req.auth.designation))
+    return res.sendStatus(403);
+  return res.json(findings.read());
+});
+const geminiKey = process.env.GEMINI_API_KEY_FILE
+  ? fs.readFileSync(process.env.GEMINI_API_KEY_FILE, 'utf8').trim()
+  : process.env.GEMINI_API_KEY || '';
 const ALLOWED_RASTER_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,/i;
 const SAFE_SERVE_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 
@@ -260,7 +283,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
     return res.status(400).json({ success: false, message: 'A valid oral-cavity image is required.' });
   }
 
-  const serverKey = process.env.GEMINI_API_KEY || '';
+  const serverKey = geminiKey;
   const imageMatch = imageBase64.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i);
   if (!imageMatch || Buffer.from(imageMatch[2], 'base64').length === 0) {
     return res.status(400).json({ success: false, message: 'Provide a valid JPEG, PNG, or WebP image.' });
@@ -273,6 +296,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
   if (provider === 'local' || provider === 'hybrid') {
     try {
       const result = await requestLocalOralModel({ imageBase64, patientContext: context });
+      recordFinding('local',result,res);
       if (!result.isOralCavityImage) {
         return res.status(422).json({ success: false, code: 'UNSUITABLE_ORAL_IMAGE', message: result.imageRejectionReason });
       }
@@ -381,6 +405,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         throw new Error('Online AI returned an incomplete or invalid screening report.');
       }
       if (!result.isOralCavityImage) {
+        recordFinding('gemini',result,res);
         return res.status(422).json({
           success: false,
           code: 'UNSUITABLE_ORAL_IMAGE',
@@ -399,6 +424,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
         status: 'AI SCANNED',
         statusClass: 'normal',
       });
+      recordFinding('gemini',result,res);
 
       return res.json({ success: true, result });
     } catch (error) {
@@ -482,7 +508,7 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
   const safePatientContext = patientContext && typeof patientContext === 'object' ? patientContext : null;
   const patientId = String(safePatientContext?.id || '');
 
-  const serverKey = process.env.GEMINI_API_KEY || '';
+  const serverKey = geminiKey;
 
   const roleContext = {
     anm_portal: 'The user is an ANM/frontline health worker.',
@@ -495,7 +521,14 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
   const patientSummary = safePatientContext
     ? `The user has opened a patient record. Only use patient details explicitly provided in the conversation.`
     : 'No patient record is currently selected.';
+  const references = process.env.SYNTHETIC_TRIAL === '1'
+    ? linkedSources(retrieve(cleanPrompt.slice(0,500), 5)).slice(0,3) : [];
+  const context = references.length ? [
+    'Research summaries for reference only. Cite matching IDs in brackets. State uncertainty and conflicts. Do not infer patient findings or assign a diagnosis or a score.',
+    ...references.map(item => '['+item.id+'] '+item.text.slice(0,1200)),
+  ].join('\n') : '';
   const systemInstruction = `You are Drishti, the conversational assistant for the Aarogya Drishti healthcare application in Alluri Sitharama Raju district, Andhra Pradesh. ${roleContext} ${patientSummary}
+${context}
 Respond to the user's specific question rather than repeating a general introduction. Use the recent conversation for follow-up questions and resolve references such as "it" or "that patient" from context. Give concise, practical, step-by-step app guidance when asked about workflows. Relevant app workflows include ANM patient enrollment/directory/follow-ups and video consultation, PHC screening and referrals, specialist consultations, and citizen registration. Do not claim to see live records, dashboards, availability, or actions unless that information is explicitly provided in this conversation. If a portal detail is unclear, say so and ask one focused question.
 For health questions, provide general information only: do not diagnose from text, prescribe medicines or dosages, or present the AI as a substitute for clinical evaluation. Recommend a qualified clinician; advise prompt in-person assessment for a non-healing oral lesion lasting 2 weeks or urgent symptoms.
 Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer the latest question in under 100 words unless brief steps are needed.`;
@@ -591,6 +624,7 @@ Reply in ${responseLanguage}. Be brief, clear, empathetic, and directly answer t
       return res.json({
         success: true,
         reply: rawText.trim(),
+        references: references.map(({id,source,version,url}) => ({id,source,version,url})),
         answer: rawText,
         citation: 'Drishti AI · Online',
         mode: 'gemini',

@@ -1,0 +1,299 @@
+{
+  "date": "2026-12-24",
+  "queries": [
+    {
+      "query": "TITLE:\"oral cancer\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 10046,
+      "total": 10045
+    },
+    {
+      "query": "TITLE:\"oral squamous cell carcinoma\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 11542,
+      "total": 11541
+    },
+    {
+      "query": "TITLE:\"oral potentially malignant disorders\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 646,
+      "total": 646
+    },
+    {
+      "query": "TITLE:\"oral submucous fibrosis\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 1422,
+      "total": 1422
+    },
+    {
+      "query": "TITLE:\"oral leukoplakia\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 1144,
+      "total": 1144
+    },
+    {
+      "query": "TITLE:\"oral mucositis\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 2203,
+      "total": 2203
+    },
+    {
+      "query": "TITLE:\"oral health Philippines\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 0,
+      "total": 0
+    },
+    {
+      "query": "TITLE:\"oral health South Africa\" AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 0,
+      "total": 0
+    },
+    {
+      "query": "TITLE:\"Philippines\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 4,
+      "total": 4
+    },
+    {
+      "query": "TITLE:\"South Africa\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 67,
+      "total": 67
+    },
+    {
+      "query": "TITLE:\"Korea\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 111,
+      "total": 111
+    },
+    {
+      "query": "TITLE:\"China\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 275,
+      "total": 275
+    },
+    {
+      "query": "TITLE:\"India\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 463,
+      "total": 463
+    },
+    {
+      "query": "TITLE:\"Bangladesh\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 18,
+      "total": 18
+    },
+    {
+      "query": "TITLE:\"Sri Lanka\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 22,
+      "total": 22
+    },
+    {
+      "query": "TITLE:\"Papua New Guinea\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 10,
+      "total": 10
+    },
+    {
+      "query": "TITLE:\"Taiwan\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 45,
+      "total": 45
+    },
+    {
+      "query": "TITLE:\"Japan\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 114,
+      "total": 114
+    },
+    {
+      "query": "TITLE:\"Pakistan\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 43,
+      "total": 43
+    },
+    {
+      "query": "TITLE:\"Brazil\" AND (TITLE:\"oral health\" OR TITLE:\"dental caries\" OR TITLE:\"periodontal disease\" OR TITLE:\"oral lesions\" OR TITLE:\"mouth cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 386,
+      "total": 386
+    },
+    {
+      "query": "(TITLE:\"oral epithelial dysplasia\" OR TITLE:\"oral erythroplakia\" OR TITLE:\"oral verrucous carcinoma\" OR TITLE:\"oral dysplasia\" OR TITLE:\"proliferative verrucous leukoplakia\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 811,
+      "total": 811
+    },
+    {
+      "query": "(TITLE:\"tongue cancer\" OR TITLE:\"tongue squamous cell carcinoma\" OR TITLE:\"buccal mucosa carcinoma\" OR TITLE:\"oral cavity carcinoma\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 2631,
+      "total": 2631
+    },
+    {
+      "query": "(TITLE:oral OR TITLE:tongue OR TITLE:OSCC) AND (TITLE:\"depth of invasion\" OR TITLE:\"perineural invasion\" OR TITLE:\"lymphovascular invasion\" OR TITLE:\"extranodal extension\" OR TITLE:\"surgical margins\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 497,
+      "total": 497
+    },
+    {
+      "query": "(TITLE:\"oral lesions\" OR TITLE:\"oral mucosal lesions\") AND (TITLE:diagnosis OR TITLE:biopsy OR TITLE:screening OR TITLE:classification OR TITLE:photographs) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-23]",
+      "downloaded": 173,
+      "total": 173
+    },
+    {
+      "query": "(TITLE:\"oral lichen planus\" OR TITLE:\"oral lichenoid\" OR TITLE:\"oral precancer\" OR TITLE:\"oral premalignant\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 3568,
+      "total": 3568
+    },
+    {
+      "query": "(TITLE:\"oral carcinoma\" OR TITLE:\"mouth cancer\" OR TITLE:\"oral cavity cancer\" OR TITLE:\"cancer of the tongue\" OR TITLE:\"carcinoma of the tongue\" OR TITLE:\"lip cancer\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 3028,
+      "total": 3028
+    },
+    {
+      "query": "(TITLE:\"oral neoplasms\" OR TITLE:\"oral malignancies\" OR TITLE:\"gingival carcinoma\" OR TITLE:\"oral melanoma\" OR TITLE:\"oral mucosal melanoma\" OR TITLE:\"oral mucosal lesions\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 858,
+      "total": 858
+    },
+    {
+      "query": "(TITLE_ABS:\"oral squamous cell carcinoma\" OR TITLE_ABS:\"oral cancer\" OR TITLE_ABS:\"oral cavity cancer\") AND PUB_YEAR:2026 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 2825,
+      "total": 2825
+    },
+    {
+      "query": "(TITLE_ABS:\"oral squamous cell carcinoma\" OR TITLE_ABS:\"oral cancer\" OR TITLE_ABS:\"oral cavity cancer\") AND PUB_YEAR:2025 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 2572,
+      "total": 2572
+    },
+    {
+      "query": "(TITLE_ABS:\"oral squamous cell carcinoma\" OR TITLE_ABS:\"oral cancer\" OR TITLE_ABS:\"oral cavity cancer\") AND PUB_YEAR:2024 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 2305,
+      "total": 2305
+    },
+    {
+      "query": "(TITLE_ABS:\"oral squamous cell carcinoma\" OR TITLE_ABS:\"oral cancer\" OR TITLE_ABS:\"oral cavity cancer\") AND PUB_YEAR:2023 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 2056,
+      "total": 2056
+    },
+    {
+      "query": "(TITLE_ABS:\"oral squamous cell carcinoma\" OR TITLE_ABS:\"oral cancer\" OR TITLE_ABS:\"oral cavity cancer\") AND PUB_YEAR:2022 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 2147,
+      "total": 2147
+    },
+    {
+      "query": "EXT_ID:33877855 AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 1,
+      "total": 1
+    },
+    {
+      "query": "(TITLE:\"head and neck squamous cell carcinoma\" OR TITLE:\"head and neck squamous cell carcinomas\") AND FIRST_PDATE:[2020-01-01 TO 2026-12-24] AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 4872,
+      "total": 4872
+    },
+    {
+      "query": "(TITLE:\"head and neck cancer\" OR TITLE:\"head and neck cancers\") AND (TITLE_ABS:oral OR TITLE_ABS:mouth OR TITLE_ABS:tongue OR TITLE_ABS:mucositis OR TITLE_ABS:xerostomia OR TITLE_ABS:dysphagia) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+      "downloaded": 5955,
+      "total": 5955
+    }
+  ],
+  "records": 100000,
+  "expansion": {
+    "previous": 52127,
+    "sources": [
+      {
+        "group": "oral",
+        "queries": [
+          {
+            "query": "(KW:\"Mouth Neoplasms\" OR KW:\"Tongue Neoplasms\" OR KW:\"Gingival Neoplasms\" OR KW:\"Palatal Neoplasms\" OR KW:\"Lip Neoplasms\") AND SRC:MED NOT (TITLE:\"oral cancer\" OR TITLE:\"oral squamous cell carcinoma\" OR TITLE:\"tongue cancer\" OR TITLE:\"oral cavity cancer\" OR TITLE:\"mouth cancer\" OR TITLE:\"oral carcinoma\" OR TITLE:\"oral leukoplakia\" OR TITLE:\"oral lichen planus\" OR TITLE:\"head and neck squamous cell carcinoma\") AND FIRST_PDATE:[2019-01-01 TO 2026-12-24]",
+            "limit": 9,
+            "downloaded": 6210,
+            "pages": 7,
+            "added": 3566,
+            "total": 6210
+          },
+          {
+            "query": "(KW:\"Mouth Neoplasms\" OR KW:\"Tongue Neoplasms\" OR KW:\"Gingival Neoplasms\" OR KW:\"Palatal Neoplasms\" OR KW:\"Lip Neoplasms\") AND SRC:MED NOT (TITLE:\"oral cancer\" OR TITLE:\"oral squamous cell carcinoma\" OR TITLE:\"tongue cancer\" OR TITLE:\"oral cavity cancer\" OR TITLE:\"mouth cancer\" OR TITLE:\"oral carcinoma\" OR TITLE:\"oral leukoplakia\" OR TITLE:\"oral lichen planus\" OR TITLE:\"head and neck squamous cell carcinoma\") AND FIRST_PDATE:[2010-01-01 TO 2018-12-31]",
+            "limit": 9,
+            "downloaded": 8571,
+            "pages": 9,
+            "added": 7412,
+            "total": 8571
+          },
+          {
+            "query": "(KW:\"Mouth Neoplasms\" OR KW:\"Tongue Neoplasms\" OR KW:\"Gingival Neoplasms\" OR KW:\"Palatal Neoplasms\" OR KW:\"Lip Neoplasms\") AND SRC:MED NOT (TITLE:\"oral cancer\" OR TITLE:\"oral squamous cell carcinoma\" OR TITLE:\"tongue cancer\" OR TITLE:\"oral cavity cancer\" OR TITLE:\"mouth cancer\" OR TITLE:\"oral carcinoma\" OR TITLE:\"oral leukoplakia\" OR TITLE:\"oral lichen planus\" OR TITLE:\"head and neck squamous cell carcinoma\") AND FIRST_PDATE:[1990-01-01 TO 2009-12-31]",
+            "limit": 9,
+            "downloaded": 9000,
+            "pages": 9,
+            "added": 8308,
+            "total": 13857
+          }
+        ],
+        "candidates": 19286,
+        "existing": 0,
+        "excludedTitle": 6,
+        "added": 19280,
+        "unused": 0,
+        "sha256": "d0a976f0764e9ad00c1e15a5a6f31c9d091f227d4c1cd28a2d912b63e1fa282a"
+      },
+      {
+        "group": "site",
+        "queries": [
+          {
+            "group": "salivary",
+            "query": "(TITLE:\"salivary gland\" OR TITLE:parotid OR TITLE:submandibular OR TITLE:\"adenoid cystic\" OR TITLE:\"mucoepidermoid carcinoma\") AND (TITLE:cancer OR TITLE:carcinoma OR TITLE:malignant OR TITLE:neoplasm* OR TITLE:tumor* OR TITLE:tumour* OR TITLE:metasta* OR TITLE:lymphoma OR TITLE:melanoma OR TITLE:sarcoma) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 7000,
+            "total": 15265
+          },
+          {
+            "group": "jaw",
+            "query": "(TITLE:mandible OR TITLE:mandibular OR TITLE:maxillary OR TITLE:maxilla OR TITLE:gingiva OR TITLE:gingival OR TITLE:palatal OR TITLE:palate OR TITLE:odontogenic) AND (TITLE:cancer OR TITLE:carcinoma OR TITLE:malignant OR TITLE:neoplasm* OR TITLE:tumor* OR TITLE:tumour* OR TITLE:metasta* OR TITLE:lymphoma OR TITLE:melanoma OR TITLE:sarcoma) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 7000,
+            "total": 9411
+          },
+          {
+            "group": "oropharynx",
+            "query": "(TITLE:oropharynx OR TITLE:oropharyngeal OR TITLE:tonsillar OR TITLE:tonsil) AND (TITLE:cancer OR TITLE:carcinoma OR TITLE:malignant OR TITLE:neoplasm* OR TITLE:tumor* OR TITLE:tumour* OR TITLE:metasta* OR TITLE:lymphoma OR TITLE:melanoma OR TITLE:sarcoma) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 7000,
+            "total": 7994
+          },
+          {
+            "group": "mucosa",
+            "query": "(TITLE:tongue OR TITLE:mouth OR TITLE:buccal OR TITLE:sublingual OR TITLE:lip OR TITLE:\"oral cavity\" OR TITLE:\"oral mucosa\") AND (TITLE:cancer OR TITLE:carcinoma OR TITLE:malignant OR TITLE:neoplasm* OR TITLE:tumor* OR TITLE:tumour* OR TITLE:metasta* OR TITLE:lymphoma OR TITLE:melanoma OR TITLE:sarcoma) AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 7000,
+            "total": 15247
+          },
+          {
+            "group": "lesions",
+            "query": "(TITLE:\"oral lesions\" OR TITLE:\"oral mucosal\" OR TITLE:\"oral pathology\" OR TITLE:\"oral dysplasia\" OR TITLE:\"oral biopsy\" OR TITLE:\"oral medicine\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 5717,
+            "total": 5716
+          },
+          {
+            "group": "rehabilitation",
+            "query": "(TITLE:glossectomy OR TITLE:mandibulectomy OR TITLE:osteoradionecrosis OR TITLE:\"oral reconstruction\" OR TITLE:\"neck dissection\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2026-12-24]",
+            "downloaded": 5386,
+            "total": 5386
+          }
+        ],
+        "candidates": 37826,
+        "existing": 9561,
+        "excludedTitle": 168,
+        "added": 24000,
+        "unused": 4097,
+        "sha256": "bdb22e5a9835d3bb8174bd88f6534584cd8b0d6ab87671ba36fafa9603e4077d"
+      },
+      {
+        "group": "neck",
+        "queries": [
+          {
+            "query": "(TITLE:\"head and neck cancer\" OR TITLE:\"head and neck cancers\" OR TITLE:\"head and neck squamous cell carcinoma\" OR TITLE:\"head and neck squamous cell carcinomas\" OR TITLE:HNSCC OR TITLE:\"squamous cell carcinoma of the head and neck\" OR TITLE:\"head and neck carcinoma\" OR TITLE:\"head and neck neoplasms\" OR TITLE:\"head and neck malignancies\" OR TITLE:\"head and neck oncology\" OR TITLE:\"head and neck tumours\" OR TITLE:\"head and neck tumors\") AND SRC:MED AND FIRST_PDATE:[1900-01-01 TO 2006-12-31]",
+            "downloaded": 8000,
+            "total": 8427
+          },
+          {
+            "query": "(TITLE:\"head and neck cancer\" OR TITLE:\"head and neck cancers\" OR TITLE:\"head and neck squamous cell carcinoma\" OR TITLE:\"head and neck squamous cell carcinomas\" OR TITLE:HNSCC OR TITLE:\"squamous cell carcinoma of the head and neck\" OR TITLE:\"head and neck carcinoma\" OR TITLE:\"head and neck neoplasms\" OR TITLE:\"head and neck malignancies\" OR TITLE:\"head and neck oncology\" OR TITLE:\"head and neck tumours\" OR TITLE:\"head and neck tumors\") AND SRC:MED AND FIRST_PDATE:[2007-01-01 TO 2015-12-31]",
+            "downloaded": 7000,
+            "total": 9079
+          },
+          {
+            "query": "(TITLE:\"head and neck cancer\" OR TITLE:\"head and neck cancers\" OR TITLE:\"head and neck squamous cell carcinoma\" OR TITLE:\"head and neck squamous cell carcinomas\" OR TITLE:HNSCC OR TITLE:\"squamous cell carcinoma of the head and neck\" OR TITLE:\"head and neck carcinoma\" OR TITLE:\"head and neck neoplasms\" OR TITLE:\"head and neck malignancies\" OR TITLE:\"head and neck oncology\" OR TITLE:\"head and neck tumours\" OR TITLE:\"head and neck tumors\") AND SRC:MED AND FIRST_PDATE:[2016-01-01 TO 2020-12-31]",
+            "downloaded": 7000,
+            "total": 8053
+          },
+          {
+            "query": "(TITLE:\"head and neck cancer\" OR TITLE:\"head and neck cancers\" OR TITLE:\"head and neck squamous cell carcinoma\" OR TITLE:\"head and neck squamous cell carcinomas\" OR TITLE:HNSCC OR TITLE:\"squamous cell carcinoma of the head and neck\" OR TITLE:\"head and neck carcinoma\" OR TITLE:\"head and neck neoplasms\" OR TITLE:\"head and neck malignancies\" OR TITLE:\"head and neck oncology\" OR TITLE:\"head and neck tumours\" OR TITLE:\"head and neck tumors\") AND SRC:MED AND FIRST_PDATE:[2021-01-01 TO 2026-12-24]",
+            "downloaded": 8000,
+            "total": 13870
+          }
+        ],
+        "candidates": 29998,
+        "existing": 8774,
+        "excludedTitle": 88,
+        "added": 4593,
+        "unused": 16543,
+        "sha256": "51300bb7cb0cd7ab5737b6d5fd046b21cda846cda27a63c39c11641d5d948110"
+      }
+    ]
+  }
+}

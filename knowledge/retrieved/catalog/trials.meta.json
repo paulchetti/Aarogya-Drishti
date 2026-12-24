@@ -1,0 +1,174 @@
+{
+  "date": "2026-12-24",
+  "queries": [
+    {
+      "query": "\"Oral Cancer\"",
+      "downloaded": 864,
+      "total": 864
+    },
+    {
+      "query": "\"Oral Cavity Cancer\"",
+      "downloaded": 938,
+      "total": 938
+    },
+    {
+      "query": "\"Mouth Neoplasms\"",
+      "downloaded": 860,
+      "total": 860
+    },
+    {
+      "query": "\"Oral Squamous Cell Carcinoma\"",
+      "downloaded": 326,
+      "total": 326
+    },
+    {
+      "query": "\"Oral Leukoplakia\"",
+      "downloaded": 57,
+      "total": 57
+    },
+    {
+      "query": "\"Oral Submucous Fibrosis\"",
+      "downloaded": 19,
+      "total": 19
+    },
+    {
+      "query": "\"Oral Mucositis\"",
+      "downloaded": 569,
+      "total": 569
+    },
+    {
+      "query": "\"Oral Lichen Planus\"",
+      "downloaded": 154,
+      "total": 154
+    },
+    {
+      "query": "\"Oral Potentially Malignant Disorders\"",
+      "downloaded": 17,
+      "total": 17
+    },
+    {
+      "query": "\"Tongue Cancer\"",
+      "downloaded": 133,
+      "total": 133
+    },
+    {
+      "query": "\"Dental Caries\"",
+      "downloaded": 1378,
+      "total": 1378
+    },
+    {
+      "query": "\"Periodontitis\"",
+      "downloaded": 2207,
+      "total": 2207
+    },
+    {
+      "query": "\"Head and Neck Cancer\" OR \"Head and Neck Squamous Cell Carcinoma\" OR \"HNSCC\" OR \"Head and Neck Neoplasms\"",
+      "downloaded": 8810,
+      "date": "2026-12-24",
+      "total": 8810,
+      "added": 3663
+    },
+    {
+      "query": "\"Oropharyngeal Cancer\" OR \"Oropharyngeal Squamous Cell Carcinoma\" OR \"Tonsil Cancer\" OR \"Base of Tongue Cancer\"",
+      "downloaded": 844,
+      "date": "2026-12-24",
+      "total": 844,
+      "added": 19
+    },
+    {
+      "query": "\"Lip Cancer\" OR \"Gingival Cancer\" OR \"Floor of Mouth Cancer\" OR \"Buccal Mucosa Cancer\" OR \"Oral Cavity Carcinoma\" OR \"Oral Epithelial Dysplasia\" OR \"Oral Erythroplakia\"",
+      "downloaded": 562,
+      "date": "2026-12-24",
+      "total": 562,
+      "added": 4
+    },
+    {
+      "query": "\"Salivary Gland Cancer\" OR \"Salivary Gland Carcinoma\" OR \"Osteoradionecrosis of the Jaw\" OR \"Radiation Induced Xerostomia\"",
+      "downloaded": 279,
+      "date": "2026-12-24",
+      "total": 279,
+      "added": 16
+    },
+    {
+      "query": "\"Oral Lesion\" OR \"Oral Lesions\" OR \"Oral Mucosal Lesions\" OR \"Oral Lichen Planus\" OR \"Oral Lichenoid\" OR \"Oral Ulcer\" OR \"Oral Dysplasia\" OR \"Oral Precancer\"",
+      "downloaded": 285,
+      "date": "2026-12-24",
+      "total": 285,
+      "added": 27
+    },
+    {
+      "query": "\"Oral Surgery\" OR \"Oral Surgical Procedures\" OR \"Oral and Maxillofacial Surgery\" OR \"Mandibular Reconstruction\" OR \"Glossectomy\"",
+      "downloaded": 272,
+      "date": "2026-12-24",
+      "total": 272,
+      "added": 53
+    },
+    {
+      "query": "\"Xerostomia\" OR \"Radiation Mucositis\" OR \"Oral Mucositis\" OR \"Trismus\" OR \"Swallowing Disorders\" OR \"Dysphagia\"",
+      "downloaded": 3657,
+      "date": "2026-12-24",
+      "total": 3657,
+      "added": 126
+    },
+    {
+      "query": "\"OSCC\" OR \"SCCHN\" OR \"OPSCC\" OR \"Oral Tongue Squamous Cell Carcinoma\" OR \"Cancer of the Oral Cavity\" OR \"Buccal Cancer\" OR \"Cancer of the Mouth\" OR \"Mandibular Neoplasms\" OR \"Mouth Cancer\" OR \"Oral HPV\" OR \"Oral Papilloma\" OR \"Gingival Neoplasms\" OR \"Oropharyngeal Neoplasms\" OR \"Gum Cancer\"",
+      "downloaded": 1397,
+      "date": "2026-12-24",
+      "total": 1397,
+      "added": 26
+    },
+    {
+      "query": "\"Stomatitis\" OR \"Mouth Ulcer\" OR \"Oral Candidiasis\" OR \"Oral Thrush\" OR \"Recurrent Aphthous\" OR \"Burning Mouth Syndrome\" OR \"Oral Pain\" OR \"Dry Mouth\" OR \"Salivary Gland Dysfunction\" OR \"Oral Infections\" OR \"Glossitis\" OR \"Oral Manifestations\" OR \"Oral Mucosal Diseases\" OR \"Oral Health\"",
+      "downloaded": 2166,
+      "date": "2026-12-24",
+      "total": 2166,
+      "added": 697
+    },
+    {
+      "query": "\"Gingivitis\" OR \"Gingival Recession\" OR \"Dental Plaque\" OR \"Oral Hygiene\" OR \"Periodontal Diseases\" OR \"Gingival Bleeding\" OR \"Dental Prophylaxis\" OR \"Gingival Inflammation\"",
+      "downloaded": 4646,
+      "date": "2026-12-24",
+      "total": 4646,
+      "added": 2021
+    },
+    {
+      "query": "\"Oral and Maxillofacial\" OR \"Tooth Extraction\" OR \"Dental Extraction\" OR \"Third Molar\" OR \"Jaw Disorders\" OR \"Temporomandibular Disorders\" OR \"Mandibular Fracture\" OR \"Oral Rehabilitation\" OR \"Maxillofacial Injuries\" OR \"Jaw Osteonecrosis\" OR \"Medication Related Osteonecrosis\" OR \"Osteonecrosis of the Jaw\" OR \"Maxillofacial Fractures\"",
+      "downloaded": 1880,
+      "date": "2026-12-24",
+      "total": 1880,
+      "added": 1119
+    },
+    {
+      "query": "\"Pulpitis\" OR \"Dental Pulp\" OR \"Dentin Sensitivity\" OR \"Dentine Hypersensitivity\" OR \"Dental Erosion\" OR \"Tooth Loss\" OR \"Edentulism\" OR \"Peri-Implantitis\" OR \"Tooth Decay\" OR \"Dental Diseases\" OR \"Dental Trauma\" OR \"Dental Pain\" OR \"Toothache\"",
+      "downloaded": 3884,
+      "date": "2026-12-24",
+      "total": 3884,
+      "added": 999
+    },
+    {
+      "query": "\"oral squamous cell carcinoma\" OR \"oral cavity cancer\" OR \"oral cancer\" OR \"tongue cancer\" OR \"oral dysplasia\" OR \"oral precancer\" OR \"erythroplakia\" OR \"oral leukoplakia\" OR \"oral potentially malignant\" OR \"lip cancer\" OR \"OSCC\"",
+      "field": "query.term",
+      "downloaded": 1337,
+      "date": "2026-12-24",
+      "total": 1337,
+      "added": 29
+    },
+    {
+      "query": "\"head and neck cancer\" OR \"head and neck squamous cell\" OR \"HNSCC\" OR \"SCCHN\" OR \"oropharyngeal cancer\" OR \"oropharyngeal squamous cell\" OR \"OPSCC\"",
+      "field": "query.term",
+      "downloaded": 4983,
+      "date": "2026-12-24",
+      "total": 4983,
+      "added": 278
+    },
+    {
+      "query": "\"salivary gland cancer\" OR \"adenoid cystic carcinoma\" OR \"parotid carcinoma\" OR \"tonsil cancer\" OR \"nasopharyngeal carcinoma\" OR \"hypopharyngeal cancer\" OR \"laryngeal cancer\"",
+      "field": "query.term",
+      "downloaded": 1743,
+      "date": "2026-12-24",
+      "total": 1743,
+      "added": 804
+    }
+  ],
+  "records": 13948
+}

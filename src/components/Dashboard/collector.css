@@ -1,0 +1,106 @@
+.co-app{--ink:#132f44;--muted:#587082;--sea:#08796b;--edge:#dde6eb;display:grid;grid-template-columns:228px minmax(0,1fr);height:100dvh;width:100%;overflow:auto;background:#f2f6f8;color:var(--ink);font:14px/1.5 Inter,'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.co-app *{box-sizing:border-box}
+.co-app button,.co-app input,.co-app select,.co-app textarea{font:inherit;color:inherit}
+.co-app button{display:inline-flex;align-items:center;gap:7px;cursor:pointer;border:0;background:none;padding:0;text-align:left;font-weight:600}
+.co-app button:disabled{opacity:.5;cursor:default}
+.co-app :is(button,summary,[role=button]):focus-visible{outline:3px solid #41c7ae;outline-offset:3px}
+.co-app svg{flex:none}
+.co-app small{display:block;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}
+.co-app :is(h1,h2,h3,p){margin:0;line-height:1.35;color:inherit}
+.co-app h1{font-size:clamp(25px,2.2vw,37px);letter-spacing:-.045em;font-weight:700}
+.co-app h2{font-size:17px;letter-spacing:-.025em;font-weight:680;display:flex;align-items:center;gap:9px}
+.co-app h3{font-size:16px;margin:24px 0 8px}
+.co-app p{color:var(--muted);line-height:1.6;margin:12px 0}
+.co-app [role=alert]{color:#ad342a;background:#fff4f3;padding:12px;border-radius:12px}
+.co-app .co-side{display:flex;flex-direction:column;background:linear-gradient(164deg,#0b3043,#0a2236 67%,#0c3844);position:sticky;top:0;height:100dvh;padding:30px 15px;color:#f2ffff;gap:44px;z-index:1}
+.co-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.4px;padding:0 7px}
+.co-brand>span{display:grid;place-items:center;height:38px;width:38px;border-radius:12px;background:#82e2ce;color:#0e3841}
+.co-app .co-side small{color:#a5bbca;letter-spacing:0}
+.co-side nav,.co-account{display:grid;gap:6px}
+.co-app .co-side button{color:#c8d9e4;padding:13px 12px;border-radius:10px;gap:11px;font-size:13px;font-weight:500}
+.co-app .co-side button:hover{background:#ffffff0e}
+.co-app .co-side [aria-current]{background:#165158;color:#a4f3dc;box-shadow:inset 3px 0 #68dac1}
+.co-account{margin-top:auto;border-top:1px solid #ffffff21;padding-top:18px}
+.co-account div{padding:0 12px 9px;overflow-wrap:anywhere}
+.co-main{width:100%;max-width:1660px;min-width:0;margin:0 auto;padding:clamp(18px,2.4vw,42px);display:flex;flex-direction:column;gap:20px}
+.co-row,.co-tools,.co-eyebrow,.co-key,.co-key span,.co-row small{display:flex;align-items:center;gap:9px}
+.co-row{justify-content:space-between;flex-wrap:wrap}
+.co-row h2{margin-right:auto}
+.co-app .co-row button{font-size:13px;color:var(--sea)}
+.co-eyebrow{color:var(--sea);font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:.11em;margin-bottom:6px}
+.co-app .co-tools button,.co-app .co-sheet>.co-row button{background:white;border:1px solid var(--edge);padding:10px;border-radius:11px}
+.co-metrics,.co-grid,.co-stack,.co-register{display:grid;gap:16px;min-width:0}
+.co-metrics,.co-register{grid-template-columns:repeat(4,minmax(0,1fr))}
+.co-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.co-app .co-card{background:white;border:1px solid var(--edge);border-radius:18px;padding:clamp(15px,1.6vw,26px);min-width:0;box-shadow:0 3px 6px #16304604,0 1px 2px #16304604}
+.co-app .co-metric{display:flex;flex-direction:column;align-items:stretch;gap:3px;transition:box-shadow .18s,transform .18s}
+.co-app .co-metric:hover{transform:translateY(-2px);box-shadow:0 8px 18px #0a314512}
+.co-metric span{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#486477}
+.co-metric span svg:last-child{margin-left:auto;opacity:.65}
+.co-metric span svg:first-child{color:#078b78}
+.co-metric:nth-child(2) span svg:first-child{color:#d95c51}
+.co-metric:nth-child(3) span svg:first-child{color:#4e79bf}
+.co-metric:nth-child(4) span svg:first-child{color:#c58312}
+.co-metric strong,.co-forecast strong{font-size:clamp(28px,2.5vw,42px);font-weight:670;letter-spacing:-.045em;line-height:1.35}
+.co-trend{padding-top:18px}
+.co-trend svg{width:100%;max-height:260px;display:block;overflow:visible}
+.co-trend text{fill:#597385;font-size:12px}
+.co-app [role=button],.co-app summary,.co-app tbody tr:has(button){cursor:pointer}
+.co-key{justify-content:center;gap:22px;color:#526b7d;font-size:12px;margin:12px 0 6px}
+.co-app i{display:inline-block;flex:none;width:10px;height:10px;border-radius:4px}
+.co-pie{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0;min-height:170px}
+.co-pie svg{width:44%;max-width:215px}
+.co-pie>div{flex:1;min-width:0}
+.co-app .co-pie button{display:flex;width:100%;align-items:center;font-size:12px;font-weight:500;gap:6px;padding:10px 0}
+.co-pie b,.co-action b,.co-register b{margin-left:auto}
+.co-pie small{width:32px;text-align:right}
+.co-app .co-forecast{background:linear-gradient(108deg,#084b50,#116e6d);color:#fff;border:0;position:relative;overflow:hidden}
+.co-forecast:after{content:'';position:absolute;inset:-100px -140px auto auto;width:290px;height:290px;border-radius:50%;background:repeating-radial-gradient(transparent 0 9px,#a8eada25 10px,transparent 11px);pointer-events:none}
+.co-app .co-forecast p{color:#dbf5f0;margin:6px 0;font-size:13px}
+.co-forecast strong{display:block;margin-top:9px}
+.co-forecast details{font-size:12px;margin-top:9px}
+.co-app .co-forecast button{margin:8px 12px 0 0}
+.co-scroll{overflow:auto;max-width:100%;margin-top:12px}
+.co-app table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}
+.co-app :is(th,td){text-align:right;padding:14px 10px;border:0;border-bottom:1px solid #e8eff3;background:transparent;color:inherit;font-size:13px}
+.co-app :is(th,td):first-child{text-align:left}
+.co-app th{font-weight:600;color:#526b7d;font-size:11px;background:#f5f8fa}
+.co-app tr:hover td,.co-app .co-pie button:hover,.co-app .co-action:hover{background:#f0f8f7}
+.co-app td button{color:var(--sea)}
+.co-risk{background:#fcece9;color:#aa392e;padding:3px 9px;border-radius:8px;font-weight:600}
+.co-app .co-action{width:100%;padding:12px 0;border-bottom:1px solid var(--edge);font-size:13px;font-weight:500}
+.co-app .co-primary{padding:10px 14px;border-radius:10px;background:#0d766a;color:#fff;font-size:13px;margin-top:14px;justify-content:center}
+.co-register{margin-top:14px}
+.co-app .co-register button{background:#f3f7f9;border-radius:11px;padding:13px;font-size:13px;flex-wrap:wrap}
+.co-app .co-register button:hover{background:#e0f4ef}
+.co-app .co-sheet{position:fixed;inset:0 0 0 auto;margin:0;background:white;border:none;width:min(760px,100vw);height:100dvh;max-width:100%;max-height:100dvh;overflow:auto;color:var(--ink);padding:26px;box-shadow:-20px 0 70px #07172320}
+.co-sheet::backdrop{background:#0a233b7a;backdrop-filter:blur(3px)}
+.co-sheet>.co-row:first-child{margin-bottom:18px}
+.co-app article{border-top:1px solid var(--edge);padding:16px 0;overflow-wrap:anywhere}
+.co-app .co-search,.co-app select,.co-app textarea{padding:10px 13px;border-radius:10px;border:1px solid #ccdbe2;background:white;font-size:14px;max-width:100%}
+.co-search{display:flex;align-items:center;gap:8px}
+.co-app .co-search input{border:0;min-width:0;width:230px}
+.co-flag{background:#f1f8f7;padding:18px;border-radius:14px}
+.co-flag label{font-weight:650}
+.co-flag textarea{display:block;width:100%;min-height:80px;resize:vertical}
+.co-flag p{margin:5px 0 12px;font-size:13px}
+.co-flag p:empty{display:none}
+@media(max-width:1260px){.co-app{grid-template-columns:206px minmax(0,1fr)}.co-app .co-side{padding:23px 10px}.co-brand{font-size:15px}.co-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.co-app .co-metric span svg:last-child{display:none}.co-pie{gap:8px}.co-pie svg{width:40%}.co-app .co-pie button{font-size:11px}}
+@media(max-width:1090px){.co-app{display:block}.co-app .co-side{position:relative;height:auto;padding:15px 20px 9px;gap:11px}.co-side nav,.co-account{display:flex;overflow:auto}.co-side nav button{white-space:nowrap}.co-account{position:absolute;right:15px;top:14px;padding:0;border:0}.co-app .co-account button{padding:8px}.co-account div{display:none}.co-main{padding:20px}}
+@media(max-width:840px){.co-grid{grid-template-columns:minmax(0,1fr)}.co-metrics,.co-register{grid-template-columns:repeat(2,minmax(0,1fr))}.co-pie>div{max-width:260px}.co-app .co-pie button{font-size:13px}.co-pie{gap:22px}.co-tools small{font-size:11px}.co-grid,.co-stack,.co-metrics,.co-main{gap:12px}.co-main,.co-app .co-sheet{padding:14px}}
+@media(max-width:540px){.co-app .co-side{padding:12px}.co-account{right:10px;top:12px}.co-app .co-account button{font-size:11px;gap:3px;padding:7px 4px}.co-account svg{display:none}.co-app .co-metric{padding:13px}.co-metric span{font-size:12px}.co-pie{gap:10px}.co-app .co-pie button{font-size:11px}.co-app .co-brand{padding:0;font-size:14px}.co-app .co-brand small{font-size:10px}.co-pie svg{width:38%}.co-app h2{font-size:16px}.co-app .co-register{gap:8px}.co-app .co-register button{padding:10px}.co-trend text{font-size:16px}}
+.co-contact{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;border:1px solid var(--edge);border-radius:14px;padding:18px;margin:14px 0}
+.co-contact a{display:inline-flex;gap:9px;align-items:center;padding:12px 15px;background:#08796b;color:white;border-radius:11px;text-decoration:none;font-weight:600}
+.co-contact a:hover{background:#085f53}
+.co-app .co-side nav{overflow:auto}
+.co-short{display:none}
+@media(max-width:840px){
+.co-app .co-side nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;overflow:visible}
+.co-app .co-side nav button{flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px 1px;font-size:11px}
+.co-side nav span{display:none}
+.co-side nav .co-short{display:block}
+.co-app .co-side [aria-current]{box-shadow:inset 0 -2px #68dac1}
+.co-app .co-card,.co-app .co-grid,.co-app .co-stack,.co-app .co-metrics{max-width:100%}
+.co-metric span{gap:5px}
+}
+@media(max-width:390px){.co-brand>span{display:none}.co-app .co-account button{font-size:10px}.co-app .co-metric{padding:10px}.co-metric span svg{display:none}.co-pie{gap:6px}.co-pie svg{width:35%}}

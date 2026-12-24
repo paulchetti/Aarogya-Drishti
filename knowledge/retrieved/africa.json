@@ -1,0 +1,102 @@
+[
+  {
+    "id": "AF01",
+    "country": "South Africa",
+    "title": "National Cancer Registry and provincial surveillance",
+    "url": "https://www.nicd.ac.za/centres/national-cancer-registry/",
+    "summary": "The NICD describes national pathology surveillance and population-based registries. Annual reports provide aggregate incidence by cancer site.",
+    "access": "Public summaries. For de-identified KwaZulu-Natal registry records, request access in writing from UKZN-CIDERU and NCR with ethics approval.",
+    "limitations": "The KwaZulu-Natal process applies to that registry. No permission to obtain or train on clinical photos is established.",
+    "kind": "burden"
+  },
+  {
+    "id": "AF02",
+    "country": "South Africa",
+    "title": "National Cancer Registry 2023 histologically diagnosed cancers",
+    "url": "https://www.nicd.ac.za/wp-content/uploads/2025/04/NCR_ASR_tables_2023.pdf#page=2",
+    "summary": "The 2023 tables separate mouth and tongue diagnoses and give counts and age-standardised rates by sex.",
+    "access": "Public aggregate tables for reference. No open patient-data licence identified.",
+    "limitations": "Histologically diagnosed cases miss people without tissue confirmation. Align site definitions before comparing with WHO estimates.",
+    "kind": "burden"
+  },
+  {
+    "id": "AF03",
+    "country": "South Africa",
+    "title": "Greater Johannesburg oral squamous cell carcinoma series",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/25579527/",
+    "summary": "Researchers reviewed 510 pathology reports from 1995–2002 to compare age, tumour site and differentiation across patient groups.",
+    "access": "Public bibliographic record and abstract. No individual records or image rights supplied.",
+    "limitations": "Historical pathology series with no population screening denominator or independent camera test.",
+    "kind": "study"
+  },
+  {
+    "id": "AF04",
+    "country": "South Africa",
+    "title": "Clinical photography and fluorescence examples in oral lesion assessment",
+    "url": "https://repository.up.ac.za/server/api/core/bitstreams/c9b138b7-557a-43e6-86f2-3da07c699101/content#page=4",
+    "summary": "The University of Pretoria repository article illustrates a lateral tongue lesion with conventional and fluorescence views.",
+    "access": "View only for this review. The South African Dental Association copyright notice requires written editor permission for reproduction.",
+    "limitations": "Illustrative clinical figures lack a training licence. Obtain explicit image permissions and review patient consent before reuse.",
+    "kind": "study"
+  },
+  {
+    "id": "AF05",
+    "country": "WHO African Region",
+    "title": "WHO regional oral health report, figure 7",
+    "url": "https://www.who.int/publications/b/68154",
+    "summary": "Among 45 countries with 2020 estimates, Namibia and Cabo Verde had the highest age-standardised lip and oral cavity cancer incidence at 6.6 and 6.0 per 100,000. South Africa was at 3.8.",
+    "access": "Public WHO report for citation. Check publication and third-party terms before reproducing figures.",
+    "limitations": "The WHO region excludes some African countries. These historical estimated rates measure incidence rather than case counts or screening yield.",
+    "kind": "burden"
+  },
+  {
+    "id": "AF06",
+    "country": "Namibia",
+    "title": "WHO Namibia oral health country profile, 2022",
+    "url": "https://cdn.who.int/media/docs/default-source/country-profiles/oral-health/oral-health-nam-2022-country-profile.pdf#page=1",
+    "summary": "WHO estimated 102 new lip and oral cavity cancers in 2020. Age-standardised rates were 10.3 per 100,000 males and 4.1 per 100,000 females.",
+    "access": "WHO profile under CC BY-NC-SA 3.0 IGO. Attribution, noncommercial use and share-alike conditions apply.",
+    "limitations": "Population estimates cannot supply patient-level labels, photographs or screening accuracy.",
+    "kind": "burden"
+  },
+  {
+    "id": "AF07",
+    "country": "Cabo Verde",
+    "title": "WHO Cabo Verde oral health country profile, 2022",
+    "url": "https://cdn.who.int/media/docs/default-source/country-profiles/oral-health/oral-health-cpv-2022-country-profile.pdf?download=true#page=1",
+    "summary": "The 2020 all-sex age-standardised incidence estimate for lip and oral cavity cancer was 6.0 per 100,000.",
+    "access": "WHO profile under CC BY-NC-SA 3.0 IGO. Attribution, noncommercial use and share-alike conditions apply.",
+    "limitations": "An estimated population rate gives no evidence of clinical model performance in Cabo Verde.",
+    "kind": "burden"
+  },
+  {
+    "id": "AF08",
+    "country": "Sudan",
+    "title": "Toombak exposure and oral cavity cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/7591252/",
+    "summary": "A retrospective case-control study found an association between toombak dipping and squamous cell cancers of the lip, cheek and floor of the mouth.",
+    "access": "Public abstract. No licence for individual observations or clinical photos identified.",
+    "limitations": "Historical exposure associations vary by comparison group and anatomical site. They cannot estimate an individual diagnosis.",
+    "kind": "study"
+  },
+  {
+    "id": "AF09",
+    "country": "Uganda",
+    "title": "Mulago Hospital oral squamous cell carcinoma survival study",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/31093362/",
+    "summary": "This Kampala study identified advanced stage at presentation among factors associated with survival. Track stage and completed referral alongside screening results.",
+    "access": "Public study record. The study's consent waiver for chart review does not grant third-party access to records.",
+    "limitations": "Hospital survival outcomes cannot establish community prevalence or photo classifier sensitivity.",
+    "kind": "study"
+  },
+  {
+    "id": "AF10",
+    "country": "Egypt",
+    "title": "SinaiU-OMP oral and maxillofacial histopathology, version 1",
+    "url": "https://data.mendeley.com/datasets/y9cjhmf8rz/1",
+    "summary": "Sinai University researchers describe 300 anonymised microscopic tissue images spanning normal mucosa, oral squamous cell carcinoma and three other diagnostic categories.",
+    "access": "Mendeley Data lists CC BY 4.0. Credit creators, link the licence and identify modifications. Only metadata reviewed here.",
+    "limitations": "Microscopy differs from intraoral phone photography. Labels apply to images without segmentation masks or grading. Patient-level separation requires verification.",
+    "kind": "dataset"
+  }
+]

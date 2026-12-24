@@ -1,0 +1,42 @@
+[
+  {
+    "id": "PMC13214632",
+    "title": "Tongue lesion with repeat biopsy",
+    "url": "https://doi.org/10.3390/reports9020130",
+    "summary": "Aleksiev et al. (2026) show the preoperative lesion in Figure 1A. The authors describe discrepant initial interpretations and confirmation of squamous cell carcinoma on repeat biopsy.",
+    "access": "CC BY 4.0. Published composite retained locally for literature review.",
+    "limitations": "The other panels show surgery. No signed pathology records were available to verify this case independently.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PMC5217610",
+    "title": "A granular cell tumor resembling tongue carcinoma",
+    "url": "https://link.springer.com/article/10.1186/s13104-016-2325-7",
+    "summary": "Figure 1 shows the presenting tongue lesion. The initial clinical impression was squamous cell carcinoma. Incisional biopsy and immunohistochemical analysis established a granular cell tumor. Figure 4 shows the postoperative site.",
+    "access": "Open article under CC BY 4.0. Check individual figure credits before reuse.",
+    "limitations": "One case. The initial suspicion differs from the final pathology. The postoperative view cannot represent the original lesion.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PMC6838285",
+    "title": "A peri-implant lesion documented over time",
+    "url": "https://link.springer.com/article/10.1186/s40902-019-0235-z",
+    "summary": "Figure 1 presents serial clinical photographs. The caption explicitly links panel e to incisional biopsy confirmation of oral squamous cell carcinoma. Panel f shows the preoperative appearance.",
+    "access": "Open article under CC BY 4.0. Check individual figure credits before reuse.",
+    "limitations": "The panels are repeated observations of one case. The later biopsy does not establish the pathology at earlier visits.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PMC8818095",
+    "title": "A tongue ulcer with biopsy-confirmed squamous cell carcinoma",
+    "url": "https://link.springer.com/article/10.1186/s13000-022-01210-x",
+    "summary": "The publisher labels the presenting clinical photograph Image 1. The case narrative reports biopsy confirmation of squamous cell carcinoma at the primary tongue site. The subsequent PET/CT illustration concerns staging.",
+    "access": "Open article under CC BY 4.0. Check individual figure credits before reuse.",
+    "limitations": "The queue identifier Fig2 differs from the printed caption Image 1. The biopsy result applies to the tongue lesion only, even though the photograph includes another finding.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

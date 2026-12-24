@@ -3,6 +3,24 @@ import { hashPassword } from '../src/services/cryptoHash.js';
 export function getSeedEmployees() {
   return [
     {
+      id: 'EMP-COLLECTOR-DEMO',
+      designation: 'collector',
+      role: 'District Collector',
+      name: 'District Collector (Trial)',
+      username: 'collector.asr.demo',
+      passwordHash: hashPassword('Collector@2026!'),
+      mustChangePassword: false,
+      mandal: 'Paderu',
+      facility: 'District Collectorate',
+      regId: 'ASR-COL-DEMO',
+      phone: '',
+      email: 'collector@example.invalid',
+      status: 'Active',
+      avatar: '',
+      createdAt: '2026-01-15T08:30:00.000Z',
+      lastLogin: 'Never',
+    },
+    {
       id: 'EMP-ANM-001',
       designation: 'anm',
       role: 'Village Health Worker (ANM / ASHA)',

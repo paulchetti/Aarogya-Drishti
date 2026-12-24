@@ -6,7 +6,6 @@ import {
   Calendar,
   Clock,
   CheckCircle,
-  RefreshCw,
   PlusCircle,
   Activity,
   Upload,
@@ -16,16 +15,16 @@ import {
 } from 'lucide-react';
 import {
   fetchPrescriptions,
-  requestPrescriptionRefill,
   fetchEhrDocuments,
   uploadEhrDocument,
   downloadEhrDocument,
 } from '../../services/workflowService';
 import PrescriptionModal from './PrescriptionModal';
+import PrescriptionActions from './PrescriptionActions';
 
 export default function EHRHistoryView({ patient = null, currentUser = null }) {
   const [activeTab, setActiveTab] = useState('prescriptions'); // 'prescriptions' | 'records'
-  const [prescriptions, setPrescriptions] = useState([]);
+  const [orders, setPrescriptions] = useState([]);
   const [records, setRecords] = useState([]);
   const [selectedRx, setSelectedRx] = useState(null);
   const [selectedReport, setSelectedReport] = useState(null);
@@ -39,6 +38,7 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
   const fileInputRef = useRef(null);
 
   const patientId = patient?.id || '';
+  const prescriptions = orders.filter(order => !patientId || order.patientId === patientId);
 
   const loadEhrData = async () => {
     try {
@@ -47,24 +47,7 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
         fetchEhrDocuments(patientId).catch(() => []),
       ]);
 
-      setPrescriptions(
-        (rxList || []).map((rx) => ({
-          id: rx.id,
-          medicine: rx.medicationName,
-          dosage: rx.dosage || 'As directed',
-          frequency: rx.frequency || 'Daily',
-          timing: rx.frequency || 'After meals',
-          prescribedBy: rx.prescribedBy || 'Medical Officer',
-          specialty: 'Primary & Oncology Care',
-          instructions: rx.instructions || 'Take with meals and water.',
-          daysRemaining: 21,
-          duration: rx.duration || '30 days',
-          refillsLeft: rx.refillsRemaining ?? 1,
-          status: rx.status || 'Active',
-          startDate: (rx.createdAt || '').slice(0, 10),
-        }))
-      );
-
+      setPrescriptions(rxList || []);
       setRecords(
         (docList || []).map((d) => ({
           id: d.id,
@@ -87,17 +70,10 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
   };
 
   useEffect(() => {
+    setSelectedRx(null);
+    setPrescriptions([]);
     loadEhrData();
   }, [patientId]);
-
-  const handleRequestRefill = async (rxId) => {
-    const res = await requestPrescriptionRefill(rxId);
-    if (res) {
-      setRefillNotice(`Prescription refill (${res.status}) persisted to SQLite & sent to PHC pharmacy!`);
-      setTimeout(() => setRefillNotice(''), 4000);
-      await loadEhrData();
-    }
-  };
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
@@ -144,7 +120,7 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
       {/* Feature Header */}
       <div className="feature-header">
         <div className="feature-header-left">
-          <h1>EHR History & Active Prescriptions</h1>
+          <h1>EHR History & Prescriptions{patient?.name ? ' — ' + patient.name : ''}</h1>
           <p>Verified Electronic Health Records, diagnostic test reports, and active pharmaceutical regimens.</p>
         </div>
 
@@ -158,7 +134,8 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
           </button>
           <button
             className="btn-primary"
-            onClick={() => setSelectedRx(prescriptions[0])}
+          disabled={!prescriptions.length}
+          onClick={() => setSelectedRx(prescriptions[0])}
           >
             <FileText size={17} />
             <span>Latest Rx Slip</span>
@@ -205,7 +182,7 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
           }}
         >
           <Pill size={18} />
-          <span>Active Prescriptions ({prescriptions.length})</span>
+          <span>Prescriptions ({prescriptions.length})</span>
         </button>
 
         <button
@@ -234,24 +211,21 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '20px' }}>
           {prescriptions.length === 0 && (
             <div className="form-card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '32px', color: '#64748b' }}>
-              No active prescriptions recorded for this profile yet. Prescriptions issued during consultations appear here automatically.
+              No prescriptions available for this profile.
             </div>
           )}
           {prescriptions.map((rx) => {
-            const coursePercent = Math.min(
-              100,
-              Math.round(((30 - rx.daysRemaining) / 30) * 100)
-            );
             return (
               <div key={rx.id} className="rx-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
                       <Pill size={16} color="#0d9488" />
-                      <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>{rx.medicine}</strong>
+                      <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>{rx.medicationName} • {rx.strength || 'Strength not recorded'}</strong>
                     </div>
                     <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                      Prescribed by {rx.prescribedBy} • {rx.specialty}
+                      {!patientId && <strong>{rx.patientName} ({rx.patientId}) • </strong>}
+                      Prescribed by {rx.prescribedBy || 'Not recorded'} • {rx.status || 'Status unavailable'}
                     </span>
                   </div>
                   <span
@@ -264,34 +238,24 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
                       borderRadius: '12px'
                     }}
                   >
-                    {rx.dosage}
+                    {rx.dosage || 'Dose not recorded'} • {rx.route || 'Route not recorded'}
                   </span>
                 </div>
 
                 <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', fontSize: '0.84rem' }}>
                   <div style={{ color: '#334155', marginBottom: '4px' }}>
-                    <strong>Schedule:</strong> {rx.frequency} ({rx.timing})
+                    <strong>Schedule:</strong> {rx.frequency || 'Not recorded'} • {rx.duration || 'Duration not recorded'}
                   </div>
                   <div style={{ color: '#64748b', fontSize: '0.8rem' }}>
-                    {rx.instructions}
+                    {rx.instructions || 'Instructions not recorded. Confirm with prescriber.'}
                   </div>
                 </div>
 
-                {/* Progress */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#64748b', marginBottom: '4px' }}>
-                    <span>Course Progress ({coursePercent}%)</span>
-                    <span>{rx.daysRemaining} days left</span>
-                  </div>
-                  <div className="rx-progress-bar">
-                    <div className="rx-progress-fill" style={{ width: `${coursePercent}%` }} />
-                  </div>
-                </div>
-
+                <div>Start date {rx.startDate || 'not recorded'} • Issued {rx.createdAt?.slice(0, 10) || 'date unavailable'}</div>
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
                   <span style={{ fontSize: '0.78rem', color: '#475569' }}>
-                    Refills Left: <strong>{rx.refillsLeft}</strong>
+                    Refills remaining: <strong>{rx.refillsRemaining ?? 'Not recorded'}</strong>
                   </span>
 
                   <div style={{ display: 'flex', gap: '8px' }}>
@@ -305,18 +269,9 @@ export default function EHRHistoryView({ patient = null, currentUser = null }) {
                       <span>View Slip</span>
                     </button>
 
-                    <button
-                      className="btn-primary"
-                      style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-                      onClick={() => handleRequestRefill(rx.id)}
-                      disabled={rx.refillsLeft <= 0}
-                      title="Refill Medicine"
-                    >
-                      <RefreshCw size={13} />
-                      <span>Refill Rx</span>
-                    </button>
                   </div>
                 </div>
+                <PrescriptionActions key={rx.events?.[0]?.seq || 0} order={rx} orders={prescriptions} onRefresh={loadEhrData} />
               </div>
             );
           })}

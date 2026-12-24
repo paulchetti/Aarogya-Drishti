@@ -1,0 +1,34 @@
+name: aarogya-trial
+services:
+  app:
+    build:
+      context: .
+      args:
+        VITE_SYNTHETIC_TRIAL: "1"
+    environment:
+      NODE_ENV: production
+      SYNTHETIC_TRIAL: "1"
+      LOCAL_FINDINGS: "1"
+      ENABLE_DEMO_MODE: "true"
+      AUTH_SECRET: ${TRIAL_AUTH_SECRET:?Set a dedicated random trial secret}
+      DB_PATH: /var/lib/aarogya/trial.db
+      UPLOADS_DIR: /var/lib/aarogya/uploads
+    ports:
+      - "127.0.0.1:${TRIAL_PORT:-4187}:4000"
+    volumes:
+      - records:/var/lib/aarogya
+      - ./knowledge/retrieved/catalog:/app/knowledge/retrieved/catalog:ro
+      - ./knowledge/retrieved/photos:/app/knowledge/retrieved/photos:ro
+    restart: unless-stopped
+    cpus: 0.75
+    mem_limit: 768m
+    pids_limit: 100
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"
+volumes:
+  records:

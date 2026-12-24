@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  followups: [],
   bookConsultationSlot: vi.fn(),
   createLabOrder: vi.fn(),
   savePatientClinicalNote: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../services/referralRoutingService.js', () => ({
 }));
 
 vi.mock('../services/apiClient.js', () => ({
+  apiRequest: async () => ({ok:true,data:{success:true,canRecord:false,visits:[],pending:[],followups:mocks.followups}}),
   resolveMediaUrl: mocks.resolveMediaUrl,
 }));
 
@@ -90,6 +92,7 @@ function renderRecord(record = patient) {
 
 describe('patient medical record workflows', () => {
   beforeEach(() => {
+    mocks.followups = [];
     vi.clearAllMocks();
     mocks.fetchEhrDocuments.mockResolvedValue([]);
     mocks.fetchPrescriptions.mockResolvedValue([]);
@@ -226,6 +229,22 @@ describe('patient medical record workflows', () => {
     expect(screen.getAllByText(/No malignancy identified\./).length).toBeGreaterThan(0);
   });
 
+  it('offers only this patient’s unbooked pending tasks when scheduling', async () => {
+    const user = userEvent.setup();
+    const pending = { id: 'task', patientId: patient.id, category: 'Home visit', status: 'pending' };
+    mocks.followups = [pending, { ...pending, id: 'other', patientId: 'other' },
+      { ...pending, id: 'linked', slotId: 'slot' }, { ...pending, id: 'done', status: 'completed' }];
+    mocks.bookConsultationSlot.mockResolvedValueOnce({ success: true });
+    renderRecord();
+    await user.click(screen.getByRole('button', { name: /Schedule a visit/i }));
+    const select = await screen.findByLabelText(/Link pending follow-up/);
+    expect(select.options).toHaveLength(2);
+    await user.selectOptions(select, 'task');
+    await user.type(screen.getByLabelText('Appointment time'), '14:30');
+    await user.click(screen.getByRole('button', { name: 'Confirm visit' }));
+    expect(mocks.bookConsultationSlot).toHaveBeenCalledWith(expect.objectContaining({ patientId: patient.id, followupId: 'task' }));
+  });
+
   it('schedules a manually entered visit and caches the updated record', async () => {
     const user = userEvent.setup();
     renderRecord();
@@ -276,6 +295,8 @@ describe('patient medical record workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Visits' }));
     expect(await screen.findByText(/2026-10-12 at 14:30/)).toBeInTheDocument();
+    expect(await screen.findByText(/No structured reviews yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:/Record visit/})).not.toBeInTheDocument();
     expect(screen.getByText(/Confirmed & Scheduled/)).toBeInTheDocument();
   });
 

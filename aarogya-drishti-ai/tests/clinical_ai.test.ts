@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {evaluateScreening as run} from '../src/triageEngine.ts'
+import {classes,dictionary as d} from '../src/dictionary.ts'
 import {OncologyKnowledgeRetriever} from '../src/offlineSearch.ts'
 import {server} from '../src/server/index.ts'
 import {createProvider,ask} from '../src/server/slmAdapter.ts'
@@ -19,6 +20,37 @@ test('missing or unexpected inputs are rejected',()=>{
   assert.throws(()=>run({...intake,openingMm:NaN}))
   assert.throws(()=>run({...intake,habits:['unknown']}))
   assert.throws(()=>run(intake,{classification:'NORMAL',confidence:2}))
+  assert.throws(()=>run({...intake,habits:new Array(1)}),RangeError)
+  const misplaced={...intake,vision:{classification:'SUSPICIOUS_MALIGNANCY'}}
+  assert.throws(()=>run(misplaced),RangeError)
+})
+test('dictionary IDs, rule matches and tier floors agree with simulated intake',()=>{
+  for(const list of [d.sub_sites,d.lesion_types,d.risk_factors,d.red_flag_rules,d.qa_knowledge_base]){
+    assert.equal(new Set(list.map(x=>x.id)).size,list.length)
+  }
+  for(const {id:site} of d.sub_sites) assert.equal(run({...intake,site}).tier,'LOW')
+  for(const {id,weight} of d.risk_factors) assert.equal(run({...intake,habits:[id]}).score,weight)
+  for(const rule of d.red_flag_rules){
+    const values=Array.isArray(rule.value)?rule.value:[rule.op==='lt'?Number(rule.value)-1:rule.value]
+    for(const value of values){
+      const result=rule.field==='vision'
+        ? run(intake,{classification:value as 'SUSPICIOUS_MALIGNANCY'})
+        : run({...intake,[rule.field]:value})
+      assert.deepEqual(result.flags.map(f=>f.id),[rule.id])
+      assert.equal(result.tier,rule.tier)
+      assert.ok(result.counseling.en && result.counseling.te)
+    }
+  }
+  const combined=run({...intake,ulcerDays:14,neckLump:true,swallowingDifficulty:true})
+  assert.equal(combined.tier,'URGENT')
+  assert.deepEqual(combined.flags.map(f=>f.id),['RF01','RF03','RF07'])
+})
+test('vision labels match main portal when both projects are present',async t=>{
+  const url=new URL('../../shared/oralScreening.js',import.meta.url)
+  const {existsSync}=await import('node:fs')
+  if(!existsSync(url)) return t.skip('Standalone workbench')
+  const {ORAL_SCREENING_CLASSIFICATIONS}=await import(url.href)
+  assert.deepEqual(classes,ORAL_SCREENING_CLASSIFICATIONS)
 })
 const search=new OncologyKnowledgeRetriever()
 test('all 36 bilingual card titles retrieve their own card first',()=>{

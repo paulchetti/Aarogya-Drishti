@@ -24,6 +24,7 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
   const [toastMessage, setToastMessage] = useState('');
   const [followups, setFollowups] = useState([]);
   const [activeTab, setActiveTab] = useState('pending');
+  const [outcomes, setOutcomes] = useState({});
   const [busyId, setBusyId] = useState('');
 
   const showNotification = (msg) => {
@@ -44,20 +45,19 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
           id: r.id,
           patientId: r.patientId || pt?.id || '',
           citizenName: r.patientName || pt?.name || 'Citizen Record',
-          age: pt?.age || (pt?.ageSex ? parseInt(pt.ageSex, 10) : null) || 'Adult',
-          gender: pt?.gender || (pt?.ageSex?.includes('/ F') ? 'Female' : 'Citizen'),
-          hamlet: r.village || pt?.village || 'G. Madugula',
-          mandal: r.mandal || pt?.mandal || 'G. Madugula',
-          phone: pt?.contact || 'PHC Helpline',
-          abhaId: pt?.abhaId || r.patientId || r.id,
+          age: pt?.age ?? (parseInt(pt?.ageSex, 10) || undefined),
+          gender: pt?.gender || pt?.ageSex?.match(/\/\s*([MF])\b/)?.[1],
+          hamlet: r.village || pt?.village || 'Location unknown',
+          phone: pt?.contact || 'Unknown',
+          abhaId: pt?.abhaId,
           type: r.category || 'Home Follow-Up Visit',
           reason: r.notes || r.outcome || r.category || 'Clinical follow-up due',
-          dueDate: r.dueDate || 'Due Today',
-          priority: String(r.priority || 'Moderate').toUpperCase(),
-          status: r.status || 'pending',
+          dueDate: r.dueDate || 'Date unconfirmed',
+          priority: String(r.priority || 'Unknown').toUpperCase(),
+          status: r.status || 'unknown',
           outcome: r.outcome || '',
-          lastSeen: (r.updatedAt || r.createdAt || '').slice(0, 10) || 'Active',
-          doctorRef: r.assignedTo || 'PHC Medical Officer',
+          lastSeen: (r.updatedAt || r.createdAt || '').slice(0, 10) || 'Unknown',
+          doctorRef: r.assignedTo || 'Unassigned',
         };
       });
       setFollowups(mapped);
@@ -80,29 +80,31 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
 
   const handleResolveFollowup = async (f) => {
     setBusyId(f.id);
-    const res = await updateFollowupStatus(f.id, {
-      status: 'completed',
-      outcome: `Home field checkup completed (${new Date().toISOString().slice(0, 10)})`,
-    });
-    setBusyId('');
-    if (res) {
-      showNotification(`Completed field follow-up for ${f.citizenName} and synced to SQLite.`);
+    try {
+      const res = await updateFollowupStatus(f.id, {
+        status: 'completed', patientId: f.patientId, outcome: outcomes[f.id].trim(),
+      });
+      if (!res) throw new Error();
+      showNotification('Field follow-up recorded.');
       await loadFollowups();
-    } else {
+    } catch {
       showNotification('Could not update follow-up on server.');
+    } finally {
+      setBusyId('');
     }
   };
 
   const handleLogReminder = async (f) => {
     setBusyId(f.id);
-    await sendProviderFeedback({
+    const sent = await sendProviderFeedback({
       patientId: f.patientId,
       patientName: f.citizenName,
       recipientRole: 'phc_officer',
       message: `ANM Reminder & Home Outreach logged for ${f.citizenName} (${f.type}, Due: ${f.dueDate})`,
       urgency: f.priority === 'CRITICAL' || f.priority === 'HIGH' ? 'high' : 'normal',
-    });
+    }).catch(() => null);
     setBusyId('');
+    if (!sent) return showNotification('Could not send outreach alert.');
     showNotification(`Outreach alert logged & sent to PHC care team for ${f.citizenName}.`);
   };
 
@@ -238,7 +240,7 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 800, fontSize: '1.1rem', color: '#0f172a' }}>{f.citizenName}</span>
                   <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                    {f.age} • {f.gender} • {f.hamlet}
+                    {f.age ?? 'Age unknown'} • {f.gender || 'Gender unknown'} • {f.hamlet}
                   </span>
                   <span
                     style={{
@@ -255,7 +257,7 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
                 </div>
 
                 <div style={{ fontSize: '0.72rem', color: '#0284c7', fontFamily: 'monospace', marginTop: '2px' }}>
-                  ID / ABHA: {f.abhaId} • Contact: {f.phone}
+                  Patient ID: {f.patientId || 'Missing'} &bull; ABHA: {f.abhaId || 'Unknown'} • Contact: {f.phone}
                 </div>
 
                 <div style={{ fontSize: '0.86rem', color: '#1e293b', fontWeight: 700, marginTop: '8px' }}>
@@ -272,10 +274,24 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '185px', alignItems: 'flex-end' }}>
-                {f.status !== 'completed' && (
+                {f.status !== 'completed' && (!f.patientId || !f.id || f.status !== 'pending') && (
+                  <span>Verify patient ID and task status before proceeding.</span>
+                )}
+                {f.status === 'pending' && f.patientId && f.id && (
                   <>
+                    {/clinical review/i.test(f.type) ? (
+                      <span>Clinician review required in the Visits tab.</span>
+                    ) : (
+                      <>
+                      <textarea
+                        aria-label={`Visit outcome for ${f.citizenName}`}
+                        placeholder="Record visit findings and next steps"
+                        value={outcomes[f.id] || ''}
+                        onChange={(event) => setOutcomes({ ...outcomes, [f.id]: event.target.value })}
+                        style={{ width: '100%', minHeight: 62 }}
+                      />
                     <button
-                      disabled={busyId === f.id}
+                      disabled={Boolean(busyId) || !outcomes[f.id]?.trim()}
                       onClick={() => handleResolveFollowup(f)}
                       style={{
                         background: '#16a34a',
@@ -292,9 +308,10 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
                     >
                       {busyId === f.id ? 'Saving...' : '✓ Mark Visit Done'}
                     </button>
-
+                      </>
+                    )}
                     <button
-                      disabled={busyId === f.id}
+                      disabled={Boolean(busyId)}
                       onClick={() => handleLogReminder(f)}
                       style={{
                         background: '#eff6ff',
@@ -318,7 +335,7 @@ export default function ANMPendingFollowupsView({ onStartTeleconsult }) {
                   </>
                 )}
 
-                {onStartTeleconsult && (
+                {onStartTeleconsult && f.patientId && (
                   <button
                     onClick={() =>
                       onStartTeleconsult({

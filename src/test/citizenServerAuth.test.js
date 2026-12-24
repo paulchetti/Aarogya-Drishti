@@ -4,7 +4,7 @@ import {requestCitizenOtpAsync,verifyCitizenOtpAsync} from '../services/citizenA
 vi.mock('../services/apiClient',()=>({apiRequest:vi.fn()}));
 vi.mock('../services/referralRoutingService',()=>({getAllPatients:()=>[]}));
 const email='test@example.invalid';
-it.each([[{networkOffline:true},/unreachable/],[{status:429},/limiting/],[{status:503},/unreachable/]])('fails closed on %j',async(res,reason)=>{
+it.each([[{networkOffline:true},/unreachable/],[{status:429},/limiting/],[{status:503},/503/],[{status:504,timedOut:true},/timed out/]])('fails closed on %j',async(res,reason)=>{
   apiRequest.mockResolvedValue(res);
   for(const result of [await requestCitizenOtpAsync({email,isOtpMode:true}),await verifyCitizenOtpAsync(email,'000000')]){
     expect(result.success).toBe(false);

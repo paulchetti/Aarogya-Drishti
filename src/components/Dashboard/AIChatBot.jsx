@@ -581,10 +581,8 @@ function GeminiChat({ dashboardType = 'phc_dashboard', activePatient = null }) {
 
       try {
         const result = await analyzeOralLesionWithGemini(dataUrl, {});
-        const score = result.screeningScore;
-
-        const botMsgText = `**${result.categoryName || 'Oral Oncology Diagnostic Assessment'}**
-• **Clinical Impression:** ${result.clinicalImpression}
+        const botMsgText = `**AI screening draft · Clinician review required**
+• **Model impression:** ${result.clinicalImpression}
 • **Visual screening category:** \`${result.classification}\`
 • **Image quality:** ${result.imageQuality}
 • **Urgency:** ${result.urgencyLabel || 'Clinical review indicated'}
@@ -608,16 +606,10 @@ ${(result.warningSigns || []).map((item) => `• ${item}`).join('\n')}
 **6. Recommended examination and next steps**
 ${(result.clinicalActionPlan || []).map((item, index) => `${index + 1}. ${item}`).join('\n')}
 
-**7. Illustrative image-assessment score**
-${score?.riskClassification === 'UNAVAILABLE' && score.totalScore !== null ? 'Partial total' : 'Total'}: ${score?.totalScore ?? 'Unavailable'} — ${score?.riskClassification === 'UNAVAILABLE' ? 'Unavailable because one or more parameters could not be assessed' : score?.riskClassification || 'Unavailable'}
-${score ? Object.entries(score).filter(([key, value]) => value && typeof value === 'object' && 'score' in value)
-    .map(([key, value]) => `• ${key}: ${value.score ?? 'Unavailable'} — ${value.rationale}`).join('\n') : ''}
-${score?.explanation || result.scoreExplanation || 'This score is not a validated diagnostic test. A low score does not rule out cancer.'}
-
-**8. Final clinical summary**
+**7. Model summary**
 ${result.summaryNarrative || 'Unavailable.'}
 
-Image-based screening cannot confirm or rule out cancer. A low visual score also does not rule out cancer; professional examination is required.`;
+The model suggests a category and referral priority. This draft provides no validated disease probability or measured model accuracy. Image-based screening cannot confirm or rule out cancer. Professional examination is required.`;
 
         const botMessage = {
           sender: 'bot',

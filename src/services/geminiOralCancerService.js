@@ -124,6 +124,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
     timeoutMs: requestBudget(60_000),
     body: {
       imageBase64: normalizedDataUrl,
+      ...(patientMeta.sampleImage===true ? {sampleImage:true} : {}),
       mimeType,
       patientContext: { site, habits },
     },
@@ -688,7 +689,9 @@ export async function askDrishtiClinicalAssistant(
     if (proxyRes.ok && proxyRes.data?.success && (proxyRes.data.answer || proxyRes.data.reply)) {
       return {
         text: proxyRes.data.answer || proxyRes.data.reply,
-        citation: proxyRes.data.citation || 'Drishti AI · Online',
+        citation: proxyRes.data.references?.length
+          ? 'Retrieved references · '+proxyRes.data.references.map(r=>r.id+' ('+r.source+')').join(', ')
+          : proxyRes.data.citation || 'Drishti AI · Online',
         mode: 'gemini',
       };
     }

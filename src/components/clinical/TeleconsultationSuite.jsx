@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './teleconsultationSuite.css';
+import CallChat from './CallChat';
 import { apiRequest, resolveMediaUrl } from '../../services/apiClient';
 import {
   Mic,
@@ -13,7 +14,6 @@ import {
   FileText,
   MessageSquare,
   ShieldCheck,
-  Send,
   CheckCircle2,
   Users,
   Building2,
@@ -155,117 +155,51 @@ function RemoteStreamPlayer({ stream, roleName }) {
   );
 }
 
-// Generate an animated Virtual Clinical MediaStream if physical camera is blocked
-function createVirtualClinicianStream(role, displayName) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 640;
-  canvas.height = 480;
-  const ctx = canvas.getContext('2d');
+// Negotiate a video sender even when joining without a camera. This track is
+// disabled and never used for clinical images. No device permission is needed.
+function cameraOffTrack() {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 120;
+    const track = canvas.captureStream?.(1)?.getVideoTracks()[0];
+    if (track) track.enabled = false;
+    return track;
+  } catch {
+    return null;
+  }
+}
 
-  let tick = 0;
-  const draw = () => {
-    tick++;
-    const bgGrad = ctx.createLinearGradient(0, 0, 640, 480);
-    if (role === 'specialist') {
-      bgGrad.addColorStop(0, '#0b1329');
-      bgGrad.addColorStop(1, '#1e1b4b');
-    } else if (role === 'phc') {
-      bgGrad.addColorStop(0, '#042f2e');
-      bgGrad.addColorStop(1, '#0b1329');
-    } else {
-      bgGrad.addColorStop(0, '#431407');
-      bgGrad.addColorStop(1, '#0b1329');
-    }
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, 640, 480);
+export function cameraMessage(error) {
+  if (window.isSecureContext === false) return 'Open this call over HTTPS to use the camera and microphone.';
+  if (error?.name === 'NotAllowedError') return 'Allow camera access in site settings and phone app permissions, then tap Start Video.';
+  if (error?.name === 'NotReadableError') return 'Close other apps using the camera, then tap Start Video.';
+  if (['NotFoundError', 'OverconstrainedError'].includes(error?.name)) return 'The requested camera is unavailable on this device.';
+  return 'Camera unavailable. Check the device and browser permissions, then tap Start Video.';
+}
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < 640; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 480);
-      ctx.stroke();
-    }
-    for (let y = 0; y < 480; y += 40) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(640, y);
-      ctx.stroke();
-    }
+// A permission prompt can outlive its call. Never attach late tracks to a new session.
+export async function captureCallMedia(constraints, current) {
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
+  if (current()) return stream;
+  stream.getTracks().forEach(track => track.stop());
+  return null;
+}
 
-    const cx = 320;
-    const cy = 200;
-    const pulse = Math.sin(tick * 0.12) * 5;
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 65 + pulse, 0, Math.PI * 2);
-    ctx.fillStyle =
-      role === 'specialist'
-        ? 'rgba(249, 115, 22, 0.25)'
-        : role === 'phc'
-        ? 'rgba(13, 148, 136, 0.25)'
-        : 'rgba(234, 88, 12, 0.25)';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 58, 0, Math.PI * 2);
-    ctx.fillStyle = role === 'specialist' ? '#f97316' : role === 'phc' ? '#0d9488' : '#ea580c';
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 32px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(role === 'specialist' ? 'Dr.A' : role === 'phc' ? 'Dr.S' : 'AR', cx, cy);
-
-    ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(displayName, cx, 295);
-
-    ctx.font = '13.5px sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(
-      role === 'specialist'
-        ? 'Area Hospital Paderu • Oral Oncology Review'
-        : role === 'phc'
-        ? 'G. Madugula PHC • Referring Clinician Feed'
-        : 'Village Sub-Centre • Patient Video Tele-Kiosk',
-      cx,
-      325
-    );
-
-    ctx.strokeStyle = role === 'specialist' ? '#f97316' : role === 'phc' ? '#2dd4bf' : '#fb923c';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    for (let x = 40; x < 600; x += 5) {
-      const offset = (x + tick * 4) % 200;
-      let y = 410;
-      if (offset > 80 && offset < 95) y = 410 - 25;
-      else if (offset >= 95 && offset < 110) y = 410 + 20;
-      else if (offset >= 110 && offset < 125) y = 410 - 35;
-      else if (offset >= 125 && offset < 140) y = 410 + 10;
-      if (x === 40) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    ctx.fillStyle = '#4ade80';
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('● WEBRTC LIVE STREAM • 1080p • 24ms', 30, 36);
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.textAlign = 'right';
-    const now = new Date().toTimeString().split(' ')[0];
-    ctx.fillText(now + ' IST', 610, 36);
-  };
-
-  const timer = setInterval(draw, 50);
-  draw();
-
-  const stream = canvas.captureStream ? canvas.captureStream(20) : null;
-
-  return { stream, cleanup: () => clearInterval(timer) };
+export async function openCallCamera(facing, exact, current) {
+  const stream = await captureCallMedia({
+    audio: false,
+    video: { facingMode: exact ? { exact: facing } : { ideal: facing },
+      width: { ideal: 1280 }, height: { ideal: 720 } },
+  }, current);
+  if (!stream) return null;
+  const track = stream.getVideoTracks()[0];
+  const actual = track?.getSettings?.().facingMode;
+  if (!track || (exact && actual && actual !== facing)) {
+    stream.getTracks().forEach(item => item.stop());
+    throw new DOMException('Camera unavailable', 'OverconstrainedError');
+  }
+  return track;
 }
 
 function createSilentAudioTrack() {
@@ -350,13 +284,16 @@ export default function TeleconsultationSuite({
   const [micOn, setMicOn] = useState(true);
   const [microphoneAvailable, setMicrophoneAvailable] = useState(true);
   const [mediaNotice, setMediaNotice] = useState('');
-  const [videoOn, setVideoOn] = useState(true);
+  const [audioOnly, setAudioOnly] = useState(Boolean(initialPrejoined?.audioOnly));
+  const [videoOn, setVideoOn] = useState(false);
+  const [cameraNotice, setCameraNotice] = useState('');
+  const [cameraBusy, setCameraBusy] = useState(true);
+  const [sharingBusy, setSharingBusy] = useState(false);
   const [facingMode, setFacingMode] = useState('user');
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [callMode, setCallMode] = useState('3-way');
   const [activeSideTab, setActiveSideTab] = useState('clinical');
   const [callDuration, setCallDuration] = useState(0);
-  const [cameraMode, setCameraMode] = useState('physical');
   const [showCameraHelpModal, setShowCameraHelpModal] = useState(false);
   const [isCapturingSnapshot, setIsCapturingSnapshot] = useState(false);
 
@@ -370,7 +307,8 @@ export default function TeleconsultationSuite({
   const localVideoRef = useRef(null);
   const screenVideoRef = useRef(null);
   const localStreamRef = useRef(null);
-  const virtualCleanupRef = useRef(null);
+  const mediaGeneration = useRef(0);
+  const pendingMedia = useRef(null);
   const silentAudioTrackRef = useRef(null);
   const silentAudioCleanupRef = useRef(null);
   const screenStreamRef = useRef(null);
@@ -414,18 +352,6 @@ export default function TeleconsultationSuite({
     resolveMediaUrl(patientData?.oralPhotos?.[0]?.url || patientData?.oralPhotos?.[0]) || ''
   );
 
-  // Chat State (Clean encrypted log — no fake pre-scripted strangers)
-  const [chatMessages, setChatMessages] = useState([
-    {
-      id: 1,
-      sender: 'Aarogya Drishti Secure Mesh',
-      senderTe: 'ఆరోగ్య దృష్టి ఎన్‌క్రిప్టెడ్ కాల్',
-      text: 'Invite-only WebRTC video consultation initialized. Use Host Invite or Chat to collaborate securely.',
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
-  const [newChatText, setNewChatText] = useState('');
-
   // Biopsy Order State
   const [biopsyOrdered, setBiopsyOrdered] = useState(false);
   const [biopsyType, setBiopsyType] = useState('Punch Biopsy (4mm Core)');
@@ -434,7 +360,8 @@ export default function TeleconsultationSuite({
     '4mm punch core under local lidocaine infiltration. Target indurated anterior border of right buccal plaque. Immediate fixation in 10% neutral buffered formalin. Route to Pathology Lab, Area Hospital Paderu.'
   );
 
-  const pData = selectedPatient || {};
+  const callPatientId = activeCall?.patientId;
+  const pData = callPatientId && selectedPatient?.id !== callPatientId ? {} : selectedPatient || {};
   const patient = {
     id: pData.id || activeCall?.patientId || '',
     name: pData.name || activeCall?.patientName || 'Patient Record',
@@ -471,7 +398,7 @@ export default function TeleconsultationSuite({
   const [consultationNotes, setConsultationNotes] = useState('');
 
   const persistPatientAction = async (path, body) => {
-    if (!patient.id) throw new Error('Search for and select a patient before saving.');
+    if (!patient.id || (callPatientId && pData.id !== callPatientId)) throw new Error('Wait for the linked patient record before saving.');
     const targetPatientId = patient.id;
     const res = await apiRequest(`/patients/${encodeURIComponent(targetPatientId)}/${path}`, {
       method: 'POST',
@@ -490,11 +417,18 @@ export default function TeleconsultationSuite({
   };
 
   useEffect(() => {
-    setSelectedPatient(patientData || null);
-  }, [patientData]);
+    if (!callPatientId) setSelectedPatient(patientData || null);
+    else {
+      setSelectedPatient(current=>current?.id===callPatientId ? current : null);
+      setPatientSearch('');
+      setReferralRationale('');
+      setFollowupDate('');
+      setFollowupTime('');
+    }
+  }, [patientData,callPatientId]);
 
   useEffect(() => {
-    const patientId = patientData?.id || activeCall?.patientId;
+    const patientId = callPatientId || patientData?.id;
     if (!patientId) return undefined;
 
     let cancelled = false;
@@ -502,7 +436,7 @@ export default function TeleconsultationSuite({
       if (cancelled) return;
       if (res.ok && res.data?.patient) {
         cachePatientRecordFromServer(res.data.patient);
-        setSelectedPatient((current) => current?.id && current.id !== patientId ? current : res.data.patient);
+        setSelectedPatient((current) => !callPatientId && current?.id && current.id !== patientId ? current : res.data.patient);
         setPatientLoadError('');
       } else {
         setPatientLoadError(res.data?.message || 'Unable to load the latest patient record.');
@@ -560,20 +494,28 @@ export default function TeleconsultationSuite({
   // Replace a media track on existing calls after the local capture stream changes.
   const replaceOutgoingTrack = async (newTrack) => {
     if (!newTrack) return;
+    const generation = mediaGeneration.current;
+    let needsReconnect = false;
     const replacements = [];
     Object.values(activeCallsRef.current).forEach((call) => {
       try {
         const senders = call?.peerConnection?.getSenders ? call.peerConnection.getSenders() : [];
         const sender = senders.find((item) => item.track && item.track.kind === newTrack.kind);
         if (sender) replacements.push(sender.replaceTrack(newTrack));
+        else needsReconnect = true;
       } catch (error) {
+        needsReconnect = true;
         console.error(`Unable to update outgoing ${newTrack.kind} track:`, error);
       }
     });
     const results = await Promise.allSettled(replacements);
     results.filter((result) => result.status === 'rejected').forEach((result) => {
+      needsReconnect = true;
       console.error(`Unable to replace outgoing ${newTrack.kind} track:`, result.reason);
     });
+    if (needsReconnect && generation === mediaGeneration.current) {
+      setActionToast('Some participants may be missing your ' + newTrack.kind + '. Tap Reconnect to update the call.');
+    }
   };
 
   const replaceOutgoingVideoTrack = (newTrack) => {
@@ -581,10 +523,15 @@ export default function TeleconsultationSuite({
   };
 
   const stopAllMediaAndPeer = () => {
-    if (virtualCleanupRef.current) {
-      virtualCleanupRef.current();
-      virtualCleanupRef.current = null;
-    }
+    mediaGeneration.current++;
+    pendingMedia.current = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
+    if (screenVideoRef.current) screenVideoRef.current.srcObject = null;
+    setIsScreenSharing(false);
+    setSharingBusy(false);
+    setCameraBusy(true);
+    setVideoOn(false);
+    setCameraNotice('');
     if (silentAudioTrackRef.current) {
       silentAudioTrackRef.current.stop();
       silentAudioTrackRef.current = null;
@@ -617,136 +564,118 @@ export default function TeleconsultationSuite({
     setConnectedPeers([]);
   };
 
-  // Switch explicitly to synthesized clinical stream (useful if hardware webcam shows black/blocked)
-  const activateVirtualCamera = async () => {
-    if (virtualCleanupRef.current) {
-      virtualCleanupRef.current();
-      virtualCleanupRef.current = null;
-    }
-    const previousStream = localStreamRef.current;
-    const audioTracks = previousStream?.getAudioTracks()
-      .filter((track) => track.readyState === 'live' && track !== silentAudioTrackRef.current) || [];
-    const placeholderTrack = silentAudioTrackRef.current;
-    setCameraMode('virtual');
-    const { stream, cleanup } = createVirtualClinicianStream(myRole, localDisplayName);
-    audioTracks.forEach((track) => stream.addTrack(track));
-    if (!audioTracks.length && placeholderTrack?.readyState === 'live') {
-      stream.addTrack(placeholderTrack);
-    }
-    virtualCleanupRef.current = cleanup;
-    localStreamRef.current = stream;
-    await replaceOutgoingTrack(stream.getVideoTracks()[0]);
-    previousStream?.getVideoTracks().forEach((track) => track.stop());
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = stream;
-      localVideoRef.current.play().catch(() => {});
-    }
-    setVideoOn(true);
-    const hasAudioTrack = audioTracks.some((track) => track.enabled);
-    setMicrophoneAvailable(audioTracks.length > 0);
-    setMicOn(hasAudioTrack);
-    setMediaNotice(audioTracks.length
-      ? ''
-      : 'Microphone unavailable. Check your browser microphone permission, then retry media setup.');
-    return stream;
+  const observeMicrophone = (stream, track) => {
+    track.onended = () => {
+      if (localStreamRef.current !== stream || !stream.getAudioTracks().includes(track)) return;
+      setMicrophoneAvailable(false);
+      setMicOn(false);
+      setMediaNotice('Microphone disconnected. Check permissions and retry.');
+    };
   };
 
-  // Capture audio independently when the camera is unavailable so calls remain audible.
-  const initializeMediaStream = async (requestedFacing = facingMode) => {
-    if (virtualCleanupRef.current) {
-      virtualCleanupRef.current();
-      virtualCleanupRef.current = null;
-    }
-
-    const previousStream = localStreamRef.current;
-    const retainedAudioTracks = previousStream?.getAudioTracks()
-      .filter((track) => track.readyState === 'live' && track !== silentAudioTrackRef.current) || [];
-    const mediaDevices = navigator.mediaDevices;
-    const videoConstraints = {
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-      facingMode: requestedFacing,
-    };
-    let stream;
-    let micError;
-    let newAudioTracks = retainedAudioTracks;
-
-    if (mediaDevices?.getUserMedia) {
-      try {
-        stream = await mediaDevices.getUserMedia({ video: videoConstraints, audio: true });
-        newAudioTracks = stream.getAudioTracks();
-      } catch (combinedError) {
-        console.warn('Combined camera and microphone capture failed; retrying separately:', combinedError);
-        if (!newAudioTracks.length) {
-          try {
-            const audioOnlyStream = await mediaDevices.getUserMedia({ audio: true });
-            newAudioTracks = audioOnlyStream.getAudioTracks();
-          } catch (error) {
-            micError = error;
-          }
-        }
+  // Release the current camera before requesting another one on mobile. Keep
+  // the original microphone track, including its mute state, throughout.
+  const changeCamera = async (stream, requested, switching = false) => {
+    const current = () => localStreamRef.current === stream;
+    const previous = stream.getVideoTracks()[0];
+    const oldFacing = previous?.getSettings?.().facingMode || facingMode;
+    setCameraBusy(true);
+    setCameraNotice('');
+    setVideoOn(false);
+    previous?.stop();
+    if (previous) stream.removeTrack(previous);
+    let track;
+    let selected = requested;
+    try {
+      track = await openCallCamera(requested, switching, current);
+    } catch (error) {
+      if (!current()) return;
+      if (switching) {
         try {
-          stream = await mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-        } catch (error) {
-          console.warn('Physical camera capture failed:', error);
+          selected = oldFacing;
+          track = await openCallCamera(oldFacing, true, current);
+          if (current()) setCameraNotice('Camera switch failed. The previous camera is still active.');
+        } catch (restoreError) {
+          if (current()) setCameraNotice(cameraMessage(restoreError));
         }
+      } else setCameraNotice(cameraMessage(error));
+    }
+    if (!current()) {
+      track?.stop();
+      return;
+    }
+    const next = track || cameraOffTrack();
+    if (next) {
+      stream.addTrack(next);
+      await replaceOutgoingTrack(next);
+    }
+    if (!current()) return;
+    if (track) {
+      setFacingMode(track.getSettings?.().facingMode || selected);
+      track.onended = () => {
+        if (!current() || !stream.getVideoTracks().includes(track)) return;
+        setVideoOn(false);
+        setCameraNotice('Camera disconnected. Tap Start Video to reconnect.');
+      };
+      setVideoOn(true);
+    }
+    setCameraBusy(false);
+  };
+
+  const initializeMediaStream = (requestedFacing = facingMode) => {
+    if (pendingMedia.current) return pendingMedia.current;
+    if (localStreamRef.current) return Promise.resolve(localStreamRef.current);
+    const generation = mediaGeneration.current;
+    const current = () => generation === mediaGeneration.current;
+    const start = async () => {
+      setCameraBusy(true);
+      setCameraNotice('');
+      setMicOn(false);
+      if (typeof MediaStream === 'undefined') {
+        setCameraNotice(cameraMessage());
+        setMicrophoneAvailable(false);
+        setMediaNotice('Use a browser that supports WebRTC.');
+        setCameraBusy(false);
+        return null;
       }
-    }
-
-    if (!stream) {
-      const virtual = createVirtualClinicianStream(myRole, localDisplayName);
-      stream = virtual.stream;
-      virtualCleanupRef.current = virtual.cleanup;
-    }
-    newAudioTracks.forEach((track) => {
-      if (!stream.getAudioTracks().includes(track)) stream.addTrack(track);
-    });
-
-    const newVideoTrack = stream.getVideoTracks()[0];
-    const newAudioTrack = stream.getAudioTracks()[0];
-    if (!newAudioTrack) {
-      if (!silentAudioTrackRef.current || silentAudioTrackRef.current.readyState !== 'live') {
+      const stream = new MediaStream();
+      localStreamRef.current = stream;
+      let micError;
+      try {
+        const audio = await captureCallMedia({ audio: true, video: false }, current);
+        if (!audio) return null;
+        audio.getAudioTracks().forEach(track => {
+          stream.addTrack(track);
+          observeMicrophone(stream, track);
+        });
+      } catch (error) {
+        if (!current()) return null;
+        micError = error;
+      }
+      const microphone = stream.getAudioTracks()[0];
+      setMicrophoneAvailable(Boolean(microphone));
+      setMicOn(Boolean(microphone?.enabled));
+      setMediaNotice(microphone ? '' : window.isSecureContext === false
+        ? 'Open this call over HTTPS to use the microphone.' : microphoneMessage(micError));
+      if (!microphone) {
         const placeholder = createSilentAudioTrack();
         silentAudioTrackRef.current = placeholder?.track || null;
         silentAudioCleanupRef.current = placeholder?.cleanup || null;
+        if (placeholder?.track) stream.addTrack(placeholder.track);
       }
-      if (silentAudioTrackRef.current && !stream.getAudioTracks().includes(silentAudioTrackRef.current)) {
-        stream.addTrack(silentAudioTrackRef.current);
+      if (audioOnly) {
+        const placeholder = cameraOffTrack();
+        if (placeholder) stream.addTrack(placeholder);
+        setCameraBusy(false);
+      } else {
+        await changeCamera(stream, requestedFacing);
       }
-    }
-    await Promise.all([
-      replaceOutgoingTrack(newVideoTrack),
-      replaceOutgoingTrack(newAudioTrack || silentAudioTrackRef.current),
-    ]);
-
-    if (newAudioTrack && silentAudioTrackRef.current) {
-      silentAudioTrackRef.current.stop();
-      silentAudioTrackRef.current = null;
-      silentAudioCleanupRef.current?.();
-      silentAudioCleanupRef.current = null;
-    }
-    previousStream?.getTracks().forEach((track) => {
-      if (!stream.getTracks().includes(track)) track.stop();
+      return current() ? stream : null;
+    };
+    pendingMedia.current = start().finally(() => {
+      if (current()) pendingMedia.current = null;
     });
-    localStreamRef.current = stream;
-    const hasPhysicalCamera = !!newVideoTrack && !virtualCleanupRef.current;
-    setCameraMode(hasPhysicalCamera ? 'physical' : 'virtual');
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = stream;
-      localVideoRef.current.play().catch((error) => {
-        console.warn('Local video playback was blocked:', error);
-      });
-    }
-    setVideoOn(!!newVideoTrack);
-    const hasMicrophone = !!newAudioTrack && newAudioTrack.readyState === 'live';
-    setMicrophoneAvailable(hasMicrophone);
-    setMicOn(hasMicrophone && newAudioTrack.enabled);
-    if (!hasMicrophone) {
-      setMediaNotice(microphoneMessage(micError));
-    } else {
-      setMediaNotice('');
-    }
-    return stream;
+    return pendingMedia.current;
   };
 
   // Attach Remote Stream Keyed by PeerJS ID
@@ -830,8 +759,40 @@ export default function TeleconsultationSuite({
   const shouldInitiatePeerCall = (targetPeerId) => (
     Boolean(myPeerIdRef.current)
     && Boolean(targetPeerId)
-    && myPeerIdRef.current.localeCompare(targetPeerId) < 0
+    && myPeerIdRef.current < targetPeerId
   );
+
+  // A peer ID from the signaling network alone is not an invitation. Refresh
+  // the roster before answering, including when an offer beats the next poll.
+  const isAcceptedOffer = async (peer, remoteId) => {
+    const callId = activeCallRef.current?.id;
+    if (!callId || !remoteId || remoteId === myPeerIdRef.current || shouldInitiatePeerCall(remoteId)) return false;
+    const state = await fetchLiveCallState(callId);
+    if (peer !== peerRef.current || peer.destroyed || activeCallRef.current?.id !== callId ||
+        !state?.success || state.call.status !== 'active') return false;
+    return (!state.isHost && remoteId === state.call.hostPeerId) ||
+      state.invites.some(inv => inv.status === 'accepted' && inv.invitedPeerId === remoteId);
+  };
+
+  const registerDataConnection = (conn) => {
+    const id = conn.peer;
+    const previous = activeConnsRef.current[id];
+    activeConnsRef.current[id] = conn;
+    if (previous && previous !== conn) previous.close();
+    const release = () => {
+      if (activeConnsRef.current[id] === conn) delete activeConnsRef.current[id];
+    };
+    conn.on('data', data => {
+      if (activeConnsRef.current[id] === conn) handleIncomingData(data);
+    });
+    conn.on('close', release);
+    conn.on('error', release);
+    const timer = setTimeout(() => {
+      if (!conn.open) { release(); conn.close(); }
+    }, 15000);
+    conn.on('open', () => clearTimeout(timer));
+    conn.on('close', () => clearTimeout(timer));
+  };
 
   // Dial a single verified peer by exact PeerJS ID
   const dialPeerById = (peer, targetPeerId, stream) => {
@@ -840,9 +801,7 @@ export default function TeleconsultationSuite({
 
     if (mediaStreamToSend && shouldInitiatePeerCall(targetPeerId) && !activeCallsRef.current[targetPeerId]) {
       try {
-        const call = peer.call(targetPeerId, mediaStreamToSend, {
-          metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
-        });
+        const call = peer.call(targetPeerId, mediaStreamToSend);
         if (call) {
           activeCallsRef.current[targetPeerId] = call;
           setupCallStreamListeners(call, targetPeerId);
@@ -854,18 +813,8 @@ export default function TeleconsultationSuite({
 
     if (shouldInitiatePeerCall(targetPeerId) && !activeConnsRef.current[targetPeerId]) {
       try {
-        const conn = peer.connect(targetPeerId, {
-          metadata: { peerId: myPeerIdRef.current, name: localDisplayName },
-        });
-        if (conn) {
-          conn.on('open', () => {
-            activeConnsRef.current[targetPeerId] = conn;
-          });
-          conn.on('data', (data) => handleIncomingData(data));
-          conn.on('close', () => {
-            delete activeConnsRef.current[targetPeerId];
-          });
-        }
+        const conn = peer.connect(targetPeerId);
+        if (conn) registerDataConnection(conn);
       } catch {}
     }
   };
@@ -873,9 +822,7 @@ export default function TeleconsultationSuite({
   // 3. Handle Incoming Data from Connected Peers
   const handleIncomingData = (data) => {
     if (!data) return;
-    if (data.type === 'chat' && data.message) {
-      setChatMessages((prev) => [...prev, data.message]);
-    } else if (data.type === 'snapshot' && data.photoUrl) {
+    if (data.type === 'snapshot' && data.photoUrl) {
       setCapturedOralPhoto(data.photoUrl);
       setActiveSideTab('clinical');
     } else if (data.type === 'biopsy') {
@@ -906,6 +853,7 @@ export default function TeleconsultationSuite({
     if (!stream) {
       stream = await initializeMediaStream(facingMode);
     }
+    if (!stream || !localStreamRef.current || myPeerIdRef.current !== assignedPeerId) return;
 
     try {
       // Keep PeerJS's built-in TURN relays for networks that block direct media.
@@ -914,6 +862,7 @@ export default function TeleconsultationSuite({
       peerRef.current = peer;
 
       peer.on('open', () => {
+        if (peer !== peerRef.current || peer.destroyed) return;
         setWebrtcStatus('connected');
         setWebrtcNotice('Call Room Live • Only invited participants can join');
         getAcceptedRemotePeerIds().forEach((targetPeerId) => {
@@ -922,6 +871,10 @@ export default function TeleconsultationSuite({
       });
 
       peer.on('call', async (incomingCall) => {
+        if (!await isAcceptedOffer(peer, incomingCall.peer) || !localStreamRef.current) {
+          incomingCall.close();
+          return;
+        }
         const existingCall = activeCallsRef.current[incomingCall.peer];
         if (existingCall && existingCall !== incomingCall) {
           // The caller may have rejoined before the old connection timed out.
@@ -931,27 +884,21 @@ export default function TeleconsultationSuite({
           }
           existingCall.close();
         }
-        let myStreamToSend = localStreamRef.current || stream;
-        if (!myStreamToSend) {
-          myStreamToSend = await initializeMediaStream(facingMode);
-        }
         activeCallsRef.current[incomingCall.peer] = incomingCall;
-        incomingCall.answer(myStreamToSend);
+        incomingCall.answer(localStreamRef.current);
         setupCallStreamListeners(incomingCall, incomingCall.peer);
       });
 
-      peer.on('connection', (conn) => {
-        activeConnsRef.current[conn.peer] = conn;
-        conn.on('data', (data) => handleIncomingData(data));
-        conn.on('close', () => {
-          delete activeConnsRef.current[conn.peer];
-        });
-        conn.on('open', () => {
-          conn.send({ type: 'handshake', peerId: assignedPeerId });
-        });
+      peer.on('connection', async (conn) => {
+        if (!await isAcceptedOffer(peer, conn.peer)) {
+          conn.close();
+          return;
+        }
+        registerDataConnection(conn);
       });
 
       peer.on('error', (err) => {
+        if (peer !== peerRef.current || peer.destroyed) return;
         if (err.type === 'unavailable-id') {
           setWebrtcNotice('Another tab holds this peer ID — click Reconnect to take over.');
         } else if (err.type !== 'peer-unavailable') {
@@ -1002,8 +949,8 @@ export default function TeleconsultationSuite({
     setCallDuration(0);
 
     (async () => {
-      await initializeMediaStream(facingMode);
-      if (!cancelled) {
+      const stream = await initializeMediaStream(facingMode);
+      if (!cancelled && stream) {
         setupPeerConnection(myPeerId);
       }
     })();
@@ -1012,20 +959,25 @@ export default function TeleconsultationSuite({
       setCallDuration((prev) => prev + 1);
     }, 1000);
 
+    let polling = false;
+    let lastVerifiedAt = Date.now();
     const syncInterval = setInterval(async () => {
       const currentCallId = activeCallRef.current?.id;
-      if (!currentCallId) return;
-
+      if (cancelled || polling || !currentCallId) return;
+      polling = true;
       try {
-        const stateRes = await fetchLiveCallState(currentCallId);
-        if (cancelled || !stateRes?.success) return;
-
-        if (stateRes.call?.status === 'ended') {
-          setActionToast('Call ended by host.');
+        const state = await fetchLiveCallState(currentCallId);
+        if (cancelled || activeCallRef.current?.id !== currentCallId) return;
+        if (!state?.success && !state?.unavailable && Date.now() - lastVerifiedAt < 20000) return;
+        const roster = state?.invites || [];
+        const stillJoined = state?.isHost ? state.call.hostPeerId === myPeerId :
+          roster.some(inv => inv.status === 'accepted' && inv.invitedPeerId === myPeerId);
+        if (state?.call?.status !== 'active' || !stillJoined) {
+          cancelled = true;
+          setActionToast(state?.call?.status === 'ended' ? 'Call ended by host.' : 'Unable to verify call access. Rejoin to continue.');
           stopAllMediaAndPeer();
-          if (onEndCall) {
-            onEndCall();
-          } else {
+          if (onEndCall) onEndCall();
+          else {
             setActiveCall(null);
             setMyPeerId('');
             setInvites([]);
@@ -1033,50 +985,36 @@ export default function TeleconsultationSuite({
           }
           return;
         }
-
-        setActiveCall(stateRes.call);
-        const latestInvites = stateRes.invites || [];
-        setInvites(latestInvites);
-
-        // Drop streams for users who declined or left
-        const removedPeers = new Set(
-          latestInvites
-            .filter((inv) => inv.status === 'left' || inv.status === 'declined')
-            .map((inv) => inv.invitedPeerId)
-        );
-        if (removedPeers.size > 0) {
-          setRemoteStreams((prev) => {
+        lastVerifiedAt = Date.now();
+        setActiveCall(state.call);
+        setInvites(roster);
+        invitesRef.current = roster;
+        const accepted = new Set(getAcceptedRemotePeerIds());
+        // Also release obsolete IDs after leave/rejoin or a renewed invitation.
+        const known = new Set([...Object.keys(activeCallsRef.current), ...Object.keys(activeConnsRef.current),
+          ...Object.keys(remoteStreamsRef.current)]);
+        for (const id of known) {
+          if (accepted.has(id)) continue;
+          activeCallsRef.current[id]?.close();
+          activeConnsRef.current[id]?.close();
+          delete activeCallsRef.current[id];
+          delete activeConnsRef.current[id];
+          setRemoteStreams(prev => {
             const next = { ...prev };
-            removedPeers.forEach((pid) => delete next[pid]);
+            delete next[id];
             return next;
           });
-          removedPeers.forEach((pid) => {
-            if (activeCallsRef.current[pid]) {
-              try { activeCallsRef.current[pid].close(); } catch {}
-              delete activeCallsRef.current[pid];
-            }
-          });
+          setConnectedPeers(prev => prev.filter(pid => pid !== id));
         }
-
-        // Dial accepted peers that do not yet have an active incoming stream
-        if (peerRef.current && peerRef.current.open && !peerRef.current.destroyed) {
-          const acceptedPeers = [];
-          if (!stateRes.isHost && stateRes.call?.hostPeerId && stateRes.call.hostPeerId !== myPeerIdRef.current) {
-            acceptedPeers.push(stateRes.call.hostPeerId);
-          }
-          latestInvites.forEach((inv) => {
-            if (inv.status === 'accepted' && inv.invitedPeerId && inv.invitedPeerId !== myPeerIdRef.current) {
-              acceptedPeers.push(inv.invitedPeerId);
-            }
-          });
-
-          acceptedPeers.forEach((targetPeerId) => {
-            if (!remoteStreamsRef.current[targetPeerId] && shouldInitiatePeerCall(targetPeerId)) {
-              dialPeerById(peerRef.current, targetPeerId, localStreamRef.current);
-            }
-          });
+        const peer = peerRef.current;
+        if (!peer || peer.destroyed) return;
+        if (peer.disconnected) peer.reconnect();
+        if (peer.open) {
+          accepted.forEach(id => dialPeerById(peer, id, localStreamRef.current));
         }
-      } catch {}
+      } finally {
+        polling = false;
+      }
     }, 2500);
 
     return () => {
@@ -1095,7 +1033,7 @@ export default function TeleconsultationSuite({
       }
       localVideoRef.current.play().catch(() => {});
     }
-  }, [callPhase, videoOn, cameraMode, facingMode]);
+  }, [callPhase, videoOn, facingMode]);
 
   // Search directory whenever Host Invite Drawer opens or search text changes
   useEffect(() => {
@@ -1103,7 +1041,7 @@ export default function TeleconsultationSuite({
     let active = true;
     setDirectoryLoading(true);
     const tId = setTimeout(async () => {
-      const users = await fetchCallDirectory(directoryQuery);
+      const users = await fetchCallDirectory(directoryQuery,callPatientId);
       if (active) {
         setDirectoryResults(users || []);
         setDirectoryLoading(false);
@@ -1114,7 +1052,7 @@ export default function TeleconsultationSuite({
       active = false;
       clearTimeout(tId);
     };
-  }, [showInviteDrawer, directoryQuery]);
+  }, [showInviteDrawer, directoryQuery,callPatientId]);
 
   // Lobby & Host Invite Actions
   const enterLiveCallSession = (sessionRes, openInviteDrawer = false) => {
@@ -1135,8 +1073,8 @@ export default function TeleconsultationSuite({
     setLobbyBusy(true);
     setLobbyError('');
     const res = await hostVideoCall({
-      patientId: patientData?.id || '',
-      patientName: patientData?.name || '',
+      patientId: pData.id || '',
+      patientName: pData.name || '',
     });
     setLobbyBusy(false);
     if (!res?.success || !res.call) {
@@ -1199,10 +1137,9 @@ export default function TeleconsultationSuite({
   };
 
   // Flip Mobile Front / Back Camera (macro intra-oral capture)
-  const handleSwitchCamera = async () => {
-    const nextFacing = facingMode === 'user' ? 'environment' : 'user';
-    setFacingMode(nextFacing);
-    await initializeMediaStream(nextFacing);
+  const handleSwitchCamera = () => {
+    if (cameraBusy || isScreenSharing || sharingBusy || !videoOn || !localStreamRef.current) return;
+    changeCamera(localStreamRef.current, facingMode === 'user' ? 'environment' : 'user', true);
   };
 
   const handleCopyRoomCode = () => {
@@ -1220,7 +1157,8 @@ export default function TeleconsultationSuite({
     const stream = localStreamRef.current;
     if (!stream) return;
     try {
-      const capture = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const capture = await captureCallMedia({ audio: true, video: false }, () => stream === localStreamRef.current);
+      if (!capture) return;
       const track = capture.getAudioTracks()[0];
       if (stream !== localStreamRef.current || stream.getAudioTracks().some(
         item => item !== silentAudioTrackRef.current && item.readyState === 'live'
@@ -1230,6 +1168,7 @@ export default function TeleconsultationSuite({
       }
       stream.getAudioTracks().forEach(item => stream.removeTrack(item));
       stream.addTrack(track);
+      observeMicrophone(stream, track);
       await replaceOutgoingTrack(track);
       if (stream !== localStreamRef.current) return;
       silentAudioCleanupRef.current?.();
@@ -1239,7 +1178,7 @@ export default function TeleconsultationSuite({
       setMicOn(true);
       setMediaNotice('');
     } catch (error) {
-      setMediaNotice(microphoneMessage(error));
+      if (stream === localStreamRef.current) setMediaNotice(microphoneMessage(error));
     }
   };
 
@@ -1259,13 +1198,23 @@ export default function TeleconsultationSuite({
   };
 
   const handleToggleVideo = () => {
-    if (localStreamRef.current) {
-      const videoTracks = localStreamRef.current.getVideoTracks();
-      videoTracks.forEach((t) => {
-        t.enabled = !videoOn;
-      });
+    const stream = localStreamRef.current;
+    if (!stream || cameraBusy || sharingBusy || (isScreenSharing && !videoOn)) return;
+    if (!videoOn) {
+      changeCamera(stream, facingMode);
+      return;
     }
-    setVideoOn(!videoOn);
+    for (const track of stream.getVideoTracks()) {
+      track.stop();
+      stream.removeTrack(track);
+    }
+    const placeholder = cameraOffTrack();
+    if (placeholder) {
+      stream.addTrack(placeholder);
+      if (!screenStreamRef.current) replaceOutgoingVideoTrack(placeholder);
+    }
+    setCameraNotice('');
+    setVideoOn(false);
   };
 
   const stopScreenShareClean = () => {
@@ -1281,6 +1230,8 @@ export default function TeleconsultationSuite({
   };
 
   const handleToggleScreenShare = async () => {
+    if (sharingBusy || cameraBusy || !localStreamRef.current) return;
+    const generation = mediaGeneration.current;
     if (isScreenSharing) {
       stopScreenShareClean();
     } else {
@@ -1289,7 +1240,12 @@ export default function TeleconsultationSuite({
           setWebrtcNotice('Screen sharing is not supported on this mobile browser — share freeze-frame photos instead.');
           return;
         }
+        setSharingBusy(true);
         const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+        if (generation !== mediaGeneration.current) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
         screenStreamRef.current = stream;
         if (screenVideoRef.current) {
           screenVideoRef.current.srcObject = stream;
@@ -1298,12 +1254,14 @@ export default function TeleconsultationSuite({
         if (screenTrack) {
           replaceOutgoingVideoTrack(screenTrack);
           screenTrack.onended = () => {
-            stopScreenShareClean();
+            if (screenStreamRef.current === stream) stopScreenShareClean();
           };
         }
         setIsScreenSharing(true);
       } catch (err) {
         console.warn('Screen share cancelled or failed:', err);
+      } finally {
+        if (generation === mediaGeneration.current) setSharingBusy(false);
       }
     }
   };
@@ -1313,19 +1271,16 @@ export default function TeleconsultationSuite({
     setIsCapturingSnapshot(true);
     try {
       const videoEl = localVideoRef.current;
-      let capturedUrl = '';
-      if (videoEl && videoEl.videoWidth) {
-        const canvas = document.createElement('canvas');
-        canvas.width = videoEl.videoWidth || 640;
-        canvas.height = videoEl.videoHeight || 480;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        capturedUrl = canvas.toDataURL('image/jpeg', 0.9);
-      } else {
-        const photo = selectedPatient?.oralPhotos?.[0];
-        capturedUrl = resolveMediaUrl(photo?.url || photo) || '';
+      const camera = localStreamRef.current?.getVideoTracks()[0];
+      if (!videoOn || cameraBusy || !camera?.enabled || camera.readyState !== 'live' ||
+          camera.muted || !videoEl?.videoWidth || !videoEl.videoHeight || videoEl.readyState < 2) {
+        throw new Error('Wait for live camera video before capturing an image.');
       }
-      if (!capturedUrl) throw new Error('No live video frame or saved screening image is available.');
+      const canvas = document.createElement('canvas');
+      canvas.width = videoEl.videoWidth;
+      canvas.height = videoEl.videoHeight;
+      canvas.getContext('2d').drawImage(videoEl, 0, 0);
+      const capturedUrl = canvas.toDataURL('image/jpeg', 0.9);
       if (patient.id) {
         await persistPatientAction('screening', {
           site: 'Teleconsultation Snapshot',
@@ -1350,23 +1305,6 @@ export default function TeleconsultationSuite({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // In-Call Chat
-  const handleSendChat = (e) => {
-    e.preventDefault();
-    if (!newChatText.trim()) return;
-
-    const userMsg = {
-      id: Date.now(),
-      sender: localDisplayName,
-      text: newChatText,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    setChatMessages((prev) => [...prev, userMsg]);
-    setNewChatText('');
-    broadcastWebRTCData({ type: 'chat', message: userMsg });
-  };
-
   // Consultation Notes & UI Modals
   const [notesSavedToast, setNotesSavedToast] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
@@ -1380,10 +1318,10 @@ export default function TeleconsultationSuite({
   const [actionToast, setActionToast] = useState('');
 
   const handleSafeEndCall = async () => {
+    stopAllMediaAndPeer();
     if (activeCallRef.current?.id) {
       await endOrLeaveVideoCall(activeCallRef.current.id).catch(() => {});
     }
-    stopAllMediaAndPeer();
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       const url = new URL(window.location.href);
       url.searchParams.delete('teleconsult');
@@ -1410,14 +1348,6 @@ export default function TeleconsultationSuite({
         clinicalRationale: referralRationale.trim(),
         appointmentDate: `${followupDate} ${followupTime}`,
       });
-      const sysMsg = {
-        id: Date.now(),
-        sender: 'SYSTEM CLINICAL AUDIT',
-        text: `🚨 Urgent Specialist Referral created for ${patient.name} → Area Hospital Paderu (${clinicianCtx.name}).`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setChatMessages((prev) => [...prev, sysMsg]);
-      broadcastWebRTCData({ type: 'chat', message: sysMsg });
       setShowReferralModal(false);
       setActionToast('Specialist referral saved to the patient record.');
       setTimeout(() => setActionToast(''), 3500);
@@ -1440,14 +1370,6 @@ export default function TeleconsultationSuite({
         consultType: 'teleconsult',
         priority: 'Priority',
       });
-      const sysMsg = {
-        id: Date.now(),
-        sender: 'SYSTEM CLINICAL AUDIT',
-        text: `📅 Follow-up Teleconsultation booked for ${followupDate} at ${followupTime} (${patient.assignedAnm?.name || 'ANM Sub-Centre'}).`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setChatMessages((prev) => [...prev, sysMsg]);
-      broadcastWebRTCData({ type: 'chat', message: sysMsg });
       setShowFollowupModal(false);
       setActionToast(`Follow-up appointment saved for ${followupDate} at ${followupTime}.`);
       setTimeout(() => setActionToast(''), 3500);
@@ -1464,7 +1386,6 @@ export default function TeleconsultationSuite({
     if (!consultationNotes.trim() || isSavingNote) return;
     setActionError('');
     setIsSavingNote(true);
-    const signer = `${clinicianCtx.name}${clinicianCtx.regId ? ` (${clinicianCtx.regId})` : ''}`;
     try {
       await persistPatientAction('notes', {
         note: consultationNotes.trim(),
@@ -1472,14 +1393,6 @@ export default function TeleconsultationSuite({
       });
       setNotesSavedToast(true);
       setConsultationNotes('');
-      const noteMsg = {
-        id: Date.now(),
-        sender: signer,
-        text: `📋 E-Signed Clinical Note Saved: ${consultationNotes}`,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setChatMessages((prev) => [...prev, noteMsg]);
-      broadcastWebRTCData({ type: 'chat', message: noteMsg });
       setTimeout(() => setNotesSavedToast(false), 2500);
     } catch (error) {
       setActionError(error.message);
@@ -1530,11 +1443,9 @@ export default function TeleconsultationSuite({
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
+      document.documentElement.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
     } else {
-      document.exitFullscreen().catch(() => {});
-      setIsFullscreen(false);
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
 
@@ -1651,6 +1562,11 @@ export default function TeleconsultationSuite({
             </p>
           </div>
 
+          <label className="telemed-audio-choice">
+            <input type="checkbox" checked={audioOnly} disabled={lobbyBusy}
+              onChange={event => setAudioOnly(event.target.checked)} />
+            <span>Join with audio only. You can start video during the call.</span>
+          </label>
           {lobbyError && (
             <div
               style={{
@@ -1906,7 +1822,7 @@ export default function TeleconsultationSuite({
           1. TOP SUITE HEADER BAR
           -------------------------------------------------------------------- */}
       <header className="telemed-header">
-        {/* Left: Branding & Tagline + REC badge */}
+        {/* Left: Branding and camera state */}
         <div className="telemed-header-left">
           <div className="telemed-brand">
             <div className="telemed-logo-badge">
@@ -1925,8 +1841,7 @@ export default function TeleconsultationSuite({
           <div className="telemed-header-divider" />
 
           <div className="telemed-rec-badge">
-            <span className="telemed-rec-dot" />
-            <span>REC</span>
+            <span>{cameraBusy ? 'Setting up' : videoOn ? 'Camera on' : 'Camera off'}</span>
           </div>
         </div>
 
@@ -1976,12 +1891,13 @@ export default function TeleconsultationSuite({
               type="button"
               className="telemed-head-btn"
               onClick={toggleFullscreen}
+              disabled={!document.documentElement.requestFullscreen}
               title="Toggle Fullscreen"
             >
               <Maximize2 size={16} />
             </button>
 
-            <div className="telemed-head-btn" title="WebRTC Signal Quality: Excellent">
+            <div className="telemed-head-btn" title={webrtcNotice}>
               <Wifi size={16} color="#22c55e" />
             </div>
 
@@ -2036,42 +1952,11 @@ export default function TeleconsultationSuite({
         </div>
       )}
 
-      {/* Helpful notification bar if Chrome blocked camera due to HTTP origin */}
-      {cameraMode === 'virtual' && (
-        <div
-          style={{
-            background: 'linear-gradient(90deg, #1e1b4b 0%, #172554 100%)',
-            borderBottom: '1px solid rgba(59, 130, 246, 0.4)',
-            padding: '6px 20px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '11.5px',
-            color: '#93c5fd',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ color: '#38bdf8', fontWeight: 800 }}>⚡ Clinical Stream Active:</span>
-            <span>Physical camera unavailable/blocked; animated diagnostic feed active.</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowCameraHelpModal(true)}
-            style={{
-              background: '#2563eb',
-              color: '#ffffff',
-              border: 'none',
-              padding: '3px 10px',
-              borderRadius: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Camera Setup Help
-          </button>
+      {(cameraBusy || cameraNotice) && (
+        <div className="telemed-camera-notice" role="status">
+          <span>{cameraBusy ? 'Waiting for device access. Check your browser permission prompt.' : cameraNotice}</span>
+          {!cameraBusy && !videoOn && <button type="button" disabled={isScreenSharing || sharingBusy}
+            onClick={handleToggleVideo}>Retry camera</button>}
         </div>
       )}
 
@@ -2164,6 +2049,7 @@ export default function TeleconsultationSuite({
           <button
             type="button"
             onClick={handleManualReconnect}
+            disabled={cameraBusy || sharingBusy || isScreenSharing}
             title="Reconnect PeerJS WebRTC session"
             style={{
               background: 'rgba(255,255,255,0.08)',
@@ -2185,20 +2071,11 @@ export default function TeleconsultationSuite({
 
           <button
             type="button"
-            onClick={() => (cameraMode === 'virtual' ? initializeMediaStream(facingMode) : activateVirtualCamera())}
-            title="Switch between Webcam and Clinical Virtual Stream"
-            style={{
-              background: cameraMode === 'virtual' ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255,255,255,0.08)',
-              color: cameraMode === 'virtual' ? '#93c5fd' : '#cbd5e1',
-              border: '1px solid rgba(255,255,255,0.14)',
-              borderRadius: '6px',
-              padding: '3px 9px',
-              fontSize: '10.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
+            onClick={handleToggleVideo}
+            disabled={cameraBusy || sharingBusy || (isScreenSharing && !videoOn)}
+            className="telemed-camera-button"
           >
-            {cameraMode === 'virtual' ? 'Try Physical Webcam' : 'Virtual Cam Preview'}
+            {videoOn ? 'Turn camera off' : 'Turn camera on'}
           </button>
         </div>
 
@@ -2290,7 +2167,7 @@ export default function TeleconsultationSuite({
                 </span>
                 <span className="telemed-signal-pill">
                   <Wifi size={12} />
-                  <span>{cameraMode === 'virtual' ? 'Virtual Cam' : 'Live Cam'}</span>
+                  <span>{cameraBusy ? 'Setup' : videoOn ? 'Camera on' : 'Camera off'}</span>
                 </span>
               </div>
 
@@ -2306,7 +2183,7 @@ export default function TeleconsultationSuite({
                     width: '100%',
                     height: '100%',
                     objectFit: 'contain',
-                    transform: facingMode === 'user' && cameraMode === 'physical' ? 'scaleX(-1)' : 'none',
+                    transform: facingMode === 'user' ? 'scaleX(-1)' : 'none',
                   }}
                 />
               ) : (
@@ -2518,6 +2395,7 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className={`telemed-ctrl-btn ${!micOn ? 'active-off' : ''}`}
+              disabled={cameraBusy && !micOn && microphoneAvailable}
               onClick={handleToggleMic}
               title={microphoneAvailable ? (micOn ? 'Mute microphone' : 'Unmute microphone') : 'Retry microphone access'}
             >
@@ -2532,6 +2410,8 @@ export default function TeleconsultationSuite({
               type="button"
               className={`telemed-ctrl-btn ${!videoOn ? 'active-off' : ''}`}
               onClick={handleToggleVideo}
+              disabled={cameraBusy || sharingBusy || (isScreenSharing && !videoOn)}
+              aria-pressed={videoOn}
             >
               <div className="telemed-ctrl-icon-wrap">
                 {videoOn ? <Video size={18} /> : <VideoOff size={18} />}
@@ -2543,6 +2423,7 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className="telemed-ctrl-btn"
+              disabled={cameraBusy || sharingBusy || !videoOn || isScreenSharing}
               onClick={handleSwitchCamera}
               title="Switch between Front and Rear Camera"
             >
@@ -2556,6 +2437,8 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className={`telemed-ctrl-btn ${isScreenSharing ? 'active-off' : ''}`}
+              disabled={cameraBusy || sharingBusy || !navigator.mediaDevices?.getDisplayMedia}
+              title={navigator.mediaDevices?.getDisplayMedia ? 'Share your screen' : 'Screen sharing unavailable in this browser'}
               onClick={handleToggleScreenShare}
             >
               <div className="telemed-ctrl-icon-wrap">
@@ -2568,6 +2451,7 @@ export default function TeleconsultationSuite({
             <button
               type="button"
               className="telemed-ctrl-btn"
+              disabled={cameraBusy || !videoOn || isCapturingSnapshot || isScreenSharing}
               onClick={handleCaptureOralFreezeFrame}
               title="Capture oral lesion snapshot & save to EHR"
             >
@@ -2759,8 +2643,9 @@ export default function TeleconsultationSuite({
               <input
                 type="search"
                 value={patientSearch}
+                disabled={Boolean(callPatientId)}
                 onChange={(event) => setPatientSearch(event.target.value)}
-                placeholder="Search patient by name or ID"
+                placeholder={callPatientId ? 'Linked to this consultation' : 'Search patient by name or ID'}
                 aria-label="Search patients by name or ID"
               />
             </label>
@@ -2900,43 +2785,7 @@ export default function TeleconsultationSuite({
             </button>
           </div>
 
-          {/* Card 4: In-Call Live Chat */}
-          <div className="telemed-card telemed-chat-card" id="telemed-chat-card-anchor">
-            <div className="telemed-card-head">
-              <h3 className="telemed-card-title">
-                <MessageSquare size={16} color="#4f46e5" />
-                <span>Chat</span>
-              </h3>
-            </div>
-
-            <div className="telemed-chat-messages">
-              {chatMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`telemed-chat-bubble ${msg.sender.includes('Doctor') || msg.sender.includes('PHC') ? 'doctor' : 'patient'}`}
-                >
-                  <div className="telemed-chat-meta">
-                    <span className="telemed-chat-sender">{msg.sender.split('(')[0].trim()}</span>
-                    <span>{msg.time}</span>
-                  </div>
-                  <div>{msg.text}</div>
-                </div>
-              ))}
-            </div>
-
-            <form onSubmit={handleSendChat} className="telemed-chat-input-row">
-              <input
-                type="text"
-                className="telemed-chat-input"
-                value={newChatText}
-                onChange={(e) => setNewChatText(e.target.value)}
-                placeholder="Type a message..."
-              />
-              <button type="submit" className="telemed-chat-send-btn">
-                <Send size={13} />
-              </button>
-            </form>
-          </div>
+          {activeCall?.id && <CallChat key={activeCall.id} callId={activeCall.id} />}
         </aside>
       </main>
 
@@ -3203,7 +3052,7 @@ export default function TeleconsultationSuite({
 
       {/* MODAL 4: CAMERA SETUP & STREAM HELP */}
       {showCameraHelpModal && (
-        <div
+        <div className="telemed-camera-help" role="dialog" aria-modal="true" aria-label="Camera setup"
           style={{
             position: 'fixed',
             inset: 0,
@@ -3230,6 +3079,7 @@ export default function TeleconsultationSuite({
           >
             <button
               type="button"
+              aria-label="Close camera setup"
               onClick={() => setShowCameraHelpModal(false)}
               style={{ position: 'absolute', top: '16px', right: '16px', background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
             >
@@ -3243,7 +3093,7 @@ export default function TeleconsultationSuite({
               <div>
                 <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>Camera &amp; Invite-Only Connection Guide</h3>
                 <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94a3b8' }}>
-                  Cameras require HTTPS (works automatically on Netlify) or browser camera permission on localhost.
+                  Open the call over HTTPS. Allow camera and microphone access in both site settings and your phone?s app permissions.
                 </p>
               </div>
             </div>
@@ -3253,21 +3103,11 @@ export default function TeleconsultationSuite({
                 <strong>1. Adding Participants:</strong> Use <em>Invite People</em> in the header to search doctors, specialists, ANMs, or citizens by name. Invited users receive an instant notification on their dashboard.
               </div>
               <div style={{ background: '#1e293b', padding: '10px 14px', borderRadius: '10px' }}>
-                <strong>2. Blank / Blocked Webcam:</strong> If your hardware camera is unavailable or covered, switch to the animated Clinical Virtual Feed below so remote viewers still see your active feed.
+                <strong>Camera unavailable?</strong> Close other camera apps and tap Start Video. To keep the call audio only, leave the camera off.
               </div>
             </div>
 
             <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  activateVirtualCamera();
-                  setShowCameraHelpModal(false);
-                }}
-                style={{ background: '#0ea5e9', color: '#ffffff', border: 'none', padding: '8px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' }}
-              >
-                Use Virtual Clinical Feed
-              </button>
               <button
                 type="button"
                 onClick={() => setShowCameraHelpModal(false)}

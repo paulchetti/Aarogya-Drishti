@@ -17,10 +17,9 @@ import {
   fetchSchedules,
   createClinicianSlot,
   fetchFollowups,
-  updateFollowupStatus,
   sendProviderFeedback
 } from '../../services/workflowService';
-import { ITDA_PADERU_MANDALS, syncPatientsFromServer, getAllPatients } from '../../services/referralRoutingService';
+import { ITDA_PADERU_MANDALS } from '../../services/referralRoutingService';
 
 export default function ANMVisitScheduleView({ onStartTeleconsult }) {
   const [toastMessage, setToastMessage] = useState('');
@@ -46,19 +45,15 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
       const [schedRes, folRes] = await Promise.all([
         fetchSchedules(),
         fetchFollowups(),
-        syncPatientsFromServer().catch(() => null),
       ]);
       const followups = Array.isArray(folRes) ? folRes : [];
-      setPendingFollowups(followups.filter((f) => f.status !== 'completed'));
-
-      const pts = getAllPatients();
+      const pending = followups.filter((f) => f.status === 'pending');
       const slots = (schedRes?.slots || []).map((s) => {
-        const matchingFollowups = followups
-          .filter((f) => f.status !== 'completed' && (!s.facility || f.mandal?.toLowerCase().includes(s.facility.split(' ')[0].toLowerCase()) || true))
-          .slice(0, 4);
-        const mappedVisits = matchingFollowups.length
-          ? matchingFollowups.map((f) => `${f.patientName} — ${f.category} (${f.village})`)
-          : pts.slice(0, 3).map((p) => `${p.name} — ${p.village || p.mandal} Screening Review`);
+        const matchingFollowups = pending.filter((f) =>
+          s.status === 'booked' && s.id && s.patientId && f.id &&
+          f.slotId === s.id && f.patientId === s.patientId
+        );
+        const mappedVisits = matchingFollowups.map((f) => f.category || f.id);
 
         return {
           id: s.id,
@@ -68,13 +63,16 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
           hamlet: s.facility || 'Sub-Centre Paderu',
           ashaPartner: s.clinicianName || 'Sub-Centre Team',
           type: s.specialty || 'Outreach & Teleconsult Session',
-          targetHouseholds: Math.max(matchingFollowups.length, 1),
-          plannedVisits: s.patientName ? [`Booked Citizen: ${s.patientName}`, ...mappedVisits] : mappedVisits,
+          patientId: s.status === 'booked' ? s.patientId : null,
+          plannedVisits: s.status === 'booked' && s.patientId
+            ? [`Booked Citizen: ${s.patientName || s.patientId}`, ...mappedVisits] : [],
           status: s.status === 'booked' ? 'Booked' : 'Available',
           bookedPatientName: s.patientName || '',
           rawFollowups: matchingFollowups,
         };
       });
+      const linked = new Set(slots.flatMap((slot) => slot.rawFollowups));
+      setPendingFollowups(pending.filter((f) => !linked.has(f)));
       setSchedule(slots);
     } catch (e) {
       console.error('Failed to load ANM schedule:', e);
@@ -97,19 +95,9 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
     }
   };
 
-  const handleCompleteChecklistFollowup = async (fol) => {
-    const res = await updateFollowupStatus(fol.id, {
-      status: 'completed',
-      outcome: `Completed during ${checklistItem?.type || 'field schedule'} outreach`,
-    });
-    if (res) {
-      showNotification(`Marked field follow-up complete for ${fol.patientName}.`);
-      await loadScheduleData();
-    }
-  };
-
   const handleCoordinateLink = async (item) => {
-    await sendProviderFeedback({
+    const sent = await sendProviderFeedback({
+      patientId: item.patientId,
       patientName: item.bookedPatientName || item.hamlet,
       recipientRole: 'phc_officer',
       message: `ANM Field Schedule Sync: Ready for session "${item.type}" at ${item.hamlet} (${item.time})`,
@@ -117,12 +105,13 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
     });
     if (onStartTeleconsult) {
       onStartTeleconsult({
-        name: item.bookedPatientName || `${item.hamlet} Session`,
+        id: item.patientId,
+        name: item.bookedPatientName || item.patientId,
         complaint: item.type,
         vitals: {},
       });
     } else {
-      showNotification(`Session check-in notification sent to ${item.ashaPartner}.`);
+      showNotification(sent ? 'Session check-in sent.' : 'Could not send session check-in.');
     }
   };
 
@@ -205,6 +194,16 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
           </button>
         </div>
       </div>
+      {pendingFollowups.length > 0 && (
+        <details style={{ marginBottom: 16 }}>
+          <summary>Pending tasks without a verified booking ({pendingFollowups.length})</summary>
+          <p>Review these separately in Pending Follow-ups.</p>
+          <ul>{pendingFollowups.map((task) => (
+            <li key={task.id}>{task.patientName || 'Unknown'} ({task.patientId || 'Missing patient ID'}) ? {task.category} &bull; {task.dueDate || 'Date unconfirmed'}</li>
+          ))}</ul>
+        </details>
+      )}
+
 
       {/* SCHEDULE CARDS */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -307,6 +306,7 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
                 </button>
 
                 <button
+                  disabled={!item.patientId}
                   onClick={() => handleCoordinateLink(item)}
                   style={{
                     background: '#f1f5f9',
@@ -383,24 +383,19 @@ export default function ANMVisitScheduleView({ onStartTeleconsult }) {
             </div>
 
             <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '10px' }}>
-              Pending Household / Patient Follow-ups ({pendingFollowups.length})
+              Pending Household / Patient Follow-ups ({checklistItem.rawFollowups.length})
             </div>
-            {pendingFollowups.length === 0 ? (
-              <p style={{ fontSize: '0.84rem', color: '#16a34a', fontWeight: 700 }}>All pending follow-ups are completed!</p>
+            {checklistItem.rawFollowups.length === 0 ? (
+              <p style={{ fontSize: '0.84rem', color: '#16a34a', fontWeight: 700 }}>No pending tasks linked to this booking.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {pendingFollowups.map((fol) => (
+                {checklistItem.rawFollowups.map((fol) => (
                   <div key={fol.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                     <div>
                       <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>{fol.patientName}</div>
                       <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{fol.category} • {fol.village} ({fol.dueDate})</div>
                     </div>
-                    <button
-                      onClick={() => handleCompleteChecklistFollowup(fol)}
-                      style={{ background: '#16a34a', color: '#ffffff', border: 'none', padding: '6px 12px', borderRadius: '14px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      ✓ Mark Done
-                    </button>
+                    <span>Record outcomes in Pending Follow-ups</span>
                   </div>
                 ))}
               </div>

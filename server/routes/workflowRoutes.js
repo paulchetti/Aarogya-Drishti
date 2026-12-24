@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { initializeAppointmentFollowups, linkAppointment, listFollowupsWithBookings } from '../appointmentFollowups.js';
+import { initializeAnmAttribution, employeeSignature } from '../anmAttribution.js';
 import {
   db,
   getAllPatientObjects,
@@ -10,9 +12,17 @@ import {
   saveTelemetryState,
   pushNotification,
 } from '../db.js';
-import { getClientIp, requireAuth, requireRole } from '../authMiddleware.js';
+import { canAccessPatientRecord, enforcePatientRecordAccess, getClientIp, matchesCitizenContact, requireAuth, requireRole } from '../authMiddleware.js';
+import { validateOrders, issueOrders } from '../prescriptions.js';
+import callChat from './callChat.js';
+import { orderReceipt } from '../orderReceipt.js';
+import {
+  initPrescriptionEvents, prescriptionHistory, availableActions, recordMedicationEvent, MedicationError,
+} from '../prescriptionEvents.js';
 
 const router = express.Router();
+initializeAppointmentFollowups(db);
+initializeAnmAttribution(db);
 const STAFF_ROLES = ['anm', 'phc_officer', 'specialist', 'district_admin', 'system_admin', 'diagnostic_center', 'diagnostic_centre'];
 const CLINICIAN_ROLES = ['phc_officer', 'specialist', 'district_admin', 'system_admin', 'diagnostic_center', 'diagnostic_centre'];
 const DIAGNOSTIC_ROLES = ['diagnostic_center', 'diagnostic_centre'];
@@ -85,12 +95,11 @@ function safeJsonParse(raw, fallback) {
 
 function isNotificationForCaller(n, desig, uid, matchedPatientIds = new Set()) {
   const targetRole = String(n.recipient_role || 'all').toLowerCase();
-  if (n.recipient_user_id && n.recipient_user_id === uid) return true;
+  if (n.recipient_user_id) return n.recipient_user_id === uid;
   if (targetRole === 'citizen' && matchedPatientIds.size > 0 && n.link_target) {
     const parts = String(n.link_target).split(':');
     if (parts.some((part) => matchedPatientIds.has(part))) return true;
   }
-  if (n.recipient_user_id) return false;
   if (targetRole === 'all') return true;
   if (desig && targetRole.includes(desig)) return true;
   if (desig === 'phc_officer' && targetRole.includes('phc')) return true;
@@ -103,14 +112,8 @@ function isNotificationForCaller(n, desig, uid, matchedPatientIds = new Set()) {
 
 function notifyPatientPortalsForLab(patientObj, notifPayload) {
   if (!patientObj) return 0;
-  const patientPhone = String(patientObj.contact || patientObj.phone || '').replace(/\D/g, '').slice(-10);
-  const patientEmail = String(patientObj.email || '').trim().toLowerCase();
-  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all().filter((citizen) => {
-    const citizenPhone = String(citizen.phone || '').replace(/\D/g, '').slice(-10);
-    const citizenEmail = String(citizen.email || '').trim().toLowerCase();
-    return (patientPhone.length === 10 && citizenPhone === patientPhone) ||
-      (patientEmail && citizenEmail === patientEmail);
-  });
+  const linkedCitizens = db.prepare('SELECT id, phone, email FROM citizens').all()
+    .filter(citizen=>matchesCitizenContact(citizen,patientObj));
   linkedCitizens.forEach((citizen) => {
     pushNotification({
       recipientRole: 'citizen',
@@ -118,13 +121,6 @@ function notifyPatientPortalsForLab(patientObj, notifPayload) {
       ...notifPayload,
     });
   });
-  if (linkedCitizens.length === 0 && patientObj.id) {
-    pushNotification({
-      recipientRole: 'citizen',
-      recipientUserId: '',
-      ...notifPayload,
-    });
-  }
   return linkedCitizens.length;
 }
 
@@ -138,9 +134,9 @@ router.get('/workflow/notifications', requireAuth, (req, res) => {
   const matchedIds = desig === 'citizen' ? getCitizenMatchedIds(req.auth) : new Set();
 
   const rows = db
-    .prepare('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 80')
-    .all()
-    .filter((n) => isNotificationForCaller(n, desig, uid, matchedIds));
+    .prepare("SELECT * FROM notifications WHERE recipient_user_id = ? OR recipient_user_id='' OR recipient_user_id IS NULL ORDER BY created_at DESC")
+    .all(uid)
+    .filter((n) => isNotificationForCaller(n, desig, uid, matchedIds)).slice(0,80);
 
   const notifications = rows.map((r) => ({
     id: r.id,
@@ -191,122 +187,130 @@ router.patch('/workflow/notifications/read', requireAuth, (req, res) => {
    2. FOLLOW-UPS
    ========================================================================== */
 
-router.get('/workflow/followups', requireAuth, (req, res) => {
-  let rows = db.prepare('SELECT * FROM followups ORDER BY created_at DESC').all();
-  if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    rows = rows.filter((r) => matchedIds.has(r.patient_id));
+function followupView(r) {
+  return {
+    slotId: r.slot_id || null, appointmentId: r.appointment_id || null,
+    id: r.id, patientId: r.patient_id, patientName: r.patient_name,
+    village: r.village, mandal: r.mandal, category: r.category,
+    priority: r.priority, dueDate: r.due_date, assignedTo: r.assigned_to,
+    status: r.status, outcome: r.outcome, notes: r.notes,
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+function followupTransaction(work) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
-  return res.json({
-    success: true,
-    followups: rows.map((r) => ({
-      id: r.id,
-      patientId: r.patient_id,
-      patientName: r.patient_name,
-      village: r.village,
-      mandal: r.mandal,
-      category: r.category,
-      priority: r.priority,
-      dueDate: r.due_date,
-      assignedTo: r.assigned_to,
-      status: r.status,
-      outcome: r.outcome,
-      notes: r.notes,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    })),
-  });
+}
+
+router.get('/workflow/followups', requireAuth, (req, res) => {
+  const allowed = new Set(getAllPatientObjects()
+    .filter((patient) => canAccessPatientRecord(req.auth, patient))
+    .map((patient) => patient.id));
+  const followups = listFollowupsWithBookings(db, req.query.patientId == null ? null : String(req.query.patientId))
+    .filter((row) => allowed.has(row.patient_id))
+    .map(followupView);
+  return res.json({ success: true, followups });
 });
 
 router.post('/workflow/followups', requireRole(...STAFF_ROLES), (req, res) => {
   const {
-    patientId = '',
-    patientName,
-    village = 'G. Madugula',
-    mandal = 'G. Madugula',
-    category = 'Oral Follow-Up Visit',
-    priority = 'High',
-    dueDate = 'Tomorrow 10:30 AM',
-    assignedTo = '',
-    notes = '',
+    patientId, category = 'Oral Follow-Up Visit', priority = 'High',
+    dueDate, assignedTo = '', notes = '',
   } = req.body || {};
+  if (![patientId, category, priority, dueDate, assignedTo, notes].every((v) => typeof v === 'string') ||
+      !patientId.trim() || !category.trim() || !priority.trim() || category.trim().toLowerCase() === 'clinical review') {
+    return res.status(400).json({ success: false, message: 'Choose a patient and an outreach category and priority.' });
+  }
+  const patient = getPatientObjectById(patientId);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient not found.' });
+  if (!enforcePatientRecordAccess(req, res, patient)) return;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDate < today ||
+      !Number.isFinite(Date.parse(dueDate)) || new Date(dueDate).toISOString().slice(0, 10) !== dueDate) {
+    return res.status(400).json({ success: false, message: 'Provide a valid due date (YYYY-MM-DD) today or later.' });
+  }
 
-  if (!patientName) return res.status(400).json({ success: false, message: 'Patient name is required.' });
-
-  const id = genShortId('FOL-2026');
-  const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO followups (id, patient_id, patient_name, village, mandal, category, priority, due_date, assigned_to, status, outcome, notes, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?, ?)
-  `).run(id, patientId, patientName, village, mandal, category, priority, dueDate, assignedTo || actorName(req.auth), notes, now, now);
-
-  writeAuditEvent({
-    actor: actorName(req.auth),
-    role: actorRole(req.auth),
-    event: `Scheduled Follow-Up (${id})`,
-    resource: `${patientName} (${village}) • ${dueDate}`,
-    ip: getClientIp(req),
-    status: 'SCHEDULED',
-    statusClass: 'follow-up',
+  const owner = assignedTo.trim() || actorName(req.auth);
+  const assignedEmployee = !assignedTo.trim() || owner === employeeSignature(req.auth.user) ? req.auth.user.id : null;
+  const result = followupTransaction(() => {
+    const existing = db.prepare('SELECT * FROM followups WHERE patient_id = ? AND category = ? AND due_date = ?')
+      .get(patientId, category.trim(), dueDate);
+    if (existing) {
+      if (existing.assigned_to !== owner || existing.notes !== notes || existing.priority !== priority) {
+        return { conflict: true };
+      }
+      return { row: existing, replay: true };
+    }
+    const id = 'FOL-' + crypto.randomUUID();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO followups (id, patient_id, patient_name, village, mandal, category, priority, due_date, assigned_to, assigned_employee_id, status, outcome, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?, ?, ?)
+    `).run(id, patientId, patient.name, patient.village || '', patient.mandal || '', category.trim(), priority, dueDate, owner, assignedEmployee, notes, now, now);
+    writeAuditEvent({
+      actor: actorName(req.auth), role: actorRole(req.auth), event: `Scheduled Follow-Up (${id})`,
+      resource: patientId, ip: getClientIp(req), status: 'SCHEDULED', statusClass: 'follow-up',
+    });
+    return { row: db.prepare('SELECT * FROM followups WHERE id = ?').get(id) };
   });
-
-  return res.status(201).json({
-    success: true,
-    followup: {
-      id,
-      patientId,
-      patientName,
-      village,
-      mandal,
-      category,
-      priority,
-      dueDate,
-      assignedTo: assignedTo || actorName(req.auth),
-      status: 'pending',
-      outcome: '',
-      notes,
-      createdAt: now,
-      updatedAt: now,
-    },
-  });
+  if (result.conflict) return res.status(409).json({ success: false, message: 'This follow-up already exists with different details.' });
+  return res.status(result.replay ? 200 : 201).json({ success: true, followup: followupView(result.row) });
 });
 
 router.patch('/workflow/followups/:id', requireRole(...STAFF_ROLES), (req, res) => {
   const row = db.prepare('SELECT * FROM followups WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ success: false, message: 'Follow-up not found.' });
-
-  const { status = 'completed', outcome = 'Follow-up home visit completed', notes } = req.body || {};
-  const now = new Date().toISOString();
-  db.prepare('UPDATE followups SET status = ?, outcome = ?, notes = COALESCE(?, notes), updated_at = ? WHERE id = ?').run(
-    status,
-    outcome,
-    notes !== undefined ? notes : null,
-    now,
-    row.id
-  );
-
-  if (row.patient_id) {
-    const pt = getPatientObjectById(row.patient_id);
-    if (pt) {
-      pt.navigation = pt.navigation || { assignedNavigator: row.assigned_to || 'ANM Worker', contactAttempts: [], remindersSent: 0 };
-      pt.navigation.contactAttempts.unshift({
-        date: now.replace('T', ' ').slice(0, 16),
-        type: row.category || 'Follow-Up Visit',
-        outcome: outcome || 'Completed',
-        by: actorName(req.auth),
-      });
-      pt.timeline = pt.timeline || [];
-      pt.timeline.unshift({
-        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        actor: actorName(req.auth),
-        action: `Follow-up ${status === 'completed' ? 'Completed' : 'Updated'} (${row.id})`,
-        details: outcome,
-      });
-      savePatientObject(pt);
-    }
+  const pt = getPatientObjectById(row.patient_id);
+  if (!enforcePatientRecordAccess(req, res, pt)) return;
+  if (row.category.trim().toLowerCase() === 'clinical review') {
+    return res.status(409).json({ success: false, message: 'Record a clinical encounter to close this review.' });
   }
-
-  return res.json({ success: true, id: row.id, status, outcome, updatedAt: now });
+  const { status, outcome, notes = row.notes } = req.body || {};
+  if (status !== 'completed' || typeof outcome !== 'string' || !outcome.trim() || typeof notes !== 'string') {
+    return res.status(400).json({ success: false, message: 'Outreach completion requires an explicit outcome.' });
+  }
+  if (row.status !== 'pending') {
+    if (row.status === status && row.outcome === outcome.trim() && row.notes === notes) {
+      return res.json({ success: true, ...followupView(row) });
+    }
+    return res.status(409).json({ success: false, message: 'Follow-up is no longer pending.' });
+  }
+  const now = new Date().toISOString();
+  const actor = actorName(req.auth);
+  const completed = followupTransaction(() => {
+    const update = db.prepare("UPDATE followups SET status = ?, outcome = ?, notes = ?, updated_at = ?, completed_employee_id = ? WHERE id = ? AND status = 'pending'")
+      .run(status, outcome.trim(), notes, now, req.auth.user.id, row.id);
+    if (!update.changes) return false;
+    const patient = getPatientObjectById(pt.id);
+    if (!canAccessPatientRecord(req.auth, patient)) throw new Error('Patient assignment changed.');
+    patient.navigation ||= { assignedNavigator: row.assigned_to || actor, remindersSent: 0 };
+    patient.navigation.contactAttempts ||= [];
+    patient.navigation.contactAttempts.unshift({
+      taskId: row.id, date: now, type: row.category, outcome: outcome.trim(), by: actor,
+    });
+    patient.timeline ||= [];
+    patient.timeline.unshift({
+      taskId: row.id, type: 'outreach', recordedAt: now,
+      date: new Date(now).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }),
+      actor, action: `Outreach completed (${row.id})`, details: outcome.trim(),
+    });
+    savePatientObject(patient, now);
+    writeAuditEvent({
+      actor, role: actorRole(req.auth), event: `Completed outreach (${row.id})`,
+      resource: patient.id, ip: getClientIp(req), status: 'COMPLETED', statusClass: 'follow-up',
+    });
+    return true;
+  });
+  if (!completed) return res.status(409).json({ success: false, message: 'Refresh this follow-up.' });
+  return res.json({ success: true, id: row.id, status, outcome: outcome.trim(), updatedAt: now });
 });
 
 /* ==========================================================================
@@ -338,27 +342,76 @@ function mapLabOrderRow(r) {
   };
 }
 
-router.get('/workflow/lab-orders', requireAuth, (req, res) => {
-  let rows = db.prepare('SELECT * FROM lab_orders ORDER BY created_at DESC').all();
-  if (isDiagnosticAuth(req.auth)) {
-    const facility = String(req.auth.user?.facility || '').trim().toLowerCase();
-    if (facility) {
-      rows = rows.filter((row) => String(row.destination_lab || '').trim().toLowerCase() === facility);
-    }
-  } else if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    rows = rows.filter((r) => matchedIds.has(r.patient_id));
+function clinicalWrite(work) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    work();
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
-  return res.json({
-    success: true,
-    labOrders: rows.map(mapLabOrderRow),
+}
+
+function linkedPatient(req, res) {
+  const id = req.body?.patientId;
+  if (typeof id !== 'string' || !id.trim()) {
+    res.status(400).json({ success: false, message: 'Select a patient record by ID.' });
+    return null;
+  }
+  const patient = getPatientObjectById(id);
+  if (!patient) {
+    res.status(404).json({ success: false, message: 'Patient record not found.' });
+    return null;
+  }
+  return enforcePatientRecordAccess(req, res, patient) ? patient : null;
+}
+
+function accessiblePatientIds(auth, patientId) {
+  const records = patientId ? [getPatientObjectById(patientId)] : getAllPatientObjects();
+  return JSON.stringify(records.filter(p => canAccessPatientRecord(auth, p)).map(p => p.id));
+}
+
+function diagnosticFacility(auth) {
+  return isDiagnosticAuth(auth) ? String(auth.user?.facility || '').trim().toLowerCase() : '';
+}
+
+function canAccessOrder(auth, row, patient) {
+  if (!patient || patient.id !== row.patient_id) return false;
+  const lab = diagnosticFacility(auth);
+  return canAccessPatientRecord(auth, patient) ||
+    Boolean(lab && lab === String(row.destination_lab || '').trim().toLowerCase());
+}
+
+// Legacy orders store the clinician name. Avoid sending patient details to a
+// whole role or choosing an arbitrary account when the name is ambiguous.
+function notifyOrderingClinician(order, patient, message) {
+  const useId = Boolean(order.ordering_employee_id);
+  const recipients = db.prepare(`SELECT id, designation, facility, mandal FROM employees
+    WHERE ${useId ? 'id = ?' : 'lower(name) = lower(?)'} AND status = 'Active' AND designation IN ('phc_officer','specialist')`)
+    .all(useId ? order.ordering_employee_id : order.ordered_by);
+  if (recipients.length !== 1) return;
+  const user = recipients[0];
+  if (!canAccessPatientRecord({ user }, patient)) return;
+  pushNotification({
+    recipientRole: user.designation, recipientUserId: user.id,
+    title: `Diagnostic update: ${patient.name}`, message,
+    category: 'lab_report', severity: 'info', linkTarget: `patient:${patient.id}`,
   });
+}
+
+router.get('/workflow/lab-orders', requireAuth, (req, res) => {
+  const patientId = String(req.query.patientId || '');
+  const patients = new Map((patientId ? [getPatientObjectById(patientId)] : getAllPatientObjects())
+    .filter(Boolean).map(p => [p.id, p]));
+  const rows = db.prepare('SELECT * FROM lab_orders ORDER BY created_at DESC').all()
+    .filter(row => canAccessOrder(req.auth, row, patients.get(row.patient_id)));
+  return res.json({ success: true, labOrders: rows.map(mapLabOrderRow) });
 });
 
 router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) => {
   const {
     patientId = '',
-    patientName: rawPatientName = '',
     testType: rawTestType,
     testName = '',
     specimen = 'Buccal Mucosa',
@@ -370,19 +423,16 @@ router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) 
   } = req.body || {};
 
   const testType = rawTestType || testName;
-  if ((!patientId && !String(rawPatientName || '').trim()) || !String(testType || '').trim() || !String(destinationLab || '').trim()) {
+  if (!patientId || !String(testType || '').trim() || !String(destinationLab || '').trim()) {
     return res.status(400).json({ success: false, message: 'Patient, type of test requested, and diagnostic centre are required.' });
   }
   if (String(testType).length > 180 || String(specimen).length > 180 || String(destinationLab).length > 180) {
     return res.status(400).json({ success: false, message: 'Test, specimen, and diagnostic centre details must be 180 characters or fewer.' });
   }
-  const patient = patientId
-    ? getPatientObjectById(patientId)
-    : getAllPatientObjects().find((p) => String(p.name || '').toLowerCase() === String(rawPatientName).trim().toLowerCase()) || null;
-  if (patientId && !patient) return res.status(404).json({ success: false, message: 'Patient record not found.' });
-
-  const resolvedPatientId = patient?.id || patientId || '';
-  const resolvedPatientName = patient?.name || String(rawPatientName).trim();
+  const patient = linkedPatient(req, res);
+  if (!patient) return;
+  const resolvedPatientId = patient.id;
+  const resolvedPatientName = patient.name;
   const resolvedPhc = String(phcName || patient?.assignedPhc?.name || (patient?.mandal ? `${patient.mandal} PHC` : '')).trim();
   const cleanTestType = String(testType).trim();
   const cleanSpecimen = String(specimen || '').trim();
@@ -400,31 +450,33 @@ router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) 
   const id = genShortId('LAB-2026');
   const now = new Date().toISOString();
   const orderedBy = actorName(req.auth);
-
-  db.prepare(`
-    INSERT INTO lab_orders (
-      id, patient_id, patient_name, test_type, specimen, destination_lab, urgency,
-      status, result_summary, ordered_by, sample_required, sample_collected, phc_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-  `).run(
-    id,
-    resolvedPatientId,
-    resolvedPatientName,
-    cleanTestType,
-    cleanSpecimen,
-    cleanDestinationLab,
-    cleanUrgency,
-    initialStatus,
-    String(notes || '').trim(),
-    orderedBy,
-    sampleReqFlag,
-    resolvedPhc,
-    now,
-    now
-  );
-
   let patientNotified = false;
-  if (patient) {
+
+  clinicalWrite(() => {
+    db.prepare(`
+      INSERT INTO lab_orders (
+        id, patient_id, patient_name, test_type, specimen, destination_lab, urgency,
+        status, result_summary, ordered_by, sample_required, sample_collected, phc_name, created_at, updated_at, ordering_employee_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(
+      id,
+      resolvedPatientId,
+      resolvedPatientName,
+      cleanTestType,
+      cleanSpecimen,
+      cleanDestinationLab,
+      cleanUrgency,
+      initialStatus,
+      String(notes || '').trim(),
+      orderedBy,
+      sampleReqFlag,
+      resolvedPhc,
+      now,
+      now,
+      req.auth.user.id
+    );
+
+
     patient.investigations = patient.investigations || [];
     patient.investigations.unshift({
       id,
@@ -443,42 +495,41 @@ router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) 
       date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
       actor: orderedBy,
       action: `Diagnostic Test Ordered (${id})`,
-      details: `${cleanTestType} → ${cleanDestinationLab}${sampleReqFlag ? ' (Sample collection required — patient notified)' : ''}`,
+      details: `${cleanTestType} → ${cleanDestinationLab}${sampleReqFlag ? ' (Sample collection required)' : ''}`,
     });
     savePatientObject(patient);
 
     if (sampleReqFlag) {
-      notifyPatientPortalsForLab(patient, {
+      patientNotified = notifyPatientPortalsForLab(patient, {
         title: `Sample Collection Required: ${cleanTestType}`,
         message: `${orderedBy} requested ${cleanTestType}. Sample collection is required — please visit ${cleanDestinationLab}.`,
         category: 'diagnostic_visit',
         severity: 'high',
         linkTarget: `diagnostic_visit:${patient.id}:${id}`,
-      });
-      patientNotified = true;
+      }) > 0;
     }
-  }
 
-  diagnosticRecipients.forEach((recipient) => {
-    pushNotification({
-      recipientRole: 'diagnostic_center',
-      recipientUserId: recipient.id,
-      title: `New Lab Order: ${resolvedPatientName}`,
-      message: `${cleanTestType} ordered by ${orderedBy} → ${cleanDestinationLab}.`,
-      category: 'lab',
-      severity: 'high',
-      linkTarget: 'lab_orders',
+    diagnosticRecipients.forEach((recipient) => {
+      pushNotification({
+        recipientRole: 'diagnostic_center',
+        recipientUserId: recipient.id,
+        title: `New Lab Order: ${resolvedPatientName}`,
+        message: `${cleanTestType} ordered by ${orderedBy} → ${cleanDestinationLab}.`,
+        category: 'lab',
+        severity: 'high',
+        linkTarget: 'lab_orders',
+      });
     });
-  });
 
-  writeAuditEvent({
-    actor: orderedBy,
-    role: actorRole(req.auth),
-    event: `Created Lab Order ${id}`,
-    resource: `${resolvedPatientName} • ${cleanTestType}`,
-    ip: getClientIp(req),
-    status: sampleReqFlag ? 'SAMPLE REQUIRED' : 'ORDERED',
-    statusClass: 'normal',
+    writeAuditEvent({
+      actor: orderedBy,
+      role: actorRole(req.auth),
+      event: `Created Lab Order ${id}`,
+      resource: `${resolvedPatientName} • ${cleanTestType}`,
+      ip: getClientIp(req),
+      status: sampleReqFlag ? 'SAMPLE REQUIRED' : 'ORDERED',
+      statusClass: 'normal',
+    });
   });
 
   const savedOrderRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(id);
@@ -493,13 +544,12 @@ router.post('/workflow/lab-orders', requireRole(...CLINICIAN_ROLES), (req, res) 
 router.post('/workflow/lab-orders/:id/report', requireRole(...DIAGNOSTIC_ROLES), (req, res) => {
   const labOrder = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(req.params.id);
   if (!labOrder) return res.status(404).json({ success: false, message: 'Lab order not found.' });
-  if (labOrder.status === 'Report Ready') {
-    return res.status(409).json({ success: false, message: 'A report has already been uploaded for this test order.' });
+  const patient = getPatientObjectById(labOrder.patient_id);
+  if (!canAccessOrder(req.auth, labOrder, patient)) {
+    return res.status(403).json({ success: false, message: 'This order is not assigned to your diagnostic centre.' });
   }
-
-  const facility = String(req.auth.user?.facility || '').trim().toLowerCase();
-  if (String(labOrder.destination_lab || '').trim().toLowerCase() !== facility) {
-    return res.status(403).json({ success: false, message: 'This test order is assigned to another diagnostic centre.' });
+  if (labOrder.report_doc_id || labOrder.status === 'Report Ready') {
+    return res.status(409).json({ success: false, message: 'A report has already been uploaded for this test order.' });
   }
 
   const reportDate = String(req.body?.reportDate || '').trim();
@@ -520,14 +570,12 @@ router.post('/workflow/lab-orders/:id/report', requireRole(...DIAGNOSTIC_ROLES),
     return res.status(400).json({ success: false, message: 'Upload a valid PDF report under 10 MB.' });
   }
 
-  const patient = getPatientObjectById(labOrder.patient_id);
-  if (!patient) return res.status(404).json({ success: false, message: 'Patient record not found.' });
 
   const now = new Date().toISOString();
   const reportDocument = {
     id: genShortId('DOC-2026'),
     patientId: labOrder.patient_id,
-    patientName: labOrder.patient_name,
+    patientName: patient.name,
     docType: 'Laboratory Test Report',
     title: `${labOrder.test_type} Report`,
     facility: req.auth.user?.facility || labOrder.destination_lab,
@@ -540,8 +588,7 @@ router.post('/workflow/lab-orders/:id/report', requireRole(...DIAGNOSTIC_ROLES),
     createdAt: now,
   };
 
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  clinicalWrite(() => {
     db.prepare(`
       INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -562,55 +609,40 @@ router.post('/workflow/lab-orders/:id/report', requireRole(...DIAGNOSTIC_ROLES),
     );
     db.prepare('UPDATE lab_orders SET status = ?, result_summary = ?, report_doc_id = ?, report_file_name = ?, updated_at = ? WHERE id = ?')
       .run('Report Ready', findings, reportDocument.id, fileName, now, labOrder.id);
-    db.exec('COMMIT');
-  } catch (error) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
-    throw error;
-  }
 
-  patient.investigations = (patient.investigations || []).map((investigation) =>
-    investigation.id === labOrder.id
-      ? {
-          ...investigation,
-          status: 'completed',
-          statusLabel: 'Report Ready',
-          reportPending: false,
-          resultSummary: findings,
-          reportDate,
-          reportDocumentId: reportDocument.id,
-        }
-      : investigation
-  );
-  patient.timeline = patient.timeline || [];
-  patient.timeline.unshift({
-    date: new Date(reportDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
-    actor: actorName(req.auth),
-    action: `Diagnostic Report Uploaded (${labOrder.id})`,
-    details: `${labOrder.test_type} report dated ${reportDate}: ${findings}`,
-  });
-  savePatientObject(patient);
-
-  const orderingClinician = db.prepare('SELECT id, designation FROM employees WHERE lower(name) = lower(?) LIMIT 1').get(labOrder.ordered_by);
-  if (orderingClinician) {
-    pushNotification({
-      recipientRole: orderingClinician.designation,
-      recipientUserId: orderingClinician.id,
-      title: `Diagnostic report ready: ${patient.name}`,
-      message: `${labOrder.test_type} report dated ${reportDate} is available in the patient record.`,
-      category: 'lab_report',
-      severity: 'info',
-      linkTarget: `patient:${patient.id}`,
+    patient.investigations = (patient.investigations || []).map((investigation) =>
+      investigation.id === labOrder.id
+        ? {
+            ...investigation,
+            status: 'completed',
+            statusLabel: 'Report Ready',
+            reportPending: false,
+            resultSummary: findings,
+            reportDate,
+            reportDocumentId: reportDocument.id,
+          }
+        : investigation
+    );
+    patient.timeline = patient.timeline || [];
+    patient.timeline.unshift({
+      date: new Date(reportDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+      actor: actorName(req.auth),
+      action: `Diagnostic Report Uploaded (${labOrder.id})`,
+      details: `${labOrder.test_type} report dated ${reportDate}: ${findings}`,
     });
-  }
+    savePatientObject(patient);
 
-  writeAuditEvent({
-    actor: actorName(req.auth),
-    role: actorRole(req.auth),
-    event: `Uploaded Diagnostic Report for ${patient.id}`,
-    resource: `${labOrder.id} • ${labOrder.test_type}`,
-    ip: getClientIp(req),
-    status: 'REPORT READY',
-    statusClass: 'normal',
+    notifyOrderingClinician(labOrder, patient, `${labOrder.test_type} report dated ${reportDate} is available in the patient record.`);
+
+    writeAuditEvent({
+      actor: actorName(req.auth),
+      role: actorRole(req.auth),
+      event: `Uploaded Diagnostic Report for ${patient.id}`,
+      resource: `${labOrder.id} • ${labOrder.test_type}`,
+      ip: getClientIp(req),
+      status: 'REPORT READY',
+      statusClass: 'normal',
+    });
   });
 
   const updatedLabRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(labOrder.id);
@@ -642,6 +674,13 @@ router.patch('/workflow/lab-orders/:id', requireRole(...CLINICIAN_ROLES), (req, 
   const row = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ success: false, message: 'Lab order not found.' });
 
+  const pt = getPatientObjectById(row.patient_id);
+  if (!canAccessOrder(req.auth, row, pt)) {
+    return res.status(403).json({ success: false, message: 'Lab order unavailable.' });
+  }
+  if (row.report_doc_id || row.status === 'Report Ready') {
+    return res.status(409).json({ success: false, message: 'A report is already attached.' });
+  }
   const {
     status,
     resultSummary,
@@ -652,6 +691,7 @@ router.patch('/workflow/lab-orders/:id', requireRole(...CLINICIAN_ROLES), (req, 
   } = req.body || {};
 
   const nextStatus = status || row.status;
+  if (nextStatus === 'Report Ready') return res.status(400).json({ success: false, message: 'Upload the report to mark it ready.' });
   const nextResult = resultSummary !== undefined ? resultSummary : row.result_summary;
   const nextSampleCollected = sampleCollected !== undefined ? (sampleCollected ? 1 : 0) : row.sample_collected;
   const nextSampleId = sampleId !== undefined ? sampleId : row.sample_id;
@@ -659,55 +699,37 @@ router.patch('/workflow/lab-orders/:id', requireRole(...CLINICIAN_ROLES), (req, 
   const nextCondition = sampleCondition !== undefined ? sampleCondition : row.sample_condition;
   const now = new Date().toISOString();
 
-  db.prepare(`
-    UPDATE lab_orders
-    SET status = ?, result_summary = ?, sample_collected = ?, sample_id = ?, sample_collected_at = ?, sample_condition = ?, updated_at = ?
-    WHERE id = ?
-  `).run(nextStatus, nextResult, nextSampleCollected, nextSampleId, nextSampleAt, nextCondition, now, row.id);
+  clinicalWrite(() => {
+    db.prepare(`
+      UPDATE lab_orders
+      SET status = ?, result_summary = ?, sample_collected = ?, sample_id = ?, sample_collected_at = ?, sample_condition = ?, updated_at = ?
+      WHERE id = ?
+    `).run(nextStatus, nextResult, nextSampleCollected, nextSampleId, nextSampleAt, nextCondition, now, row.id);
 
-  if (row.patient_id) {
-    const pt = getPatientObjectById(row.patient_id);
-    if (pt) {
-      const done = nextStatus === 'Report Ready' || nextStatus === 'Completed';
-      pt.investigations = (pt.investigations || []).map((inv) =>
-        inv.id === row.id
-          ? {
-              ...inv,
-              status: done ? 'completed' : 'scheduled',
-              statusLabel: nextResult ? `${nextStatus}: ${nextResult}` : nextStatus,
-              reportPending: !done,
-            }
-          : inv
-      );
-      pt.timeline = pt.timeline || [];
-      pt.timeline.unshift({
-        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        actor: actorName(req.auth),
-        action: `Lab Order ${row.id} → ${nextStatus}`,
-        details: nextResult || `Updated status to ${nextStatus}`,
-      });
-      savePatientObject(pt);
+    const done = nextStatus === 'Completed';
+    pt.investigations = (pt.investigations || []).map((inv) =>
+      inv.id === row.id
+        ? {
+            ...inv,
+            status: done ? 'completed' : 'scheduled',
+            statusLabel: nextResult ? `${nextStatus}: ${nextResult}` : nextStatus,
+            reportPending: true,
+          }
+        : inv
+    );
+    pt.timeline = pt.timeline || [];
+    pt.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: actorName(req.auth),
+      action: `Lab Order ${row.id} → ${nextStatus}`,
+      details: nextResult || `Updated status to ${nextStatus}`,
+    });
+    savePatientObject(pt);
+
+    if (nextStatus === 'Completed') {
+      notifyOrderingClinician(row, pt, `${row.test_type} status updated to ${nextStatus}.`);
     }
-  }
-
-  if (nextStatus === 'Completed' || nextStatus === 'Report Ready') {
-    pushNotification({
-      recipientRole: 'phc_officer',
-      title: `Lab Test ${nextStatus}: ${row.patient_name}`,
-      message: `${row.test_type} status updated to ${nextStatus}.`,
-      category: 'lab',
-      severity: 'info',
-      linkTarget: 'lab_orders',
-    });
-    pushNotification({
-      recipientRole: 'specialist',
-      title: `Lab Test ${nextStatus}: ${row.patient_name}`,
-      message: `${row.test_type} status updated to ${nextStatus}.`,
-      category: 'lab',
-      severity: 'info',
-      linkTarget: 'lab_orders',
-    });
-  }
+  });
 
   const updatedRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(row.id);
   return res.json({ success: true, labOrder: mapLabOrderRow(updatedRow), id: row.id, status: nextStatus, resultSummary: nextResult, updatedAt: now });
@@ -804,24 +826,30 @@ router.post('/workflow/feedback', requireRole(...CLINICIAN_ROLES), (req, res) =>
    4. PRESCRIPTIONS & REFILL WORKFLOW
    ========================================================================== */
 
+initPrescriptionEvents(db);
+
 router.get('/workflow/prescriptions', requireAuth, (req, res) => {
   const patientId = req.query.patientId ? String(req.query.patientId) : '';
-  let rows = patientId
-    ? db.prepare('SELECT * FROM prescriptions WHERE patient_id = ? ORDER BY created_at DESC').all(patientId)
-    : db.prepare('SELECT * FROM prescriptions ORDER BY created_at DESC LIMIT 100').all();
-
-  if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    rows = rows.filter((r) => matchedIds.has(r.patient_id));
-  }
-
+  const candidates = patientId
+    ? [getPatientObjectById(patientId)]
+    : getAllPatientObjects();
+  const allowed = candidates.filter(p => canAccessPatientRecord(req.auth, p)).map(p => p.id);
+  const rows = db.prepare(`SELECT * FROM prescriptions
+    WHERE patient_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC, id DESC`)
+    .all(JSON.stringify(allowed));
+  const history = prescriptionHistory(db, rows.map(row => row.id));
   return res.json({
     success: true,
     prescriptions: rows.map((r) => ({
+      events: history.get(r.id) || [],
+      availableActions: availableActions(req.auth, r, history.get(r.id)?.[0]),
       id: r.id,
       patientId: r.patient_id,
       patientName: r.patient_name,
       medicationName: r.medication_name,
+      strength: r.strength,
+      route: r.route,
+      startDate: r.start_date,
       dosage: r.dosage,
       frequency: r.frequency,
       duration: r.duration,
@@ -835,72 +863,57 @@ router.get('/workflow/prescriptions', requireAuth, (req, res) => {
   });
 });
 
-router.post('/workflow/prescriptions', requireRole(...CLINICIAN_ROLES), (req, res) => {
-  const {
-    patientId,
-    patientName,
-    medicationName,
-    dosage = '',
-    frequency = 'Twice Daily',
-    duration = '14 Days',
-    instructions = '',
-  } = req.body || {};
-
-  if (!patientId || !medicationName) {
-    return res.status(400).json({ success: false, message: 'patientId and medicationName are required.' });
+router.post('/workflow/prescriptions', requireRole('phc_officer', 'specialist'), (req, res) => {
+  const order = req.body || {};
+  if (typeof order.patientId !== 'string' || !order.patientId.trim()) {
+    return res.status(400).json({ success: false, message: 'Patient ID is required.' });
   }
-
-  const id = genShortId('RX-2026');
-  const now = new Date().toISOString();
-  const prescribedBy = actorName(req.auth);
-  const regId = req.auth.user?.regId || 'APMC-VERIFIED';
-
-  db.prepare(`
-    INSERT INTO prescriptions (id, patient_id, patient_name, medication_name, dosage, frequency, duration, instructions, prescribed_by, prescriber_reg_id, status, refills_remaining, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', 2, ?)
-  `).run(id, patientId, patientName || 'Patient', medicationName, dosage, frequency, duration, instructions, prescribedBy, regId, now);
-
-  return res.status(201).json({
-    success: true,
-    prescription: {
-      id,
-      patientId,
-      patientName: patientName || 'Patient',
-      medicationName,
-      dosage,
-      frequency,
-      duration,
-      instructions,
-      prescribedBy,
-      prescriberRegId: regId,
-      status: 'Active',
-      refillsRemaining: 2,
-      createdAt: now,
-    },
-  });
+  const patient = getPatientObjectById(order.patientId);
+  if (!canAccessPatientRecord(req.auth, patient)) {
+    return res.status(403).json({ success: false, message: 'Patient unavailable.' });
+  }
+  const error = validateOrders(req.auth, [order]);
+  if (error) return res.status(400).json({ success: false, message: error });
+  const receipt = orderReceipt(db,req,patient.id,'prescription');
+  if (receipt.error) return res.status(409).json({success:false,message:receipt.error});
+  if (receipt.previous) return res.status(201).json({success:true,prescription:receipt.previous});
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const [prescription] = issueOrders(db, req.auth, patient, [order], new Date().toISOString());
+    receipt.save(prescription);
+    db.exec('COMMIT');
+    return res.status(201).json({ success: true, prescription });
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 });
 
-router.post('/workflow/prescriptions/:id/refill', requireAuth, (req, res) => {
-  const row = db.prepare('SELECT * FROM prescriptions WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ success: false, message: 'Prescription not found.' });
-  if (!isStaffAuth(req.auth) && !getCitizenMatchedIds(req.auth).has(row.patient_id)) {
-    return res.status(403).json({ success: false, message: 'Access denied to this prescription.' });
+function applyMedicationEvent(req, res, input) {
+  try {
+    const result = recordMedicationEvent(db, req.auth, req.params.id, input,
+      patientId => canAccessPatientRecord(req.auth, getPatientObjectById(patientId)));
+    if (input.action === 'request') {
+      pushNotification({
+        recipientRole: 'phc_officer',
+        title: 'Refill request',
+        message: 'Review pending refill requests in the prescription history.',
+        category: 'pharmacy',
+        severity: 'info',
+      });
+    }
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    if (!(error instanceof MedicationError)) throw error;
+    return res.status(error.status).json({ success: false, message: error.message });
   }
+}
 
-  const nextRemaining = Math.max(0, (row.refills_remaining || 0) - 1);
-  const nextStatus = row.refills_remaining > 0 ? 'Refill Approved' : 'Refill Requested';
-  db.prepare('UPDATE prescriptions SET status = ?, refills_remaining = ? WHERE id = ?').run(nextStatus, nextRemaining, row.id);
+router.post('/workflow/prescriptions/:id/refill', requireAuth, (req, res) =>
+  applyMedicationEvent(req, res, { action: 'request', expectedSeq: req.body?.expectedSeq ?? 0 }));
 
-  pushNotification({
-    recipientRole: 'phc_officer',
-    title: `Prescription Refill: ${row.patient_name}`,
-    message: `${row.medication_name} (${row.id}) updated to ${nextStatus}.`,
-    category: 'pharmacy',
-    severity: 'info',
-  });
-
-  return res.json({ success: true, id: row.id, status: nextStatus, refillsRemaining: nextRemaining });
-});
+router.post('/workflow/prescriptions/:id/events', requireRole('phc_officer', 'specialist'), (req, res) =>
+  applyMedicationEvent(req, res, req.body || {}));
 
 /* ==========================================================================
    5. EHR DOCUMENTS (REAL UPLOAD & DOWNLOAD) & QUESTIONNAIRES
@@ -908,15 +921,17 @@ router.post('/workflow/prescriptions/:id/refill', requireAuth, (req, res) => {
 
 router.get('/workflow/documents', requireAuth, (req, res) => {
   const patientId = req.query.patientId ? String(req.query.patientId) : '';
-  let rows = patientId
-    ? db.prepare('SELECT id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, notes, uploaded_by, created_at FROM ehr_documents WHERE patient_id = ? ORDER BY created_at DESC').all(patientId)
-    : db.prepare('SELECT id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, notes, uploaded_by, created_at FROM ehr_documents ORDER BY created_at DESC LIMIT 100').all();
-
-  if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    const caller = actorName(req.auth);
-    rows = rows.filter((r) => matchedIds.has(r.patient_id) || r.uploaded_by === caller);
-  }
+  const lab = diagnosticFacility(req.auth);
+  const allowed = accessiblePatientIds(req.auth, patientId);
+  const rows = db.prepare(`SELECT id, patient_id, patient_name, doc_type, title, facility, doctor,
+      file_name, mime_type, notes, uploaded_by, created_at FROM ehr_documents AS d
+    WHERE (? = '' OR d.patient_id = ?) AND (
+      d.patient_id IN (SELECT value FROM json_each(?))
+      OR (? <> '' AND EXISTS (
+        SELECT 1 FROM lab_orders l JOIN patients p ON p.id = l.patient_id
+        WHERE l.patient_id = d.patient_id AND l.report_doc_id = d.id AND lower(trim(l.destination_lab)) = ?
+      )))
+    ORDER BY created_at DESC LIMIT ?`).all(patientId, patientId, allowed, lab, lab, patientId ? -1 : 100);
 
   return res.json({
     success: true,
@@ -939,8 +954,6 @@ router.get('/workflow/documents', requireAuth, (req, res) => {
 
 router.post('/workflow/documents', requireAuth, (req, res) => {
   const {
-    patientId: requestedPatientId = '',
-    patientName = 'Patient Record',
     docType = 'Uploaded Clinical Document',
     title,
     facility = 'Aarogya Drishti Health Portal',
@@ -956,81 +969,37 @@ router.post('/workflow/documents', requireAuth, (req, res) => {
     return res.status(400).json({ success: false, message: 'Document title or file is required.' });
   }
 
-  const staff = isStaffAuth(req.auth);
-  const matchedIds = getCitizenMatchedIds(req.auth);
-  const resolvedPatientId = staff
-    ? String(requestedPatientId || '')
-    : (requestedPatientId && matchedIds.has(requestedPatientId) ? requestedPatientId : (req.auth.user?.matchedPatientId || ''));
-
-  if (!staff && requestedPatientId && !matchedIds.has(requestedPatientId)) {
-    return res.status(403).json({ success: false, message: 'Citizens can only upload documents to their own record.' });
+  const pt = linkedPatient(req, res);
+  if (!pt) return;
+  const { id: patientId, name: patientName } = pt;
+  if (labOrderId) {
+    return res.status(400).json({ success: false, message: 'Submit diagnostic reports through the assigned lab order.' });
   }
 
   if (dataUrl && !/^data:(application\/pdf|text\/plain|image\/(?:jpeg|jpg|png|webp|gif));base64,/i.test(dataUrl)) {
     return res.status(400).json({ success: false, message: 'Only PDF, TXT, or safe raster image attachments are permitted.' });
   }
 
-  const patientId = resolvedPatientId;
   const id = genShortId('DOC-2026');
   const now = new Date().toISOString();
   const uploadedBy = actorName(req.auth);
 
-  db.prepare(`
-    INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, patientId, patientName, docType, title || fileName, facility, doctor || uploadedBy, fileName, mimeType, dataUrl, notes, uploadedBy, now);
+  clinicalWrite(() => {
+    db.prepare(`
+      INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, patientId, patientName, docType, title || fileName, facility, doctor || uploadedBy, fileName, mimeType, dataUrl, notes, uploadedBy, now);
 
-  if (patientId) {
-    const pt = getPatientObjectById(patientId);
-    if (pt) {
-      pt.timeline = pt.timeline || [];
-      pt.timeline.unshift({
-        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        actor: uploadedBy,
-        action: `Uploaded EHR Document: ${title || fileName}`,
-        details: `${docType}${notes ? ` — ${notes}` : ''}`,
-      });
-      savePatientObject(pt);
-    }
-  }
 
-  if (staff && labOrderId) {
-    const orderRow = db.prepare('SELECT * FROM lab_orders WHERE id = ?').get(String(labOrderId));
-    if (orderRow) {
-      db.prepare(`
-        UPDATE lab_orders
-        SET status = 'Completed', result_summary = ?, report_doc_id = ?, report_file_name = ?, updated_at = ?
-        WHERE id = ?
-      `).run(notes || orderRow.result_summary || 'Test report uploaded', id, fileName, now, orderRow.id);
-      if (orderRow.patient_id) {
-        const pt = getPatientObjectById(orderRow.patient_id);
-        if (pt) {
-          pt.investigations = (pt.investigations || []).map((inv) =>
-            inv.id === orderRow.id
-              ? { ...inv, status: 'completed', statusLabel: `Completed: ${title || fileName}`, reportPending: false }
-              : inv
-          );
-          savePatientObject(pt);
-        }
-      }
-      pushNotification({
-        recipientRole: 'phc_officer',
-        title: `Test Report Uploaded: ${orderRow.patient_name}`,
-        message: `${orderRow.test_type} report (${fileName}) uploaded by ${uploadedBy}.`,
-        category: 'lab',
-        severity: 'info',
-        linkTarget: 'lab_orders',
-      });
-      pushNotification({
-        recipientRole: 'specialist',
-        title: `Test Report Uploaded: ${orderRow.patient_name}`,
-        message: `${orderRow.test_type} report (${fileName}) uploaded by ${uploadedBy}.`,
-        category: 'lab',
-        severity: 'info',
-        linkTarget: 'lab_orders',
-      });
-    }
-  }
+    pt.timeline = pt.timeline || [];
+    pt.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: uploadedBy,
+      action: `Uploaded EHR Document: ${title || fileName}`,
+      details: `${docType}${notes ? ` — ${notes}` : ''}`,
+    });
+    savePatientObject(pt);
+  });
 
   return res.status(201).json({
     success: true,
@@ -1054,11 +1023,12 @@ router.post('/workflow/documents', requireAuth, (req, res) => {
 router.get('/workflow/documents/:id/download', requireAuth, (req, res) => {
   const row = db.prepare('SELECT * FROM ehr_documents WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ success: false, message: 'Document not found.' });
-  if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    if (!matchedIds.has(row.patient_id) && row.uploaded_by !== actorName(req.auth)) {
-      return res.status(403).json({ success: false, message: 'Access denied to this EHR document.' });
-    }
+  const patient = getPatientObjectById(row.patient_id);
+  const lab = diagnosticFacility(req.auth);
+  const assignedReport = patient && lab && db.prepare(`SELECT 1 FROM lab_orders
+    WHERE report_doc_id = ? AND patient_id = ? AND lower(trim(destination_lab)) = ?`).get(row.id, row.patient_id, lab);
+  if (!canAccessPatientRecord(req.auth, patient) && !assignedReport) {
+    return res.status(403).json({ success: false, message: 'Access denied to this EHR document.' });
   }
 
   const safeName = (row.file_name || `${row.id}.txt`).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -1100,15 +1070,9 @@ router.get('/workflow/documents/:id/download', requireAuth, (req, res) => {
 
 router.get('/workflow/questionnaires', requireAuth, (req, res) => {
   const patientId = req.query.patientId ? String(req.query.patientId) : '';
-  let rows = patientId
-    ? db.prepare('SELECT * FROM clinical_questionnaires WHERE patient_id = ? ORDER BY created_at DESC').all(patientId)
-    : db.prepare('SELECT * FROM clinical_questionnaires ORDER BY created_at DESC LIMIT 50').all();
-
-  if (!isStaffAuth(req.auth)) {
-    const matchedIds = getCitizenMatchedIds(req.auth);
-    const caller = actorName(req.auth);
-    rows = rows.filter((r) => matchedIds.has(r.patient_id) || r.submitted_by === caller);
-  }
+  const rows = db.prepare(`SELECT * FROM clinical_questionnaires
+    WHERE patient_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC LIMIT ?`)
+    .all(accessiblePatientIds(req.auth, patientId), patientId ? -1 : 50);
 
   return res.json({
     success: true,
@@ -1124,54 +1088,48 @@ router.get('/workflow/questionnaires', requireAuth, (req, res) => {
 });
 
 router.post('/workflow/questionnaires', requireAuth, (req, res) => {
-  const { patientId: reqPatientId = '', patientName = 'Citizen Patient', responses = {}, triageLevel = 'Moderate' } = req.body || {};
-  const staff = isStaffAuth(req.auth);
-  const matchedIds = getCitizenMatchedIds(req.auth);
-  const resolvedPatientId = staff
-    ? String(reqPatientId || '')
-    : (reqPatientId && matchedIds.has(reqPatientId) ? reqPatientId : (req.auth.user?.matchedPatientId || ''));
-
+  const { responses = {}, triageLevel = 'Moderate' } = req.body || {};
+  const pt = linkedPatient(req, res);
+  if (!pt) return;
+  if (!responses || typeof responses !== 'object' || Array.isArray(responses) || typeof triageLevel !== 'string') {
+    return res.status(400).json({ success: false, message: 'Provide questionnaire responses and a triage level.' });
+  }
+  const { id: patientId, name: patientName } = pt;
   const id = genShortId('QUE-2026');
+  const docId = genShortId('DOC-QUE');
   const now = new Date().toISOString();
   const submittedBy = actorName(req.auth);
 
-  db.prepare(`
-    INSERT INTO clinical_questionnaires (id, patient_id, responses_json, triage_level, submitted_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, resolvedPatientId || submittedBy, JSON.stringify(responses), triageLevel, submittedBy, now);
+  clinicalWrite(() => {
+    db.prepare(`
+      INSERT INTO clinical_questionnaires (id, patient_id, responses_json, triage_level, submitted_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, patientId, JSON.stringify(responses), triageLevel, submittedBy, now);
 
-  // Archive readable dossier inside ehr_documents too so it shows immediately in EHR History!
-  const docId = genShortId('DOC-QUE');
-  db.prepare(`
-    INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
-    VALUES (?, ?, ?, 'Intake Questionnaire', ?, 'Aarogya Drishti Portal', ?, ?, 'text/plain', '', ?, ?, ?)
-  `).run(
-    docId,
-    resolvedPatientId || '',
-    patientName,
-    `Clinical Intake & Risk Triage (${triageLevel})`,
-    submittedBy,
-    `intake_triage_${id}.txt`,
-    JSON.stringify(responses, null, 2),
-    submittedBy,
-    now
-  );
+    db.prepare(`
+      INSERT INTO ehr_documents (id, patient_id, patient_name, doc_type, title, facility, doctor, file_name, mime_type, data_url, notes, uploaded_by, created_at)
+      VALUES (?, ?, ?, 'Intake Questionnaire', ?, 'Aarogya Drishti Portal', ?, ?, 'text/plain', '', ?, ?, ?)
+    `).run(
+      docId,
+      patientId,
+      patientName,
+      `Clinical Intake & Risk Triage (${triageLevel})`,
+      submittedBy,
+      `intake_triage_${id}.txt`,
+      JSON.stringify(responses, null, 2),
+      submittedBy,
+      now
+    );
 
-  const patientId = resolvedPatientId;
-
-  if (patientId) {
-    const pt = getPatientObjectById(patientId);
-    if (pt) {
-      pt.timeline = pt.timeline || [];
-      pt.timeline.unshift({
-        date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        actor: submittedBy,
-        action: `Clinical Triage Questionnaire Completed (${triageLevel})`,
-        details: `Chief complaint: ${responses.chiefComplaint || 'Oral mucosal check'} • Triage saved to EHR.`,
-      });
-      savePatientObject(pt);
-    }
-  }
+    pt.timeline = pt.timeline || [];
+    pt.timeline.unshift({
+      date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      actor: submittedBy,
+      action: `Clinical Triage Questionnaire Completed (${triageLevel})`,
+      details: `Chief complaint: ${responses.chiefComplaint || 'Oral mucosal check'} • Triage saved to EHR.`,
+    });
+    savePatientObject(pt);
+  });
 
   return res.status(201).json({ success: true, id, documentId: docId, triageLevel, createdAt: now });
 });
@@ -1181,7 +1139,21 @@ router.post('/workflow/questionnaires', requireAuth, (req, res) => {
    ========================================================================== */
 
 router.get('/workflow/schedules', requireAuth, (req, res) => {
-  const slots = db.prepare('SELECT * FROM clinician_schedules ORDER BY slot_date, slot_time').all();
+  const visible = getAllPatientObjects().filter(patient=>canAccessPatientRecord(req.auth,patient));
+  const allowed = new Set(visible.map(patient=>patient.id));
+  const modes = new Map();
+  for (const patient of visible) for (const appointment of patient.appointments || []) {
+    if (appointment.slotId) modes.set(appointment.slotId,appointment.consultType);
+  }
+  // Keep the reservation intact. Only a saved visit by the booked clinician
+  // against this exact patient and task establishes consultation completion.
+  const slots = db.prepare(`SELECT s.*, e.recorded_at AS completed_at
+    FROM clinician_schedules s
+    LEFT JOIN appointment_followups a ON a.slot_id=s.id AND a.patient_id=s.patient_id
+    LEFT JOIN encounters e ON e.source_task_id=a.followup_id
+      AND e.patient_id=s.patient_id AND e.author_id=s.clinician_id
+    ORDER BY s.slot_date, s.slot_time`).all()
+    .filter((slot) => (slot.status === 'available' && !slot.patient_id && !slot.patient_name) || allowed.has(slot.patient_id));
   const onCallState = getTelemetryState('specialist_on_call', { active: true, updatedAt: new Date().toISOString() });
   return res.json({
     success: true,
@@ -1189,15 +1161,16 @@ router.get('/workflow/schedules', requireAuth, (req, res) => {
     slots: slots.map((s) => ({
       id: s.id,
       clinicianId: s.clinician_id,
+      consultType: modes.get(s.id) || null,
       clinicianName: s.clinician_name,
       specialty: s.specialty,
       facility: s.facility,
       slotDate: s.slot_date,
       slotTime: s.slot_time,
-      status: s.status,
+      status: s.status === 'booked' && s.completed_at ? 'completed' : s.status,
       patientId: s.patient_id,
       patientName: s.patient_name,
-      updatedAt: s.updated_at,
+      updatedAt: s.completed_at || s.updated_at,
     })),
   });
 });
@@ -1231,9 +1204,14 @@ router.patch('/workflow/schedules/on-call', requireRole(...CLINICIAN_ROLES), (re
   return res.json({ success: true, onCall: active, state });
 });
 
-router.post('/workflow/schedules/book', requireAuth, (req, res) => {
+router.post('/workflow/schedules/book', requireAuth, bookSchedule);
+router.post('/patients/:id/appointments', requireAuth, bookSchedule);
+
+function bookSchedule(req, res) {
+  const fromChart = Boolean(req.params.id);
   const {
     slotId,
+    followupId = '',
     patientId: reqPatientId = '',
     patientName,
     clinicianName,
@@ -1251,17 +1229,30 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
   if (!staff && reqPatientId && !matchedIds.has(reqPatientId)) {
     return res.status(403).json({ success: false, message: 'Citizens can only book appointments for themselves.' });
   }
-  const patientId = staff ? reqPatientId : (reqPatientId || req.auth.user?.matchedPatientId || '');
+  if (fromChart && reqPatientId && reqPatientId !== req.params.id) {
+    return res.status(400).json({success:false,message:'Appointment patient does not match the chart.'});
+  }
+  const patientId = req.params.id || reqPatientId || (!staff && req.auth.user?.matchedPatientId);
+  if (!patientId) return res.status(400).json({success:false,message:'Select a registered patient before booking.'});
+  if (typeof followupId !== 'string' || (followupId && (!patientId || !followupId.trim()))) {
+    return res.status(400).json({ success: false, message: 'Choose a valid patient and follow-up.' });
+  }
+  if (followupId && !staff) {
+    return res.status(403).json({ success: false, message: 'Only staff can link a follow-up.' });
+  }
   const patient = patientId ? getPatientObjectById(patientId) : null;
+  if (patient && !enforcePatientRecordAccess(req, res, patient)) return;
   if (patientId && !patient) {
     return res.status(404).json({ success: false, message: 'Patient record not found.' });
   }
-  const matchedClinician = clinicianName
-    ? db.prepare('SELECT id, name FROM employees WHERE lower(name) = lower(?) LIMIT 1').get(String(clinicianName))
-    : null;
-  const requestedClinicianId = staff
-    ? String(req.auth.user?.id || req.auth.session?.user_id || 'EMP-CLINICIAN')
-    : matchedClinician?.id || 'EMP-BOOKED';
+  const clinicianId = staff ? req.auth.user.id : req.body.clinicianId;
+  const clinician = !slotId && typeof clinicianId === 'string' && db.prepare(
+    "SELECT id,name,facility,mandal,designation FROM employees WHERE id=? AND status='Active'"
+  ).get(clinicianId);
+  if (!slotId && (!clinician || (!staff && !['phc_officer','specialist'].includes(clinician.designation)) ||
+      !canAccessPatientRecord({userType:'employee',user:clinician},patient))) {
+    return res.status(400).json({success:false,message:'Choose a clinician linked to this patient.'});
+  }
   const now = new Date().toISOString();
   const tokenNumber = `OPD-${crypto.randomInt(1000, 10000)}`;
   let appointment = null;
@@ -1271,16 +1262,21 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
     let bookedSlot = null;
     if (slotId) {
       bookedSlot = db.prepare('SELECT * FROM clinician_schedules WHERE id = ?').get(slotId);
-      if (!bookedSlot || bookedSlot.status !== 'available') {
+      if (!bookedSlot || bookedSlot.status !== 'available' || bookedSlot.patient_id || bookedSlot.patient_name) {
         db.exec('ROLLBACK');
         return res.status(409).json({ success: false, message: 'Selected slot is already booked or unavailable.' });
+      }
+      const provider = db.prepare("SELECT designation,facility,mandal FROM employees WHERE id=? AND status='Active'").get(bookedSlot.clinician_id);
+      if (!provider || !canAccessPatientRecord({userType:'employee',user:provider},patient)) {
+        db.exec('ROLLBACK');
+        return res.status(403).json({success:false,message:'The clinician cannot access this patient record.'});
       }
     }
 
     const bookedDate = normalizeSlotDate(bookedSlot?.slot_date || slotDate);
     const bookedTime = bookedSlot?.slot_time || String(slotTime).trim();
-    const bookedClinicianName = bookedSlot?.clinician_name || String(clinicianName || actorName(req.auth)).trim();
-    const bookedClinicianId = bookedSlot?.clinician_id || requestedClinicianId;
+    const bookedClinicianName = bookedSlot?.clinician_name || clinician.name;
+    const bookedClinicianId = bookedSlot?.clinician_id || clinician.id;
     const sameDaySlots = db.prepare(`
       SELECT id, clinician_id, clinician_name, slot_time
       FROM clinician_schedules
@@ -1300,7 +1296,8 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
     }
 
     const bookedPatientName = patient?.name || patientName || actorName(req.auth);
-    const bookedFacility = bookedSlot?.facility || facility || req.auth.user?.facility || 'Area Hospital Paderu';
+    const bookedSlotId = slotId || genShortId('SLOT');
+    const bookedFacility = bookedSlot?.facility || clinician.facility || facility || '';
     if (bookedSlot) {
       const updated = db.prepare(`
         UPDATE clinician_schedules
@@ -1316,7 +1313,7 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
         INSERT INTO clinician_schedules (id, clinician_id, clinician_name, specialty, facility, slot_date, slot_time, status, patient_id, patient_name, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?, ?)
       `).run(
-        genShortId('SLOT'),
+        bookedSlotId,
         bookedClinicianId,
         bookedClinicianName,
         String(consultType),
@@ -1331,6 +1328,8 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
 
     appointment = {
       id: `APPT-${crypto.randomUUID()}`,
+      slotId: bookedSlotId,
+      ...(followupId ? { followupId } : {}),
       tokenNumber,
       doctor: bookedClinicianName,
       slotDate: bookedDate,
@@ -1343,6 +1342,10 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
       createdAt: now,
     };
 
+    if (followupId && !linkAppointment(db, patientId, appointment)) {
+      db.exec('ROLLBACK');
+      return res.status(409).json({ success: false, message: 'Choose an unbooked pending follow-up for this patient.' });
+    }
     if (patient) {
       patient.appointments = patient.appointments || [];
       patient.appointments.unshift(appointment);
@@ -1355,20 +1358,24 @@ router.post('/workflow/schedules/book', requireAuth, (req, res) => {
       });
       savePatientObject(patient);
     }
+    writeAuditEvent({
+      actor: actorName(req.auth), role: actorRole(req.auth), event: 'Booked appointment ' + appointment.id,
+      resource: bookedSlotId, ip:getClientIp(req), status:'SCHEDULED', statusClass:'follow-up',
+    });
     db.exec('COMMIT');
   } catch (err) {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     throw err;
   }
 
-  return res.status(201).json({
+  return res.status(fromChart ? 200 : 201).json({
     success: true,
     tokenNumber,
     bookedAt: now,
     appointment,
     patient: patientId ? getPatientObjectById(patientId) : null,
   });
-});
+}
 
 /* ==========================================================================
    7. ANM FIELD REGISTERS & INVENTORY
@@ -1379,7 +1386,9 @@ router.get('/workflow/anm/summary', requireRole(...STAFF_ROLES), (req, res) => {
   const families = db.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(members_count), 0) AS total_members, COALESCE(SUM(abha_linked_count), 0) AS abha_count FROM anm_families').get();
   const pendingFollowups = db.prepare("SELECT COUNT(*) AS cnt FROM followups WHERE status = 'pending'").get().cnt;
   const completedFollowups = db.prepare("SELECT COUNT(*) AS cnt FROM followups WHERE status = 'completed'").get().cnt;
-  const ncdCount = db.prepare('SELECT COUNT(*) AS cnt FROM anm_ncd_screenings').get().cnt;
+  const ncdPatientIds = new Set(patients.filter((p) => p.id && canAccessPatientRecord(req.auth, p)).map((p) => p.id));
+  const ncdCount = db.prepare('SELECT patient_id FROM anm_ncd_screenings').all()
+    .filter((r) => ncdPatientIds.has(r.patient_id)).length;
   const highRiskAnc = db.prepare("SELECT COUNT(*) AS cnt FROM anm_maternal_child WHERE status != 'completed'").get().cnt;
 
   return res.json({
@@ -1438,7 +1447,14 @@ router.post('/workflow/anm/families', requireRole(...STAFF_ROLES), (req, res) =>
 });
 
 router.get('/workflow/anm/ncd-screenings', requireRole(...STAFF_ROLES), (req, res) => {
-  const rows = db.prepare('SELECT * FROM anm_ncd_screenings ORDER BY created_at DESC').all();
+  const patients = getAllPatientObjects().filter((p) => p.id && canAccessPatientRecord(req.auth, p));
+  if (req.query.directory === '1') {
+    return res.json({ success: true, patients: patients.map(({ id, name, village, dob, ageSex }) =>
+      ({ id, name, village, dob, ageSex })) });
+  }
+  const allowed = new Set(patients.map((p) => p.id));
+  const rows = db.prepare('SELECT * FROM anm_ncd_screenings ORDER BY created_at DESC').all()
+    .filter((r) => allowed.has(r.patient_id));
   return res.json({
     success: true,
     screenings: rows.map((r) => ({
@@ -1465,25 +1481,29 @@ router.get('/workflow/anm/ncd-screenings', requireRole(...STAFF_ROLES), (req, re
 
 router.post('/workflow/anm/ncd-screenings', requireRole(...STAFF_ROLES), (req, res) => {
   const {
-    citizenName,
-    age = 40,
-    gender = 'Female',
-    village = 'G. Madugula',
-    mandal = 'G. Madugula',
-    phone = '',
-    abhaId = '',
-    bpSystolic = 120,
-    bpDiastolic = 80,
-    bloodSugar = 110,
-    oralLesionFlag = false,
+    patientId, bpSystolic: sys, bpDiastolic: dia, bloodSugar: rbs, oralLesionFlag,
     notes = '',
   } = req.body || {};
 
-  if (!citizenName) return res.status(400).json({ success: false, message: 'Citizen name is required.' });
-
-  const sys = Number(bpSystolic) || 120;
-  const dia = Number(bpDiastolic) || 80;
-  const rbs = Number(bloodSugar) || 110;
+  if (typeof patientId !== 'string' || !patientId.trim()) {
+    return res.status(400).json({ success: false, message: 'Select a registered patient.' });
+  }
+  const patient = getPatientObjectById(patientId);
+  if (!enforcePatientRecordAccess(req, res, patient)) return;
+  if (![sys, dia, rbs].every((value) => Number.isSafeInteger(value) && value > 0) ||
+      typeof oralLesionFlag !== 'boolean' || typeof notes !== 'string') {
+    return res.status(400).json({ success: false, message: 'Enter measured blood pressure, blood sugar and oral exam findings.' });
+  }
+  const citizenName = patient.name;
+  const age = Number.parseInt(patient.age ?? patient.ageSex, 10);
+  if (!citizenName || !Number.isSafeInteger(age) || age < 0) {
+    return res.status(400).json({ success: false, message: 'Verify the registered patient name and age.' });
+  }
+  const gender = patient.gender || patient.sex || patient.ageSex?.split('/')[1]?.trim() || '';
+  const village = patient.village || patient.habitation || '';
+  const mandal = patient.mandal || '';
+  const phone = patient.contact || patient.phone || '';
+  const abhaId = patient.abhaId || '';
   const isHigh = Boolean(oralLesionFlag) || sys >= 140 || dia >= 90 || rbs >= 180;
   const riskLevel = isHigh ? 'High Risk' : sys >= 130 || rbs >= 140 ? 'Moderate Risk' : 'Low Risk';
   const id = genShortId('NCD-2026');
@@ -1491,15 +1511,15 @@ router.post('/workflow/anm/ncd-screenings', requireRole(...STAFF_ROLES), (req, r
   const screenedBy = actorName(req.auth);
 
   db.prepare(`
-    INSERT INTO anm_ncd_screenings (id, patient_id, citizen_name, age, gender, village, mandal, phone, abha_id, bp_systolic, bp_diastolic, blood_sugar, oral_lesion_flag, risk_level, notes, screened_by, created_at)
-    VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, citizenName, Number(age) || 40, gender, village, mandal, phone, abhaId, sys, dia, rbs, oralLesionFlag ? 1 : 0, riskLevel, notes, screenedBy, now);
+    INSERT INTO anm_ncd_screenings (id, patient_id, citizen_name, age, gender, village, mandal, phone, abha_id, bp_systolic, bp_diastolic, blood_sugar, oral_lesion_flag, risk_level, notes, screened_by, created_at, screened_employee_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, patient.id, citizenName, age, gender, village, mandal, phone, abhaId, sys, dia, rbs, oralLesionFlag ? 1 : 0, riskLevel, notes, screenedBy, now, req.auth.user.id);
 
   if (oralLesionFlag) {
     pushNotification({
       recipientRole: 'phc_officer',
       title: `Oral Lesion Flagged in Village Screening`,
-      message: `${citizenName} (${village}, ${mandal}) flagged by ${screenedBy} (BP ${sys}/${dia}).`,
+      message: 'Check the NCD screening register for flagged records in your assigned area.',
       category: 'screening',
       severity: 'high',
     });
@@ -1509,8 +1529,9 @@ router.post('/workflow/anm/ncd-screenings', requireRole(...STAFF_ROLES), (req, r
     success: true,
     screening: {
       id,
+      patientId: patient.id,
       citizenName,
-      age: Number(age) || 40,
+      age,
       gender,
       village,
       mandal,
@@ -1824,118 +1845,101 @@ router.put('/workflow/settings', requireAuth, (req, res) => {
    10. PHC & DOCTOR CHAT COMMUNICATION
    ========================================================================== */
 
-router.get('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
+router.use(callChat);
+
+const CHAT_ROLES = ['phc_officer', 'specialist', ...DIAGNOSTIC_ROLES];
+
+function chatPatientAllowed(auth, patient) {
+  if (!patient) return false;
+  if (canAccessPatientRecord(auth, patient)) return true;
+  const facility = diagnosticFacility(auth);
+  return Boolean(facility && db.prepare(
+    'SELECT 1 FROM lab_orders WHERE patient_id = ? AND lower(trim(destination_lab)) = ? LIMIT 1'
+  ).get(patient.id, facility));
+}
+
+function chatView(row, patientName) {
+  return {
+    id: row.id, channel: row.channel, patientId: row.patient_id, patientName,
+    senderId: row.sender_id, senderName: row.sender_name, senderRole: row.sender_role,
+    recipientId: row.recipient_id, recipientRole: row.recipient_role, recipientName: row.recipient_name,
+    message: row.message, createdAt: row.created_at,
+  };
+}
+
+router.get('/workflow/chat', requireRole(...CHAT_ROLES), (req, res) => {
   const channel = String(req.query.channel || '').trim();
   const patientId = String(req.query.patientId || '').trim();
-  const viewerId = String(req.auth.user?.id || '');
-  const viewerRole = callerDesignation(req.auth);
-  let rows = db.prepare('SELECT * FROM clinical_chat_messages ORDER BY created_at ASC').all();
-  rows = rows.filter((r) =>
-    r.sender_id === viewerId ||
-    r.recipient_id === viewerId ||
-    (!r.recipient_id && r.recipient_role === viewerRole)
-  );
-  if (channel) rows = rows.filter((r) => r.channel === channel);
-  if (patientId) rows = rows.filter((r) => r.patient_id === patientId);
-
-  return res.json({
-    success: true,
-    messages: rows.map((r) => ({
-      id: r.id,
-      channel: r.channel,
-      patientId: r.patient_id,
-      patientName: r.patient_name,
-      senderId: r.sender_id,
-      senderName: r.sender_name,
-      senderRole: r.sender_role,
-      recipientId: r.recipient_id,
-      recipientRole: r.recipient_role,
-      recipientName: r.recipient_name,
-      message: r.message,
-      createdAt: r.created_at,
-    })),
-  });
+  const viewerId = req.auth.user.id;
+  // Legacy role-wide rows have no authenticated recipient and cannot be safely delivered.
+  const rows = db.prepare(`SELECT * FROM clinical_chat_messages
+    WHERE recipient_id <> '' AND (sender_id = ? OR recipient_id = ?)
+    AND (? = '' OR channel = ?) AND (? = '' OR patient_id = ?)
+    ORDER BY created_at ASC, rowid ASC`).all(viewerId, viewerId, channel, channel, patientId, patientId);
+  const names = new Map();
+  const messages = [];
+  for (const row of rows) {
+    if (row.patient_id && !names.has(row.patient_id)) {
+      const patient = getPatientObjectById(row.patient_id);
+      names.set(row.patient_id, chatPatientAllowed(req.auth, patient) ? patient.name : null);
+    }
+    if (row.patient_id && names.get(row.patient_id) === null) continue;
+    messages.push(chatView(row, names.get(row.patient_id) || ''));
+  }
+  res.set('Cache-Control', 'private, no-store');
+  return res.json({ success: true, messages });
 });
 
-router.post('/workflow/chat', requireRole(...STAFF_ROLES), (req, res) => {
-  const {
-    channel = 'phc_doctor',
-    patientId = '',
-    patientName = '',
-    recipientId = '',
-    recipientRole = 'all',
-    recipientName = '',
-    message = '',
-  } = req.body || {};
-
-  const cleanMessage = String(message || '').trim();
-  if (!cleanMessage) {
-    return res.status(400).json({ success: false, message: 'Message text is required.' });
+router.post('/workflow/chat', requireRole(...CHAT_ROLES), (req, res) => {
+  const { message, patientId = '', recipientId, requestId = crypto.randomUUID() } = req.body || {};
+  if (typeof message !== 'string' || !message.trim() || message.trim().length > 2000 ||
+      typeof patientId !== 'string' || typeof recipientId !== 'string' || !recipientId.trim() ||
+      typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{16,64}$/.test(requestId)) {
+    return res.status(400).json({ success: false, message: 'Select one clinician and enter a message of up to 2,000 characters.' });
   }
-  if (cleanMessage.length > 2000) {
-    return res.status(400).json({ success: false, message: 'Message must be 2,000 characters or fewer.' });
-  }
-
-  const cleanRecipientId = String(recipientId || '').trim();
-  if (!cleanRecipientId) {
-    return res.status(400).json({ success: false, message: 'Select one recipient before sending a direct message.' });
-  }
-  const recipient = db.prepare("SELECT id, name, designation FROM employees WHERE id = ? AND status = 'Active'").get(cleanRecipientId);
-  if (!recipient) {
+  const senderId = req.auth.user.id;
+  const recipient = db.prepare("SELECT id, name, designation, mandal, facility FROM employees WHERE id = ? AND status = 'Active'").get(recipientId);
+  if (!recipient || recipient.id === senderId || !CHAT_ROLES.includes(recipient.designation)) {
     return res.status(404).json({ success: false, message: 'The selected recipient is unavailable.' });
   }
-
-  const id = genShortId('CHAT-2026');
-  const now = new Date().toISOString();
-  const senderId = String(req.auth.user?.id || '');
+  const patient = patientId && getPatientObjectById(patientId);
+  if (patientId && (!chatPatientAllowed(req.auth, patient) ||
+      !chatPatientAllowed({ userType: 'employee', user: recipient }, patient))) {
+    return res.status(403).json({ success: false, message: 'Both participants need access to the selected patient.' });
+  }
+  const patientName = patient?.name || '';
+  const senderRole = callerDesignation(req.auth);
+  const channel = [senderRole, recipient.designation].some(role => DIAGNOSTIC_ROLES.includes(role))
+    ? 'diagnostic_chat' : 'phc_doctor';
+  const id = 'CHAT-' + senderId + '-' + requestId;
+  const existing = db.prepare('SELECT * FROM clinical_chat_messages WHERE id = ?').get(id);
+  if (existing) {
+    if (existing.sender_id !== senderId || existing.recipient_id !== recipient.id ||
+        existing.patient_id !== patientId || existing.message !== message.trim()) {
+      return res.status(409).json({ success: false, message: 'Message request already used. Refresh chat.' });
+    }
+    return res.json({ success: true, chatMessage: chatView(existing, patientName) });
+  }
   const senderName = actorName(req.auth);
-  const senderRole = callerDesignation(req.auth) || 'phc_officer';
-
-  db.prepare(`
-    INSERT INTO clinical_chat_messages (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_id, recipient_role, recipient_name, message, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    channel,
-    patientId,
-    patientName,
-    senderId,
-    senderName,
-    senderRole,
-    recipient.id,
-    recipient.designation || recipientRole,
-    recipient.name,
-    cleanMessage,
-    now
-  );
-
-  pushNotification({
-    recipientRole: recipient.designation || recipientRole,
-    recipientUserId: recipient.id,
-    title: `New Chat Message from ${senderName}`,
-    message: `${patientName ? `[${patientName}] ` : ''}${cleanMessage.slice(0, 120)}`,
-    category: 'chat',
-    severity: 'info',
-    linkTarget: 'clinical_chat',
-  });
-
-  return res.status(201).json({
-    success: true,
-    chatMessage: {
-      id,
-      channel,
-      patientId,
-      patientName,
-      senderId,
-      senderName,
-      senderRole,
-      recipientId: recipient.id,
-      recipientRole: recipient.designation || recipientRole,
-      recipientName: recipient.name,
-      message: cleanMessage,
-      createdAt: now,
-    },
-  });
+  const now = new Date().toISOString();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(`INSERT INTO clinical_chat_messages
+      (id, channel, patient_id, patient_name, sender_id, sender_name, sender_role, recipient_id, recipient_role, recipient_name, message, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, channel, patientId, patientName, senderId, senderName,
+        senderRole, recipient.id, recipient.designation, recipient.name, message.trim(), now);
+    pushNotification({
+      recipientRole: recipient.designation, recipientUserId: recipient.id,
+      title: 'New clinical message', message: 'Open clinical chat to view this message.',
+      category: 'chat', severity: 'info', linkTarget: 'clinical_chat',
+    });
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  const saved = db.prepare('SELECT * FROM clinical_chat_messages WHERE id = ?').get(id);
+  return res.status(201).json({ success: true, chatMessage: chatView(saved, patientName) });
 });
 
 export default router;

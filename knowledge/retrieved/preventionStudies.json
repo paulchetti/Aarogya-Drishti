@@ -1,0 +1,182 @@
+[
+  {
+    "id": "PRV01",
+    "title": "Betel quid without added tobacco",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/25411778/",
+    "summary": "A South Asia and Pacific review found separate associations between oral cancer and both tobacco-free betel quid and chewing tobacco.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Ingredients and preparation differ across regions. Review the exact exposure definitions.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV02",
+    "title": "Secondhand smoke and oral cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/33903278/",
+    "summary": "A pooled analysis linked secondhand smoke exposure to higher oral cancer odds, particularly with prolonged exposure.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Duration categories varied. An exposure history cannot identify a lesion.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV03",
+    "title": "Awareness of areca nut risk",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/41167471/",
+    "summary": "A meta-analysis found widespread gaps in adult awareness that areca nut itself can cause cancer, even without additives.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Knowledge varied substantially between surveys. These data do not measure cancer incidence.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV04",
+    "title": "Multiple exposures in Varanasi",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39708354/",
+    "summary": "A cross-sectional study in a high-risk Indian population examined concurrent use of substances including tobacco, areca nut and alcohol.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The sample cannot provide prevalence estimates for all of India or establish temporal sequence.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV05",
+    "title": "Smokeless tobacco among rural Indian men",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39926943/",
+    "summary": "A prospective cohort linked more frequent and longer smokeless tobacco use to higher oral cancer incidence among rural Indian men.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The population and product mix limit generalization to other groups.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV06",
+    "title": "Dependence on betel quid",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39164987/",
+    "summary": "An Asian review examined betel quid dependence in relation to potentially malignant oral disorders and cancer. The authors identified addiction support as a prevention priority.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The review does not establish the effectiveness of a particular cessation intervention.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV07",
+    "title": "Smokeless tobacco across systematic reviews",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32411897/",
+    "summary": "An umbrella review reported associations between oral cancer and smokeless tobacco across regions, including South-East Asian preparations such as gutkha.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Primary studies may recur across reviews. Do not add their sample sizes together.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV08",
+    "title": "Variation among smokeless tobacco products",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/29790998/",
+    "summary": "A global review reported higher oral cancer risk estimates for chewing products than for some other smokeless tobacco types.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Product composition and use patterns vary. A lower relative estimate does not indicate safety.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV09",
+    "title": "Shammah and oral cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/31582945/",
+    "summary": "A regional review of Middle Eastern and North African studies found elevated oral cancer odds among shammah users.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The pooled estimate came from three case-control studies. Their quality and regional coverage limit generalization.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV10",
+    "title": "Betel chewing in Papua New Guinea",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/17163423/",
+    "summary": "A case-control study and accompanying review found an association with oral cancer in settings where betel quid generally contains no tobacco, including analyses accounting for smoking.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Smoking adjustment cannot remove every source of confounding.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV11",
+    "title": "Joint exposure to smoking, alcohol and betel quid",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/24260143/",
+    "summary": "A meta-analysis of observational studies reported greater oral cancer risk from joint exposure than expected by adding separate excess risks.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Population interaction estimates must not be converted to individual screening scores.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV12",
+    "title": "Combined exposures in a screening cohort",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/21547265/",
+    "summary": "A prospective cohort reported the highest oral cancer odds among participants regularly smoking, drinking alcohol and chewing betel quid together.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Only a subset underwent biopsy. This study does not validate a camera classifier.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV13",
+    "title": "Betel nut consumption and Taiwanese birth cohorts",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32434121/",
+    "summary": "Researchers compared oral cancer incidence in Taiwanese men with earlier population patterns of betel nut consumption and smoking.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The time trends are ecological. They do not link individual consumption directly to a diagnosis.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV14",
+    "title": "Chewing habits and outcomes after oral cancer",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/32492239/",
+    "summary": "A meta-analysis linked betel quid or areca nut chewing with poorer five-year survival among people with oral cancer.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Most studies were retrospective. Prognosis after diagnosis differs from risk of developing cancer.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV15",
+    "title": "Smoking frequency and duration",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/42174468/",
+    "summary": "A dose-response review linked both smoking frequency and years of smoking to oral cancer risk and separately examined duration of alcohol exposure.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Exposure curves in study populations do not define safe personal thresholds.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV16",
+    "title": "Risk-factor education for health students",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39848280/",
+    "summary": "A review identified differences in medical and dental students’ recognition of oral cancer risk factors and gaps in their knowledge.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Substantial variation and possible publication bias limit interpretation. Knowledge does not measure clinical skill.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV17",
+    "title": "Periodontitis and oral cancer evidence quality",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38742908/",
+    "summary": "A review of case-control studies reported a possible association between periodontal disease and oral cancer.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "The evidence was heterogeneous and of low certainty. Causality remains unresolved.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "PRV18",
+    "title": "Oral cancer after stem cell transplantation",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/35396197/",
+    "summary": "A review examined secondary oral malignancy in patients with chronic graft-versus-host disease following allogeneic stem cell transplantation.",
+    "access": "Public PubMed abstract checked through Europe PMC. Check publisher terms for full text and figures.",
+    "limitations": "Confidence in the evidence differed between Asian and European studies. Results concern a specific transplant population.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

@@ -26,6 +26,8 @@ function viewModeForDesignation(designation) {
       return 'specialist_dashboard';
     case 'district_admin':
       return 'district_admin_dashboard';
+    case 'collector':
+      return 'collector_dashboard';
     case 'system_admin':
       return 'system_admin_dashboard';
     case 'diagnostic_center':
@@ -546,7 +548,7 @@ router.post('/citizen/verify-otp', (req, res) => {
     db.prepare('UPDATE citizens SET last_login = ? WHERE id = ?').run('Just now', citizenRow.id);
     citizenRow = db.prepare('SELECT * FROM citizens WHERE id = ?').get(citizenRow.id);
   } else {
-    const citId = `CIT-2026-${crypto.randomInt(1000, 10000)}`;
+    const citId = `CIT-${crypto.randomUUID()}`;
     const hydratedTemp = hydrateCitizenProfile({ phone: payload.phone, email: payload.email, mandal: payload.mandal });
     const abhaId = hydratedTemp?.abhaId || null;
     const avatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';

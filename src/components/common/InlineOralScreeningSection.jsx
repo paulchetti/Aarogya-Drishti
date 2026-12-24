@@ -1,4 +1,5 @@
 import {useScreeningCamera} from './ScreeningCamera';
+import PhotoCrop from './PhotoCrop';
 import {dictionary} from '../../../aarogya-drishti-ai/src/dictionary.ts';
 import Outline from './Outline';
 import React, { useState, useRef, useEffect } from 'react';
@@ -111,7 +112,13 @@ export default function InlineOralScreeningSection({
     setGeminiResult(null);
     setAnalyzing(false);
   }, [habitsSummary, photoConsentGranted, symptomKey]);
+  const [fullPhoto, setFullPhoto] = useState(null);
   function setCapturedImage(image) {
+    setFullPhoto(image);
+    changeArea(image);
+  }
+  function changeArea(image) {
+    setAnalysisError(null);
     confirmOral(false);
     setSite('');
     setOutline([]);
@@ -305,6 +312,7 @@ export default function InlineOralScreeningSection({
         return;
       }
       const result = await analyzeOralLesionWithGemini(capturedImage, {
+        ...(isSampleImage ? {sampleImage:true} : {}),
         habits: habitsSummary || 'Not reported',
       });
       if (version !== photoVersion.current) return;
@@ -718,6 +726,8 @@ export default function InlineOralScreeningSection({
             padding: '12px',
           }}
         >
+          <PhotoCrop source={fullPhoto} current={capturedImage} onChange={changeArea}
+            disabled={analyzing} te={language === 'te'}/>
           <div className={compact ? 'oral-photo-layout' : 'oral-photo-layout oral-photo-layout--wide'}>
             <div
               style={{
@@ -886,7 +896,7 @@ export default function InlineOralScreeningSection({
       {geminiResult && <SynopticReport sample={isSampleImage} report={geminiResult}
         printPatient={photoConsentGranted && !isSampleImage
           ? {name: patientName, mobile, photo: capturedImage} : null}/>}
-      {researchIntake && import.meta.env.DEV && (
+      {researchIntake && (import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1') && (
         <ClinicalCorePreview
           key={JSON.stringify([resetKey, researchIntake, isSampleImage])}
           history={researchIntake}

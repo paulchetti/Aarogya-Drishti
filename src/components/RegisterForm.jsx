@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import AadhaarAccess from './AadhaarAccess';
 import { useLanguage } from '../context/LanguageContext';
+import { watchServerWake } from '../services/serverWake';
 import { ITDA_PADERU_MANDALS } from '../services/referralRoutingService';
 import {
   requestCitizenOtpAsync,
@@ -22,6 +24,25 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
   const [otpInput, setOtpInput] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(300);
   const [authError, setAuthError] = useState('');
+  const [pending, setPending] = useState(false);
+  useEffect(watchServerWake, []);
+
+  const submitOnce = (action) => async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    try {
+      await action(event);
+    } catch {
+      setAuthError('Sign-in could not be completed. Please try again.');
+    } finally {
+      setPending(false);
+    }
+  };
+  const progress = pending && <p role="status" style={{fontSize:13, color:'#115e59'}}>
+    {language === 'te' ? 'సర్వర్ ప్రతిస్పందన కోసం వేచి ఉండండి. కొన్ని నిమిషాలు పట్టవచ్చు.'
+      : 'Waiting for the sign-in server. This may take a couple of minutes. Please keep this tab open.'}
+  </p>;
 
   useEffect(() => {
     if (step !== 'verify_otp' || !otpChallenge) return undefined;
@@ -109,7 +130,8 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
      ========================================================================= */
   if (step === 'verify_otp' && otpChallenge) {
     return (
-      <form className="auth-form register-form active" onSubmit={handleVerifyOtpSubmit}>
+      <form className="auth-form register-form active" onSubmit={submitOnce(handleVerifyOtpSubmit)}>
+        <fieldset disabled={pending} style={{border:0,padding:0,margin:0,minWidth:0}}>
         <div className="eyebrow">
           {language === 'te' ? 'OTP ధృవీకరణ • దశ 2/2' : 'STEP 2 OF 2 • CODE VERIFICATION'}
         </div>
@@ -248,11 +270,13 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
           <button
             type="button"
             className="auth-link-btn"
-            onClick={handleResendOtp}
+            onClick={submitOnce(handleResendOtp)}
           >
             {language === 'te' ? 'కోడ్ మళ్ళీ పంపండి' : 'Resend Gmail OTP'}
           </button>
         </div>
+        </fieldset>
+        {progress}
       </form>
     );
   }
@@ -261,7 +285,8 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
      STEP 1: ENTER CITIZEN DETAILS OR REGISTERED GMAIL
      ========================================================================= */
   return (
-    <form className="auth-form register-form active" onSubmit={handleRequestOtp}>
+    <form className="auth-form register-form active" onSubmit={submitOnce(handleRequestOtp)}>
+      <fieldset disabled={pending} style={{border:0,padding:0,margin:0,minWidth:0}}>
       <div className="eyebrow">
         {isOtpMode
           ? (language === 'te' ? 'పౌర / రోగి సైన్ ఇన్' : 'CITIZEN / PATIENT SIGN IN')
@@ -303,6 +328,9 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
               ? 'మీ పేరు, ఇమెయిల్ మరియు ఫోన్ నంబర్‌ను నమోదు చేసి ఇన్-యాప్ OTPతో ధృవీకరించండి.'
               : 'Enter your name, email, and phone (used to match your village screening records). Verify via 6-digit code.')}
       </p>
+
+      <AadhaarAccess language={language} key={String(isOtpMode)} mode={isOtpMode ? 'login' : 'register'}
+        onSubmit={onSubmit} onApply={fields => setFormData(prev => ({ ...prev, ...fields }))} />
 
       {teleconsultNotice && (
         <div
@@ -522,6 +550,8 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
           </>
         )}
       </div>
+      </fieldset>
+      {progress}
     </form>
   );
 }

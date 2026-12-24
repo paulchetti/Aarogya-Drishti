@@ -1413,6 +1413,7 @@ export default function SystemAdminDashboard({
                       <option value="anm">Village Health Worker (ANM / ASHA Frontline)</option>
                       <option value="specialist">Oral Oncology Specialist (Tertiary Review)</option>
                       <option value="district_admin">District Health Officer (DMHO - Executive)</option>
+                      <option value="collector">District Collector (aggregate reports only)</option>
                       <option value="system_admin">System Administrator (ITDA Infrastructure)</option>
                     </select>
                   </div>
@@ -1761,6 +1762,7 @@ export default function SystemAdminDashboard({
                     { id: 'phc_officer', label: `PHC MOs (${employees.filter((e) => e.designation === 'phc_officer').length})` },
                     { id: 'specialist', label: `Specialists (${employees.filter((e) => e.designation === 'specialist').length})` },
                     { id: 'district_admin', label: `District Admin (${employees.filter((e) => e.designation === 'district_admin').length})` },
+                    { id: 'collector', label: `Collector (${employees.filter((e) => e.designation === 'collector').length})` },
                     { id: 'system_admin', label: `SysAdmin (${employees.filter((e) => e.designation === 'system_admin').length})` },
                   ].map((tab) => (
                     <button

@@ -1,0 +1,102 @@
+[
+  {
+    "id": "CN01",
+    "country": "China",
+    "title": "Eleven-hospital photographic detection of oral cavity squamous cell carcinoma",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7599313/",
+    "summary": "From 44,409 clinical photos, investigators selected biopsy-proven cancers and normal controls. They used 5,775 photos for development, 401 for internal validation and 420 journal photos for external testing. The endpoint was detection of existing oral cavity squamous cell carcinoma.",
+    "access": "Photographs available by reasonable request to the corresponding authors. No open redistribution license established.",
+    "limitations": "Review patient grouping and journal reuse rights. A selected case-control comparison cannot establish community screening performance.",
+    "kind": "study"
+  },
+  {
+    "id": "CN02",
+    "country": "China",
+    "title": "Peking University multicentre oral lesion detection study",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/38833826/",
+    "summary": "Investigators used 1,419 photographs to evaluate detection of oral lichen planus, leukoplakia and squamous cell carcinoma. They invited 24 participants across 14 centres to assess decision support.",
+    "access": "Public abstract. No reusable photo license established.",
+    "limitations": "The 14 centres refer to reader evaluation. Do not assume 14 independent photo cohorts or uniform biopsy confirmation.",
+    "kind": "study"
+  },
+  {
+    "id": "CN03",
+    "country": "China",
+    "title": "Anhui external evaluation of leukoplakia classification and delineation",
+    "url": "https://www.nature.com/articles/s41746-026-02859-0",
+    "summary": "The diagnostic subset included 488 normal images, 132 showing leukoplakia and 158 showing leukoplakia with cancer. The external set combined 168 teaching cases and 25 clinical cases. Endpoints were classification and pixel-level lesion delineation.",
+    "access": "Qualified researchers may request de-identified data with ethics approval and a data use agreement. Verify upstream dataset permissions separately.",
+    "limitations": "The same experts annotated both datasets. Audit public image overlap and patient grouping. Classification at one time point does not measure future transformation.",
+    "kind": "study"
+  },
+  {
+    "id": "CN04",
+    "country": "China",
+    "title": "GLOBOCAN 2022 estimates by anatomical site",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/42691761/",
+    "summary": "Researchers estimated 116,142 incident lip, oral cavity and pharyngeal cancers combined in 2022. Lip and oral cavity cancers accounted for 32.0% of that total.",
+    "access": "Public abstract with aggregate estimates. Consult IARC for source data terms.",
+    "limitations": "The combined count includes nasopharyngeal and other pharyngeal cancers. It cannot substitute for oral cavity incidence alone or a screening cohort prevalence.",
+    "kind": "burden"
+  },
+  {
+    "id": "CN05",
+    "country": "Taiwan",
+    "title": "Prospective mobile triage in eastern Taiwan",
+    "url": "https://mhealth.jmir.org/2026/1/e101721",
+    "summary": "In 2025, 602 participants contributed 4,283 interpretable images. Expert review confirmed 12 of 68 red alerts as high-risk lesions and identified four additional high-risk lesions. The primary endpoint was lesion-level red triage.",
+    "access": "Images and clinical information are private. Authors may consider de-identified data requests subject to institutional restrictions.",
+    "limitations": "Only 16 expert-adjudicated high-risk events. This endpoint differs from pathology-confirmed cancer. Retain failed captures and retakes in a workflow audit.",
+    "kind": "study"
+  },
+  {
+    "id": "CN06",
+    "country": "Taiwan",
+    "title": "NIH–Taiwan natural history photo collection and quality audit",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11107840/",
+    "summary": "Four hospitals photographed six oral sites at six-month intervals for up to four years. The audit found duplicate images, sensitive information and mismatched participant or visit identifiers.",
+    "access": "Open methods article. No public license for patient photos established.",
+    "limitations": "Use a patient-level split covering every site and visit. Resolve identifiers and duplicates before evaluating models. The paper concerns data quality.",
+    "kind": "study"
+  },
+  {
+    "id": "CN07",
+    "country": "Taiwan",
+    "title": "Targeted visual screening of smokers and betel quid users",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/28055109/",
+    "summary": "The programme study covered 2,334,299 cigarette smokers or betel quid users. Uptake was 55.1%. Investigators reported fewer stage III–IV cancers and oral cancer deaths relative to expected outcomes without screening.",
+    "access": "Public aggregate abstract. Individual records have no verified public reuse permission.",
+    "limitations": "Observational analysis using an estimated comparison. Distinguish participation effects from population trends and from AI-assisted screening.",
+    "kind": "study"
+  },
+  {
+    "id": "CN08",
+    "country": "Taiwan",
+    "title": "National male oral cancer incidence and mortality trends, 2004–2022",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40592562/",
+    "summary": "The registry study counted 92,342 male oral cancer cases. Death rates rose from 14.4 to 16.6 per 100,000 males. The investigators observed no population decline in late-stage incidence or mortality.",
+    "access": "Public aggregate abstract. No individual registry data rights established.",
+    "limitations": "Ecological trends cannot estimate the effect of attending screening for an individual. This population endpoint differs from the selected high-risk cohort comparison.",
+    "kind": "burden"
+  },
+  {
+    "id": "CN09",
+    "country": "Hong Kong",
+    "title": "University of Hong Kong research on oral leukoplakia progression",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/41108137/",
+    "summary": "OralCancerPredict analysed records from 456 patients and 1,312 tissue samples to estimate time to cancer progression. Inputs included clinical findings, histopathology and KRT13 and p53 tissue markers.",
+    "access": "Public abstract. No clinical record, tissue or model reuse license verified.",
+    "limitations": "Multiple samples per person. This prognostic model requires pathology inputs and cannot validate a smartphone-only classifier. Institutional attribution does not establish patient residence.",
+    "kind": "study"
+  },
+  {
+    "id": "CN10",
+    "country": "Hong Kong",
+    "title": "Hong Kong Cancer Registry all-ages query",
+    "url": "https://www3.ha.org.hk/cancereg/allages.asp",
+    "summary": "The Hospital Authority provides incidence and mortality statistics from 1983 onward with year, sex, age and ICD-10 site selection, including tongue.",
+    "access": "Public aggregate query. Check Hospital Authority terms before redistribution. No patient-level access implied.",
+    "limitations": "The broad lip, oral cavity and pharynx group excludes nasopharynx but includes other pharyngeal sites. Record exact subsite filters and avoid double counting totals and components.",
+    "kind": "burden"
+  }
+]

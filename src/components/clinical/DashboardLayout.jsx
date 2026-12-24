@@ -23,6 +23,7 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
   const [currentView, setCurrentView] = useState('overview'); // 'overview' | 'intake' | 'ehr' | 'consultations' | 'questionnaire' | 'teleconsult' | 'settings' | 'help'
   const [activePatientForTeleconsult, setActivePatientForTeleconsult] = useState(null);
   const [selectedReportForModal, setSelectedReportForModal] = useState(null);
+  const [reportPatient, setReportPatient] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('All Time');
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
@@ -76,10 +77,16 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
     setCurrentView('teleconsult');
   };
 
-  // Open Medical Report Modal
+  // Open the selected record without constructing a medication order from demographics.
   const handleOpenReport = (patient) => {
-    setSelectedReportForModal(patient);
+    if (!patient?.id) return;
+    setReportPatient(patient);
+    setCurrentView('ehr');
   };
+
+  useEffect(() => {
+    if (currentView !== 'ehr') setReportPatient(null);
+  }, [currentView]);
 
   const handleSaveSettings = async () => {
     const saved = await saveUserSettings({
@@ -146,6 +153,8 @@ export default function DashboardLayout({ user, onLogout, onSwitchToCitizenPorta
 
         {currentView === 'ehr' && (
           <EHRHistoryView
+            key={reportPatient?.id || 'directory'}
+            patient={reportPatient}
             onOpenPrescription={(rx) => setSelectedReportForModal(rx)}
             currentUser={currentUser}
           />

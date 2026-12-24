@@ -1,0 +1,114 @@
+[
+  {
+    "id":"PH09","kind":"study","country":"Philippines","title":"Camiguin school dental care trial",
+    "url":"https://pubmed.ncbi.nlm.nih.gov/35112386/",
+    "summary":"In a three-year cluster trial, the school programme with additional fluoride gel had a 40% smaller increase in decayed, missing and filled permanent teeth than controls. The brushing programme alone did not show a statistically significant difference in the primary caries comparison.",
+    "access":"Public PubMed abstract. Consult the paper for study methods.",
+    "limitations":"Child dental caries intervention, separate from oral cancer screening. Review delivery and adherence before applying findings to another programme.",
+    "status":"Published trial results"
+  },
+  {
+    "id":"PH10","kind":"study","country":"Philippines","title":"Laboratory proposal on dental caries bacteria",
+    "url":"https://registry.healthresearch.ph/index.php/registry?cid=10175&layout=details&view=research",
+    "summary":"A Philippine registry entry proposes laboratory testing of coconut water against Streptococcus mutans, using chlorhexidine as a comparator.",
+    "access":"Public Philippine Health Research Registry entry.",
+    "limitations":"Experimental plan only. No patient outcome or treatment recommendation follows from this record.",
+    "status":"Laboratory protocol, outcome not verified"
+  },
+  {
+    "id": "PH01",
+    "kind": "burden",
+    "country": "Philippines",
+    "title": "WHO oral health country profile for the Philippines",
+    "url": "https://cdn.who.int/media/docs/default-source/country-profiles/oral-health/oral-health-phl-2022-country-profile.pdf#page=1",
+    "summary": "WHO estimated 1,561 new lip and oral cavity cancers in 2020, with an age-standardised rate of 1.7 per 100,000. In 2019, estimated untreated permanent tooth decay affected 29.4% of people aged five or older.",
+    "access": "Public WHO profile under CC BY-NC-SA 3.0 IGO.",
+    "limitations": "Historical population estimates cannot establish individual risk or screening performance.",
+    "year": 2022,
+    "status": "published estimates"
+  },
+  {
+    "id": "PH02",
+    "kind": "burden",
+    "country": "Philippines",
+    "title": "Department of Health confirmation of the 2018 National Survey on Oral Health",
+    "url": "https://www.foi.gov.ph/agencies/doh/national-monitoring-and-evaluation-for-dental-survey-nmeds/",
+    "summary": "On 5 March 2026 the DOH Oral Health Program identified the 2018 NSOH final report and confirmed the survey name replaced NMEDS.",
+    "access": "Public Philippine eFOI response giving the report link.",
+    "limitations": "The report link could not be independently opened. No prevalence estimates are attributed to this survey here.",
+    "year": 2026,
+    "status": "official response only"
+  },
+  {
+    "id": "PH03",
+    "kind": "guideline",
+    "country": "Philippines",
+    "title": "Philippine Head and Neck Cancer Clinical Practice Guidelines",
+    "url": "https://pcs.org.ph/wp-content/uploads/2025/03/HNC_FulltextManuscript_021124-REVISED-copy-v10.logo-name-changes.pdf#page=17",
+    "summary": "The August 2023 DOH-commissioned guideline recommends specialist referral for suspicious oral changes, tissue biopsy before treatment of suspected oral cavity cancer, imaging to determine extent and multidisciplinary review before and after treatment.",
+    "access": "Public guideline hosted by the Philippine College of Surgeons. See summary tables 1 and 2.",
+    "limitations": "Recommendations vary by clinical findings and available facilities. A camera result alone cannot determine treatment.",
+    "year": 2023,
+    "status": "published guideline"
+  },
+  {
+    "id": "PH04",
+    "kind": "study",
+    "country": "Philippines",
+    "title": "Overall survival of Filipino patients with squamous cell carcinoma of the head and neck",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/24083741/",
+    "summary": "Among 150 confirmed cases at a hospital in Ilocos Norte during 2003–2012, 50.7% involved the oral cavity. Across all head and neck sites, 71 patients received no treatment.",
+    "access": "Public PubMed abstract. Individual records are outside this source.",
+    "limitations": "Historical single-hospital records include multiple tumour sites. The treatment gap cannot be attributed solely to oral cancer.",
+    "year": 2013,
+    "status": "published retrospective study"
+  },
+  {
+    "id": "PH05",
+    "kind": "study",
+    "country": "Philippines",
+    "title": "A preliminary clinical study on the oral lesions among the Dumagats",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/10597148/",
+    "summary": "A 1998 report described oral examinations of 41 Dumagat participants near Angat Dam, Bulacan. The authors reported oral lesions of any kind in 61% of participants.",
+    "access": "Public PubMed abstract.",
+    "limitations": "The abstract does not specify fieldwork dates. The lesion percentage includes noncancerous findings and cannot estimate cancer prevalence or represent all Dumagat people.",
+    "year": 1998,
+    "status": "published preliminary study"
+  },
+  {
+    "id": "PH06",
+    "kind": "study",
+    "country": "Philippines",
+    "title": "Community immersion programme of the Davao Medical School Foundation College of Dentistry",
+    "url": "https://www.dmsf.edu.ph/wp-content/uploads/2021/06/DMSFI_Research_Journal_Volume_3_2017.pdf#page=31",
+    "summary": "In February–March 2009, investigators used interviews and focus groups with 40 selected participants from the college and New Corella, Davao del Norte. The programme paired community assessment with student delivery of oral health activities.",
+    "access": "Public institutional journal, volume 3, pages 27–38.",
+    "limitations": "Stakeholder experiences describe field delivery. The study does not establish cancer detection accuracy or treatment outcomes.",
+    "year": 2017,
+    "status": "published programme evaluation"
+  },
+  {
+    "id": "PH07",
+    "kind": "thesis",
+    "country": "Philippines",
+    "title": "Oral cancer screening and detection",
+    "url": "https://mcu.edu.ph/wp-content/uploads/2024/03/List-of-Completed-Thesis.pdf#page=108",
+    "summary": "Manila Central University lists this 2010 thesis by Farnaz Bamoradi in its completed thesis catalogue.",
+    "access": "Public university catalogue entry only.",
+    "limitations": "No methods, results, full text or patient data rights verified. Exclude from evidence of effectiveness.",
+    "year": 2010,
+    "status": "catalogue only"
+  },
+  {
+    "id": "PH08",
+    "kind": "thesis",
+    "country": "Philippines",
+    "title": "Risk factors and prevalence of dental caries among students at Tubungan Central Elementary School, Iloilo, Philippines",
+    "url": "https://repository.upv.edu.ph/items/bcdae118-5aa3-494f-97aa-796a4eae3b82/full",
+    "summary": "The University of the Philippines Visayas repository describes a 2011 school dental study involving interviews about diet, oral hygiene and socioeconomic conditions.",
+    "access": "University repository metadata, title page and abstract only.",
+    "limitations": "School dental caries research provides context for community assessment. It cannot support adult oral cancer risk estimates.",
+    "year": 2011,
+    "status": "thesis abstract"
+  }
+]

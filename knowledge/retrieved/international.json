@@ -1,0 +1,148 @@
+[
+  {
+    "id": "INT14",
+    "country":"India","kind":"study","title":"Community health workers and dentist agreement in Uttar Pradesh",
+    "url":"https://pubmed.ncbi.nlm.nih.gov/35040966/",
+    "summary":"Workers screened 1,200 people at home. Dentists also examined 1,018. The study reported 96.69% sensitivity for the worker screen compared with dentist assessment.",
+    "access":"Public study citation and abstract.",
+    "limitations":"A trained human using a mobile application performed the screen. This is neither biopsy-confirmed cancer sensitivity nor a performance claim for Aarogya Drishti."
+  },
+  {
+    "id": "INT15",
+    "country":"India","kind":"study","title":"Kerala visual screening trial at 15 years",
+    "url":"https://pubmed.ncbi.nlm.nih.gov/23265945/",
+    "summary":"Follow-up evaluated oral cancer incidence and mortality after four rounds of screening by trained workers in seven intervention clusters compared with six control clusters.",
+    "access":"Public study citation and abstract.",
+    "limitations":"This is follow-up of the Kerala trial, not an independent cohort. Track attendance and referral separately."
+  },
+  {
+    "id": "INT01",
+    "country": "Global",
+    "title": "Global distribution by anatomical site",
+    "url": "https://www.iarc.who.int/news-events/global-incidence-of-lip-oral-cavity-and-pharyngeal-cancers-by-subsite-in-2022/",
+    "summary": "IARC analysed 185 countries. Its 758,000 estimate for 2022 combines lip, oral cavity and pharynx.",
+    "limitations": "Keep oral cavity, lip and oropharynx separate when comparing studies.",
+    "kind": "burden",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT02",
+    "country": "South-Central Asia",
+    "title": "Smokeless tobacco and areca nut exposure",
+    "url": "https://www.iarc.who.int/news-events/new-study-shows-that-one-in-three-cases-of-oral-cancer-globally-are-due-to-smokeless-tobacco-and-areca-nut-use/",
+    "summary": "IARC estimated over 120,000 attributable oral cancers worldwide in 2022, with 88% in South-Central Asia.",
+    "limitations": "Population attributable estimates are not individual risk scores.",
+    "kind": "burden",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT03",
+    "country": "India, Bangladesh, Pakistan, Sri Lanka, Myanmar, Indonesia",
+    "title": "Areca and smokeless tobacco burden by country",
+    "url": "https://www.iarc.who.int/wp-content/uploads/2024/10/pr356_E.pdf#page=2",
+    "summary": "Modelled 2022 attributable cases included India 83,400, Bangladesh 9,700, Pakistan 8,900, Sri Lanka 1,300, Myanmar 1,600 and Indonesia 990.",
+    "limitations": "These are exposure-attributable estimates, not total incidence. Do not add them to national totals.",
+    "kind": "burden",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT04",
+    "country": "Papua New Guinea",
+    "title": "Historical study of lime placement and lesion site",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/1355157/",
+    "summary": "In 169 cases studied in 1992, researchers reported correspondence between the site of lime application and oral cancer in 77%.",
+    "limitations": "Historical case distribution does not predict an individual lesion or current population prevalence.",
+    "kind": "study",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT05",
+    "country": "Pakistan",
+    "title": "Karachi gutka exposure study",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/27733717/",
+    "summary": "Investigators compared reported smokeless tobacco use in 134 cases and 134 controls recruited in Karachi in 2014.",
+    "limitations": "Hospital case-control data cannot supply incidence or photo labels.",
+    "kind": "study",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT06",
+    "country": "Brazil",
+    "title": "Regional inequalities and time to care",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40545689/",
+    "summary": "Brazilian oncology data from 2013–2019 were analysed alongside municipal development and social vulnerability measures to examine delays.",
+    "limitations": "Area-level correlations cannot be used as patient attributes.",
+    "kind": "study",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT07",
+    "country": "Hungary",
+    "title": "National registry trends from 2000 to 2019",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/43162764/",
+    "summary": "A registry study examined temporal patterns across cancers of the lip, mouth and pharynx.",
+    "limitations": "The combined disease definition is broader than intraoral screening.",
+    "kind": "study",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT08",
+    "country": "India",
+    "title": "Kerala visual screening trial",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/15936419/",
+    "summary": "The trial followed a visual inspection and referral pathway. Of 5,145 positive screens, 3,218 people completed referral.",
+    "limitations": "Follow-up losses matter. The intervention was human screening, not app inference.",
+    "kind": "study",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT09",
+    "country": "United States",
+    "title": "Treatment planning for lip and oral cavity cancer",
+    "url": "https://www.cancer.gov/types/head-and-neck/hp/adult/lip-mouth-treatment-pdq",
+    "summary": "The NCI review distinguishes treatment by primary site, extent and lymph node status. Surgery and radiotherapy may be combined in advanced disease.",
+    "limitations": "A photograph cannot establish stage, margins, operability or treatment eligibility.",
+    "kind": "treatment",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT10",
+    "country": "United States",
+    "title": "Perioperative pembrolizumab and radiotherapy",
+    "url": "https://www.fda.gov/drugs/cancer-approvals/fda-approves-neoadjuvant-and-adjuvant-pembrolizumab-resectable-locally-advanced-head-and-neck",
+    "summary": "The June 2025 FDA decision covers adults with resectable locally advanced head and neck squamous cell carcinoma and a qualifying PD-L1 CPS of at least 1. The studied pathway includes surgery and radiation with or without cisplatin.",
+    "limitations": "US regulatory context. Requires a validated biomarker test and specialist assessment. This is not a prescription.",
+    "kind": "treatment",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT11",
+    "country": "United States",
+    "title": "Historical nivolumab trial in recurrent or metastatic disease",
+    "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2016/125554s022lbl.pdf#page=51",
+    "summary": "The 2016 label describes research in recurrent or metastatic head and neck squamous cell carcinoma that progressed during or soon after platinum therapy.",
+    "limitations": "Historical label for study context only. Consult current local labeling and specialist guidance.",
+    "kind": "treatment",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT12",
+    "country": "United States",
+    "title": "Dental and oral complications during cancer care",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/mouth-throat/oral-complications-pdq",
+    "summary": "NCI describes mouth pain, dry mouth and infection risks during therapy, and considerations for dental procedures after head and neck radiotherapy.",
+    "limitations": "Symptoms have multiple causes and need appropriate assessment.",
+    "kind": "treatment",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  },
+  {
+    "id": "INT13",
+    "country": "India",
+    "title": "Buccal mucosa cancer treatment and recurrence",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/39559099/",
+    "summary": "An Indian retrospective study examined outcomes after surgery and postoperative treatment for cheek mucosa carcinoma, including cisplatin and fluorouracil schedules.",
+    "limitations": "Single-study regimens cannot establish a prescription. No dosing or automatic treatment recommendation is included.",
+    "kind": "treatment",
+    "access": "Public reference summary only. Source link for full text and usage terms."
+  }
+]

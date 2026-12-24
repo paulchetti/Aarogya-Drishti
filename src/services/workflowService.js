@@ -154,11 +154,13 @@ export async function createPrescription(payload) {
   return res.ok && res.data?.success ? res.data.prescription : null;
 }
 
-export async function requestPrescriptionRefill(id) {
-  const res = await apiRequest(`/workflow/prescriptions/${encodeURIComponent(id)}/refill`, {
-    method: 'POST',
+export async function submitMedicationEvent(id, payload) {
+  const route = payload.action === 'request' ? 'refill' : 'events';
+  const res = await apiRequest(`/workflow/prescriptions/${encodeURIComponent(id)}/${route}`, {
+    method: 'POST', body: payload,
   });
-  return res.ok && res.data?.success ? res.data : null;
+  if (!res.ok || !res.data?.success) throw new Error(res.data?.message || 'Unable to confirm this action. Refresh the order before retrying.');
+  return res.data;
 }
 
 /* ==========================================================================
@@ -418,11 +420,15 @@ export async function fetchClinicalChat({ channel = '', patientId = '' } = {}) {
   if (channel) params.set('channel', channel);
   if (patientId) params.set('patientId', patientId);
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await apiRequest(`/workflow/chat${qs}`);
-  return res.ok && res.data?.success ? res.data.messages || [] : [];
+  const res = await apiRequest(`/workflow/chat${qs}`, { timeoutMs: 10000 });
+  if (!res.ok || !res.data?.success || !Array.isArray(res.data.messages)) {
+    throw Object.assign(new Error(res.data?.message || 'Unable to refresh clinical chat.'), { status: res.status });
+  }
+  return res.data.messages;
 }
 
 export async function sendClinicalChatMessage({
+  requestId,
   channel = 'phc_doctor',
   patientId = '',
   patientName = '',
@@ -433,7 +439,8 @@ export async function sendClinicalChatMessage({
 }) {
   const res = await apiRequest('/workflow/chat', {
     method: 'POST',
-    body: { channel, patientId, patientName, recipientId, recipientRole, recipientName, message },
+    timeoutMs: 10000,
+    body: { requestId, channel, patientId, patientName, recipientId, recipientRole, recipientName, message },
   });
   if (res.ok && res.data?.success) return res.data;
   return {

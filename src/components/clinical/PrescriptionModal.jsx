@@ -1,30 +1,12 @@
 import React from 'react';
-import { FileText, Printer, Download, CheckCircle2, ShieldCheck, HeartPulse } from 'lucide-react';
+import { FileText, Printer, HeartPulse } from 'lucide-react';
 
-export default function PrescriptionModal({ rx, patient, currentUser = null, onClose }) {
-  if (!rx && !patient) return null;
-
-  const currentPatient = patient || {
-    name: rx?.patientName || 'Registered Citizen',
-    age: rx?.age || 'Adult',
-    gender: rx?.gender || 'On File',
-    abhaId: rx?.patientId || 'ABHA Pending',
-    phone: 'On File'
-  };
-
-  const medicine = rx || {
-    medicine: 'Clinical Prescription Order',
-    dosage: 'As directed',
-    frequency: 'Daily',
-    timing: 'After meals',
-    prescribedBy: currentUser?.name || 'Attending Medical Officer',
-    specialty: currentUser?.specialty || 'Primary & Oncology Care',
-    startDate: new Date().toISOString().slice(0, 10),
-    duration: '14 days',
-    instructions: 'Follow attending clinician dosing schedule.',
-    refillsLeft: 1
-  };
-
+export default function PrescriptionModal({ rx, patient, onClose }) {
+  if (!rx?.id || !rx.patientId || (patient?.id && patient.id !== rx.patientId)) return null;
+  const currentPatient = patient?.id === rx.patientId ? patient : {};
+  const medicine = rx;
+  const missing = 'Not recorded';
+  const registration = /^(APMC-)?VERIFIED$/i.test(rx.prescriberRegId?.trim()) ? '' : rx.prescriberRegId;
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px' }}>
@@ -87,18 +69,18 @@ export default function PrescriptionModal({ rx, patient, currentUser = null, onC
                 <strong style={{ fontSize: '1.15rem', color: '#0b3d2f' }}>AAROGYA DRISHTI</strong>
               </div>
               <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>
-                Ayushman Bharat Certified Telehealth Network
+                Prescription {rx.id}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a' }}>
-                {medicine.prescribedBy || currentUser?.name || 'Attending Medical Officer'}
+                {medicine.prescribedBy || missing}
               </div>
               <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                Reg. No: {currentUser?.regId || 'APMC-VERIFIED'}
+                Reg. No: {registration || missing}
               </div>
               <div style={{ fontSize: '0.75rem', color: '#0d9488', fontWeight: 600 }}>
-                {medicine.specialty || 'General & Internal Medicine'}
+                {rx.status || missing}
               </div>
             </div>
           </div>
@@ -118,19 +100,19 @@ export default function PrescriptionModal({ rx, patient, currentUser = null, onC
           >
             <div>
               <span style={{ color: '#64748b' }}>Patient Name: </span>
-              <strong>{currentPatient.name}</strong>
+              <strong>{rx.patientName || currentPatient.name || missing}</strong>
             </div>
             <div>
               <span style={{ color: '#64748b' }}>Age / Gender: </span>
-              <strong>{currentPatient.age} / {currentPatient.gender || 'Male'}</strong>
+              <strong>{currentPatient.age ?? missing} / {currentPatient.gender || missing}</strong>
             </div>
             <div>
               <span style={{ color: '#64748b' }}>ABHA ID: </span>
-              <strong style={{ color: '#0d9488' }}>{currentPatient.abhaId}</strong>
+              <strong style={{ color: '#0d9488' }}>{currentPatient.abhaId || missing}</strong>
             </div>
             <div>
               <span style={{ color: '#64748b' }}>Date Issued: </span>
-              <strong>{medicine.startDate || 'Today'}</strong>
+              <strong>{medicine.createdAt?.slice(0, 10) || missing}</strong>
             </div>
           </div>
 
@@ -150,51 +132,32 @@ export default function PrescriptionModal({ rx, patient, currentUser = null, onC
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ fontSize: '1.05rem', color: '#0f172a' }}>
-                  {medicine.medicine}
+                  {medicine.medicationName || missing} • Strength {medicine.strength || missing}
                 </strong>
                 <span style={{ background: '#e0f2fe', color: '#0369a1', fontWeight: 700, padding: '3px 10px', borderRadius: '12px', fontSize: '0.78rem' }}>
-                  {medicine.dosage}
+                  {medicine.dosage || missing} • Route {medicine.route || missing}
                 </span>
               </div>
 
               <div style={{ margin: '8px 0', fontSize: '0.86rem', color: '#334155' }}>
-                <strong>Frequency:</strong> {medicine.frequency} ({medicine.timing})
+                <strong>Frequency:</strong> {medicine.frequency || missing} • Starts {medicine.startDate || missing}
               </div>
 
               <div style={{ fontSize: '0.84rem', color: '#475569', background: '#ffffff', padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <strong>Clinical Instructions:</strong> {medicine.instructions}
+                <strong>Clinical Instructions:</strong> {medicine.instructions || missing}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px', fontSize: '0.8rem', color: '#64748b' }}>
-                <span>Duration: <strong>{medicine.duration || '30 days'}</strong></span>
-                <span>Refills Authorized: <strong>{medicine.refillsLeft ?? 2} remaining</strong></span>
+                <span>Duration: <strong>{medicine.duration || missing}</strong></span>
+                <span>Refills remaining: <strong>{medicine.refillsRemaining ?? missing}</strong></span>
               </div>
             </div>
           </div>
 
-          {/* Doctor Signature & Security QR */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'flex-end',
-              borderTop: '1px dashed #cbd5e1',
-              paddingTop: '18px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#166534', fontSize: '0.78rem', fontWeight: 600 }}>
-              <ShieldCheck size={20} color="#16a34a" />
-              <span>Cryptographically Signed via ABDM Health Locker</span>
-            </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontFamily: 'Brush Script MT, cursive', fontSize: '1.5rem', color: '#0b3d2f' }}>
-                {medicine.prescribedBy || currentUser?.name || 'Medical Officer'}
-              </div>
-              <div style={{ borderTop: '1px solid #94a3b8', fontSize: '0.75rem', color: '#475569', paddingTop: '4px' }}>
-                Authorized Medical Practitioner
-              </div>
-            </div>
-          </div>
+          {(!registration || !rx.prescribedBy || !rx.dosage || !rx.frequency || !rx.duration ||
+            !rx.instructions || !rx.startDate || !rx.route || !rx.strength || !rx.medicationName) && (
+            <p role="alert">Incomplete order. Confirm missing details with the prescriber.</p>
+          )}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '20px' }}>

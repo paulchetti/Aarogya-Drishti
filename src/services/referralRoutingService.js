@@ -1539,34 +1539,22 @@ export function registerPatient(patientFormData) {
     name: patientFormData.name || 'Citizen Patient',
     dob: patientFormData.dob || patientFormData.dateOfBirth || '',
     nameTe: patientFormData.nameTe || patientFormData.name || 'పౌరుడు',
-    ageSex: `${patientFormData.age || 40} / ${patientFormData.gender === 'Female' || patientFormData.sex === 'Female' ? 'F' : 'M'}`,
-    age: parseInt(patientFormData.age || 40, 10),
-    gender: patientFormData.gender || patientFormData.sex || 'Male',
-    contact: patientFormData.contact || '+91 90000 00000',
-    guardian: patientFormData.guardian || patientFormData.guardianName || 'Family Head',
-    // Aadhaar is NOT mandatory; generate ABHA if not provided
-    abhaId: patientFormData.abhaId || `14-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
+    ageSex: [patientFormData.age,patientFormData.gender || patientFormData.sex].filter(v=>v!=null && v!=='').join(' / '),
+    age: patientFormData.age === '' || patientFormData.age == null ? null : Number(patientFormData.age),
+    gender: patientFormData.gender || patientFormData.sex || '',
+    contact: patientFormData.contact || patientFormData.phone || '',
+    email: patientFormData.email || '',
+    guardian: patientFormData.guardian || patientFormData.guardianName || '',
+    abhaId: patientFormData.abhaId || '',
+    phcId: patientFormData.phcId,
     mandal: patientFormData.mandal || 'G. Madugula',
     village: patientFormData.village || 'G. Madugula',
     panchayat: routing.panchayat,
     assignedAnm: routing.anm,
     assignedPhc: routing.phc,
-    // Exposure History
-    exposureHistory: patientFormData.exposureHistory || [
-      { type: 'tobacco_chewing', label: 'Chewing Tobacco / Gutkha', durationYears: 5, frequency: 'Daily', active: true },
-    ],
-    // Symptoms & Duration
-    symptoms: patientFormData.symptoms || [
-      { type: 'ulcer', label: 'Oral mucosal alteration', durationWeeks: 2, severity: 'Mild' },
-    ],
-    // Explicit Consent Records
-    consents: patientFormData.consents || {
-      examinationConsent: true,
-      imagingConsent: true,
-      teleconsultConsent: true,
-      dataProcessingConsent: true,
-      timestamp: new Date().toISOString(),
-    },
+    exposureHistory: patientFormData.exposureHistory || [],
+    symptoms: patientFormData.symptoms || [],
+    consents: patientFormData.consents || {},
     status: 'phc_triage',
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Today, Just now',
@@ -1583,7 +1571,7 @@ export function registerPatient(patientFormData) {
     investigations: [],
     navigation: {
       assignedNavigator: `ASHA ${routing.anm?.name?.split(',')[0] || 'Worker'}`,
-      contactAttempts: [{ date: 'Today, Registration', type: 'Intake Completed', outcome: 'Consent and health record captured' }],
+      contactAttempts: [{ date: 'Today, Registration', type: 'Intake Completed', outcome: 'Registration recorded' }],
       transportAssistance: 'Eligible for ITDA Travel Subsidy',
       remindersSent: 0,
     },
@@ -1592,7 +1580,7 @@ export function registerPatient(patientFormData) {
         date: 'Today, Just now',
         actor: patientFormData.actor || 'ANM / PHC Intake Officer',
         action: 'Patient Registration & Medical History Completed',
-        details: `Recorded epidemiological exposures, consent agreements, and assigned to ${routing.phc.name}.`,
+        details: `Registered and assigned to ${routing.phc.name}.`,
       },
     ],
   };

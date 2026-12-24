@@ -1,3 +1,4 @@
+import { apiRequest } from '../../services/apiClient';
 import React, { useState, useEffect } from 'react';
 import {
   Activity,
@@ -27,6 +28,8 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [formError, setFormError] = useState('');
+  const [patients, setPatients] = useState([]);
+  const [saving, setSaving] = useState(false);
   const [screenings, setScreenings] = useState([]);
 
   const showNotification = (msg) => {
@@ -37,7 +40,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
   const loadScreenings = async () => {
     try {
       const rows = await fetchNcdScreenings();
-      const mapped = (rows || []).map((r) => {
+      const mapped = (rows || []).filter((r) => r.patientId).map((r) => {
         const sys = Number(r.bpSystolic) || 120;
         const dia = Number(r.bpDiastolic) || 80;
         const sugar = Number(r.bloodSugar) || 110;
@@ -51,16 +54,16 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
 
         return {
           id: r.id,
+          patientId: r.patientId,
           name: r.citizenName,
           age: r.age,
           gender: r.gender,
-          hamlet: `${r.village || 'G. Madugula'} (${r.mandal || 'Paderu'})`,
-          abhaId: r.abhaId || r.id,
+          hamlet: [r.village, r.mandal].filter(Boolean).join(', ') || 'Location unknown',
+          abhaId: r.abhaId || '',
           bp: `${sys}/${dia}`,
           bpStatus,
           bloodSugar: sugar,
           sugarStatus,
-          spo2: 98,
           oralScreening: r.oralLesionFlag ? (r.notes || 'Suspicious Oral Lesion Flagged') : (r.notes || 'Normal Mucosa'),
           riskLevel: normRisk,
           date: (r.createdAt || '').slice(0, 10) || 'Recorded',
@@ -77,88 +80,72 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
     loadScreenings();
   }, []);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    name: '',
-    age: '',
-    gender: 'Male',
-    hamlet: 'Paderu Ward 3 (Gondiguda)',
-    abhaId: '',
-    systolic: '',
-    diastolic: '',
-    bloodSugar: '',
-    spo2: '98',
-    pulse: '76',
-    oralCavity: 'Normal Mucosa',
-    tobaccoUse: 'No',
-    complaints: ''
-  });
+  const emptyForm = { patientId: '', systolic: '', diastolic: '', bloodSugar: '', oralCavity: '' };
+  const [formData, setFormData] = useState(emptyForm);
+
+  useEffect(() => {
+    if (!showAddForm) return;
+    let active = true;
+    setPatients([]);
+    setFormData(emptyForm);
+    setFormError('');
+    apiRequest('/workflow/anm/ncd-screenings?directory=1').then(({ ok, data }) => {
+      if (!active) return;
+      if (!ok || !data?.success) throw new Error();
+      setPatients(data.patients);
+      if (!data.patients.length) setFormError('No registered patients in your assigned area. Register the patient first.');
+    }).catch(() => {
+      if (active) setFormError('Could not load patient records. Reopen the form to retry.');
+    });
+    return () => { active = false; };
+  }, [showAddForm]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormError('');
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...(name === 'patientId' ? emptyForm : prev), [name]: value }));
   };
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.age || !formData.systolic || !formData.diastolic) {
-      setFormError('Please fill citizen name, age, and blood pressure readings.');
+    if (saving) return;
+    if (!patients.some((patient) => patient.id === formData.patientId)) {
+      setFormError('Choose a registered patient.');
       return;
     }
-
-    const oralFlag = formData.oralCavity !== 'Normal Mucosa';
+    setSaving(true);
     const created = await createNcdScreening({
-      citizenName: formData.name,
-      age: parseInt(formData.age, 10) || 40,
-      gender: formData.gender,
-      village: formData.hamlet,
-      mandal: 'Paderu',
-      abhaId: formData.abhaId || '',
-      bpSystolic: parseInt(formData.systolic, 10) || 120,
-      bpDiastolic: parseInt(formData.diastolic, 10) || 80,
-      bloodSugar: parseInt(formData.bloodSugar, 10) || 110,
-      oralLesionFlag: oralFlag,
-      notes: `${formData.oralCavity}${formData.complaints ? ` — ${formData.complaints}` : ''}`,
-    });
-
+      patientId: formData.patientId,
+      bpSystolic: Number(formData.systolic),
+      bpDiastolic: Number(formData.diastolic),
+      bloodSugar: Number(formData.bloodSugar),
+      oralLesionFlag: formData.oralCavity !== 'Normal Mucosa',
+      notes: formData.oralCavity,
+    }).catch(() => null);
+    setSaving(false);
     if (!created) {
-      setFormError('Failed to save NCD screening to server.');
+      setFormError('Could not save. Verify the patient record and measurements, then retry.');
       return;
     }
-
     setShowAddForm(false);
-    setFormData({
-      name: '',
-      age: '',
-      gender: 'Male',
-      hamlet: 'Paderu Ward 3 (Gondiguda)',
-      abhaId: '',
-      systolic: '',
-      diastolic: '',
-      bloodSugar: '',
-      spo2: '98',
-      pulse: '76',
-      oralCavity: 'Normal Mucosa',
-      tobaccoUse: 'No',
-      complaints: ''
-    });
-
     showNotification(`Saved screening for ${created.citizenName} (${created.riskLevel}) to SQLite.`);
     await loadScreenings();
   };
 
   const handleScheduleFollowup = async (sc) => {
-    await createFollowup({
-      patientName: sc.name,
-      village: sc.hamlet,
-      mandal: 'Paderu',
+    if (!sc.patientId) {
+      showNotification('This screening has no linked patient. Schedule outreach from the verified patient record in the directory.');
+      return;
+    }
+    const dueDate = new Date(Date.now() + 14 * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+    const task = await createFollowup({
+      patientId: sc.patientId,
       category: '14-Day NCD & BP/Sugar Recheck',
       priority: sc.riskLevel === 'MODERATE' ? 'High' : 'Moderate',
-      dueDate: 'In 14 Days',
+      dueDate,
       notes: `Baseline BP ${sc.bp}, Sugar ${sc.bloodSugar} mg/dL, Oral: ${sc.oralScreening}`,
     });
-    showNotification(`14-day follow-up scheduled in SQLite for ${sc.name}.`);
+    showNotification(task ? `Follow-up for ${sc.name} due ${dueDate}.` : 'Follow-up could not be saved. Check the patient record and retry.');
   };
 
   const filteredScreenings = screenings.filter((s) => {
@@ -381,7 +368,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
         </div>
 
         <button
-          onClick={() => setShowAddForm(!showAddForm)}
+          disabled={saving} onClick={() => setShowAddForm(!showAddForm)}
           style={{
             background: 'linear-gradient(100deg, #ff7a00, #f97316)',
             color: '#ffffff',
@@ -437,64 +424,23 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                Citizen Full Name *
-              </label>
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleInputChange}
-                placeholder="e.g. Somulu Korra"
-                required
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                Age *
-              </label>
-              <input
-                type="number"
-                name="age"
-                value={formData.age}
-                onChange={handleInputChange}
-                placeholder="Years"
-                required
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                Gender
+                Registered patient *
               </label>
               <select
-                name="gender"
-                value={formData.gender}
+                aria-label="Registered patient"
+                name="patientId"
+                required
+                disabled={saving}
+                value={formData.patientId}
                 onChange={handleInputChange}
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
               >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                Hamlet / Ward
-              </label>
-              <select
-                name="hamlet"
-                value={formData.hamlet}
-                onChange={handleInputChange}
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-              >
-                <option value="Paderu Ward 1 (Main Village)">Paderu Ward 1 (Main Village)</option>
-                <option value="Paderu Ward 2 (Pedaguda)">Paderu Ward 2 (Pedaguda)</option>
-                <option value="Paderu Ward 3 (Gondiguda)">Paderu Ward 3 (Gondiguda)</option>
-                <option value="Paderu Ward 4 (Tribal Settlement)">Paderu Ward 4 (Tribal Settlement)</option>
+                <option value="">Verify the patient ID before entering readings</option>
+                {patients.map((patient) => (
+                  <option key={patient.id} value={patient.id}>
+                    {patient.name} | {patient.id} | {patient.village} | {patient.dob || patient.ageSex}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -504,7 +450,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
               </label>
               <input
                 type="number"
-                name="systolic"
+                name="systolic" disabled={!formData.patientId || saving} min="1"
                 value={formData.systolic}
                 onChange={handleInputChange}
                 placeholder="e.g. 138"
@@ -519,7 +465,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
               </label>
               <input
                 type="number"
-                name="diastolic"
+                name="diastolic" disabled={!formData.patientId || saving} min="1"
                 value={formData.diastolic}
                 onChange={handleInputChange}
                 placeholder="e.g. 88"
@@ -530,11 +476,11 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                Blood Sugar (mg/dL)
+                Blood Sugar (mg/dL) *
               </label>
               <input
                 type="number"
-                name="bloodSugar"
+                name="bloodSugar" disabled={!formData.patientId || saving} min="1" required
                 value={formData.bloodSugar}
                 onChange={handleInputChange}
                 placeholder="Random Blood Sugar"
@@ -547,11 +493,12 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
                 Oral Cavity Examination (Cancer Screen)
               </label>
               <select
-                name="oralCavity"
+                name="oralCavity" disabled={!formData.patientId || saving} required aria-label="Oral examination"
                 value={formData.oralCavity}
                 onChange={handleInputChange}
                 style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
               >
+                <option value="">Select the observed finding</option>
                 <option value="Normal Mucosa">Normal Mucosa (No Lesion)</option>
                 <option value="Suspicious White Patch (Leukoplakia)">Suspicious White Patch (Leukoplakia)</option>
                 <option value="Red Patch (Erythroplakia)">Red Patch (Erythroplakia)</option>
@@ -564,7 +511,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
           <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
             <button
               type="button"
-              onClick={() => setShowAddForm(false)}
+              disabled={saving} onClick={() => setShowAddForm(false)}
               style={{
                 padding: '8px 18px',
                 borderRadius: '8px',
@@ -578,7 +525,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
               Cancel
             </button>
             <button
-              type="submit"
+              type="submit" disabled={!formData.patientId || saving}
               style={{
                 padding: '8px 22px',
                 borderRadius: '8px',
@@ -636,7 +583,7 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
                   <td style={{ padding: '12px 18px' }}>
                     <div style={{ fontWeight: 800, color: '#0f172a' }}>{sc.name}</div>
                     <div style={{ fontSize: '0.72rem', color: '#0284c7', fontFamily: 'monospace' }}>
-                      {sc.abhaId}
+                      {sc.patientId} | {sc.abhaId || 'ABHA unavailable'}
                     </div>
                   </td>
                   <td style={{ padding: '12px 18px', color: '#475569' }}>
@@ -705,12 +652,13 @@ export default function ANMNCDScreeningView({ onStartTeleconsult }) {
                       <button
                         onClick={() =>
                           onStartTeleconsult({
+                            id: sc.patientId,
                             name: sc.name,
                             age: sc.age,
                             gender: sc.gender,
                             abhaId: sc.abhaId,
                             complaint: `High Risk NCD: BP ${sc.bp}, Sugar ${sc.bloodSugar}, Oral: ${sc.oralScreening}`,
-                            vitals: { bp: sc.bp, sugar: sc.bloodSugar, spo2: sc.spo2 }
+                            vitals: { bp: sc.bp, sugar: sc.bloodSugar }
                           })
                         }
                         style={{

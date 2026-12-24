@@ -173,6 +173,41 @@ There is no lint script configured in `package.json`.
 - When a previously verified session loses connectivity, queued actions remain on that browser and are retried with backoff when it reconnects. The dashboard reports pending, synced, or failed queue state. Do not rely on offline queueing for urgent care or time-sensitive actions.
 - Automated tests use mocked API responses and do not call healthcare providers or submit patient data.
 
+## Private Docker trial
+
+Use fictional records and sample photos only. This build displays test codes, enables demo access, and runs one API writer with SQLite and uploads in the Compose volume `aarogya-trial_records`. It has no cloud persistence or AI provider key. A real Aadhaar card cannot be used. Citizen registration offers a fictional field preview. Use a dedicated browser profile to isolate browser-side records.
+
+```powershell
+# Generate once on a new machine. Keep this file private.
+node -e "require('fs').writeFileSync('.env.trial.local','TRIAL_AUTH_SECRET='+require('crypto').randomBytes(40).toString('hex')+'\n',{flag:'wx'})"
+docker compose --env-file .env.trial.local -f compose.trial.yaml up -d --build --wait
+node server/trial.check.mjs
+# Stop while preserving the trial volume
+docker compose --env-file .env.trial.local -f compose.trial.yaml stop
+```
+
+Open http://127.0.0.1:4187 while running. The smoke test creates one fictional account per run. Keep this port on loopback, including on a future KVM 2 host. Check free memory, disk, existing ports and Compose project names before moving. Generate a new secret there and use SSH forwarding for private evaluation. Keep existing projects, proxy settings and volumes separate.
+
+### Local release rehearsal
+
+From the project root, run each command only if the preceding one succeeded. Builds may download packages. The disposable tests run offline, without mounts, real credentials or a published port.
+
+```powershell
+docker build --target checks -t aarogya-local-checks .
+docker run --rm --network none --cpus 2 --memory 2g aarogya-local-checks
+docker build -t aarogya-local-release .
+docker run --rm --network none --cpus 0.75 --memory 768m aarogya-local-release node server/release.check.mjs
+```
+
+The release check creates one fictional doctor in memory. A pass requires unconfigured OTP, Aadhaar and AI to return unavailable. Replace these expectations with provider sandbox tests when integrations are connected. The concurrency check reads an empty patient list. Repeat with representative synthetic records, uploads, concurrent updates and offline resubmissions before estimating capacity.
+
+### Before public access
+
+- Use a fresh production database and storage with no trial accounts or snapshots. Set a random AUTH_SECRET of at least 32 characters and explicit ALLOWED_ORIGINS. Leave SYNTHETIC_TRIAL and ENABLE_DEMO_MODE off. Existing seeds are not removed automatically. Provision staff separately. Production citizen OTP and password recovery return 503 until a delivery service replaces the demo flow.
+- Integrate an approved Aadhaar provider and implement server-side assertion validation, replay protection and verified account linking before enabling the adapter. Keep manual enrollment. Confirm scope and retention for any authorized sharing. Never use a QR alone to sign in.
+- Audit staff permissions, patient matching by phone/email, sample vitals, offline caches, deletion, consent and clinical oversight. Validate cropped and full photos independently. Keep a human review step.
+- Measure peak concurrent writes, upload size, latency, CPU, memory and disk under synthetic load. Test encrypted backup restoration of the database and media together. Before adding API replicas, move transactions to a shared database such as PostgreSQL, images to private object storage and rate limits to a shared store. The existing Supabase snapshot does not coordinate writers.
+
 ## Production build and deployment
 
 Build and run the single-server deployment locally:

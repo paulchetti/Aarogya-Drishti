@@ -1,0 +1,92 @@
+[
+  {
+    "id": "SURV01",
+    "title": "Surveillance after oral cavity or oropharyngeal cancer",
+    "url": "https://www.cancer.org/cancer/types/oral-cavity-and-oropharyngeal-cancer/after-treatment.html",
+    "summary": "The guide covers ongoing examinations, late effects and concerns about cancer returning after treatment.",
+    "access": "Public American Cancer Society guidance.",
+    "limitations": "Oral cavity and oropharyngeal disease have different follow-up considerations.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV02",
+    "title": "Cancer rehabilitation team roles",
+    "url": "https://www.cancer.org/cancer/supportive-care/what-is-cancer-rehabilitation.html",
+    "summary": "Rehabilitation can involve physical therapists, speech therapists and clinicians specializing in swelling after treatment.",
+    "access": "Public American Cancer Society guidance.",
+    "limitations": "The team depends on individual functional needs.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV03",
+    "title": "Planning follow-up after cancer treatment",
+    "url": "https://www.cancer.org/cancer/survivorship/importance-of-follow-up-care.html",
+    "summary": "A survivorship plan can help patients and clinicians organize future visits and keep track of treatment effects.",
+    "access": "Public American Cancer Society guidance.",
+    "limitations": "General guidance does not set an oral cancer surveillance schedule.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV05",
+    "title": "Dental assessment before head and neck radiotherapy",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/mouth-throat/oral-complications-hp-pdq",
+    "summary": "The professional PDQ discusses how dental status and planned radiation exposure inform dental evaluation and care planning.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "A specialist must assess the person and treatment field before deciding on extractions.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV06",
+    "title": "Mouth soreness and hydration during cancer therapy",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/mouth-throat",
+    "summary": "Pain or other oral problems that limit drinking and eating can contribute to dehydration and inadequate nutrition.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "Symptoms alone cannot distinguish treatment toxicity from infection.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV07",
+    "title": "Monitoring weight changes during treatment",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/appetite-loss",
+    "summary": "Persistent difficulty eating and weight loss warrant assessment of contributory symptoms and nutritional needs.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "Weight change alone cannot identify a cause or determine feeding access.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV08",
+    "title": "Nutrition support when eating is difficult",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/nutrition",
+    "summary": "The treatment team can review barriers to eating and discuss additional nutrition support when ordinary intake is insufficient.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "General nutrition information cannot determine swallowing safety.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV09",
+    "title": "Lymphedema after cancer treatment",
+    "url": "https://www.cancer.gov/about-cancer/treatment/side-effects/lymphedema",
+    "summary": "This overview describes fluid accumulation after lymphatic damage and how clinicians assess and manage symptoms.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "New head or neck swelling has multiple possible causes.",
+    "clinicalUse": false,
+    "training": false
+  },
+  {
+    "id": "SURV10",
+    "title": "Reconstruction and recovery after head and neck cancer",
+    "url": "https://www.cancer.gov/types/head-and-neck/head-neck-fact-sheet",
+    "summary": "Oral cavity surgery may require reconstruction of bone or soft tissue alongside rehabilitation for speech and eating.",
+    "access": "Public US National Cancer Institute reference.",
+    "limitations": "Possible rehabilitation services vary with tumor site and treatment.",
+    "clinicalUse": false,
+    "training": false
+  }
+]

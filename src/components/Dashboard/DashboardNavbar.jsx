@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { BellIcon } from '../Icons';
+import WorkflowPanel from '../clinical/WorkflowPanel';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   fetchIncomingCallInvites,
@@ -151,6 +152,7 @@ export default function DashboardNavbar({
 
       {/* Right side actions */}
       <div className="dash-top-actions">
+        {dashboardTitle !== 'System Settings & Security' && <WorkflowPanel/>}
         {/* Language Switcher Button (One-Touch Telugu ⇄ English) */}
         <button
           type="button"

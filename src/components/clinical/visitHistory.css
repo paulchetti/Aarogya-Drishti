@@ -1,0 +1,8 @@
+.visit-history { color:#234153; margin-bottom:24px; font-size:14px; overflow-wrap:anywhere; }
+.visit-history article { border-left:3px solid #168577; padding:12px 16px; margin-top:14px; background:#f3f9f8; }
+.visit-history article p { white-space:pre-wrap; margin:6px 0; }
+.visit-history fieldset { display:grid; gap:12px; min-width:0; border:1px solid #d4e4e3; padding:16px; border-radius:10px; }
+.visit-history :is(textarea,select,input[type=date]) { box-sizing:border-box; width:100%; display:block; border:1px solid #9db5be; border-radius:6px; padding:9px; margin-top:5px; font:inherit; }
+.visit-history button { background:#086c62; color:white; border:0; padding:10px 14px; border-radius:7px; cursor:pointer; margin:4px; }
+.visit-history button + button { background:#475569; }
+.visit-history [role=alert] { color:#ae2424; }
