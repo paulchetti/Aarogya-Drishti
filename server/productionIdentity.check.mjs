@@ -36,6 +36,7 @@ test('production identity, bootstrap and email delivery', async t => {
       body:JSON.stringify(body)});
     assert.equal(res.status,status,path);
     const result = await res.json();
+    if (result.issuedTempPassword) assert.match(res.headers.get('cache-control'), /no-store/);
     assert.equal(result.demoOtp,undefined);
     return result;
   };
@@ -63,6 +64,18 @@ test('production identity, bootstrap and email delivery', async t => {
   assert.equal(provisionPhcRoster(db),0);
   const pending=(await api('/admin/employees',200,undefined,admin.token)).employees.filter(e=>e.status==='Pending');
   assert.equal(pending.length,70);
+  const issued = new Set();
+  const checkIssued = async (response, supplied) => {
+    const {employee,issuedTempPassword} = response;
+    assert.equal(employee.mustChangePassword,true);
+    assert.ok(typeof issuedTempPassword === 'string' && issuedTempPassword.length >= 16);
+    assert.ok(issuedTempPassword !== supplied && !issued.has(issuedTempPassword));
+    issued.add(issuedTempPassword);
+    const challenge = await api('/auth/login',200,{username:employee.username,password:issuedTempPassword});
+    assert.equal(challenge.requirePasswordChange,true);
+    assert.equal(challenge.token,undefined);
+  };
+  await api('/admin/employees/EMP-SYS-001/reset-password',404,{},admin.token);
   for(const designation of ['anm','phc_officer']){
     const slot=pending.find(e=>e.designation===designation && e.facility.includes('Tajangi'));
     assert.ok(slot);
@@ -74,10 +87,29 @@ test('production identity, bootstrap and email delivery', async t => {
     const created=await api('/admin/employees',201,assignment,admin.token);
     assert.equal(created.employee.id,slot.id);
     assert.equal(created.employee.status,'Active');
-    assert.equal(created.employee.mustChangePassword,true);
+    await checkIssued(created,assignment.password);
     await api('/admin/employees',409,assignment,admin.token);
     assert.equal(provisionPhcRoster(db),0);
   }
+  const staff = {name:'Local test employee',username:'sysadmin.asr.isolated',designation:'system_admin',mustChangePassword:false};
+  const created = await api('/admin/employees',201,staff,admin.token);
+  await checkIssued(created);
+  const personal = randomUUID();
+  const staffLogin = await api('/auth/complete-first-login',200,{
+    username:staff.username,currentPassword:created.issuedTempPassword,newPassword:personal,
+  });
+  await api('/auth/session',200,undefined,staffLogin.token);
+  const resetPath = '/admin/employees/'+created.employee.id+'/reset-password';
+  for (let i=0; i<2; i++) {
+    const reset = await api(resetPath,200,{customPassword:personal},admin.token);
+    await checkIssued(reset,personal);
+    assert.ok(reset.temporaryPassword === reset.issuedTempPassword);
+  }
+  await api('/auth/session',401,undefined,staffLogin.token);
+  await api('/auth/session',200,undefined,admin.token);
+  await api('/auth/login',401,{username:staff.username,password:personal});
+  const directory = await api('/admin/employees',200,undefined,admin.token);
+  for (const secret of issued) assert.ok(!JSON.stringify(directory).includes(secret));
   await api('/auth/complete-first-login',401,{username,currentPassword:newPassword,newPassword:password});
   await api('/auth/login',401,{username,password});
   await api('/auth/login',200,{username,password:newPassword});

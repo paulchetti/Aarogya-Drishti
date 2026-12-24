@@ -176,6 +176,12 @@ export default function SystemAdminDashboard({
   const [empFormError, setEmpFormError] = useState('');
   const [empFormSuccess, setEmpFormSuccess] = useState('');
   const [recentlyCreated, setRecentlyCreated] = useState(null);
+  const productionStaff = import.meta.env.PROD && import.meta.env.VITE_SYNTHETIC_TRIAL !== '1';
+  const issuing = React.useRef(false);
+  const credentialBanner = React.useRef(null);
+  useEffect(() => {
+    if (recentlyCreated) credentialBanner.current?.focus();
+  }, [recentlyCreated]);
   const [assignment, setAssignment] = useState(null);
   const employeeNameInput = React.useRef(null);
   useEffect(() => {
@@ -381,7 +387,8 @@ export default function SystemAdminDashboard({
   };
 
   const closeProvisioning = () => {
-    if (assignment) prepareAssignment();
+    if (issuing.current) return;
+    prepareAssignment();
     setIsIAMModalOpen(false);
   };
 
@@ -482,38 +489,41 @@ export default function SystemAdminDashboard({
 
   const [pendingRevokeEmp, setPendingRevokeEmp] = useState(null);
 
-  const handleCopy = (text, id, label = 'Copied') => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+  const handleCopy = async (text, id, label = 'Account detail') => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      onToast?.('Clipboard unavailable. Copy the details manually before dismissing.');
+      return;
     }
     setCopiedId(id);
-    if (onToast) onToast(`📋 ${label}: ${text}`);
+    if (onToast) onToast(label + ' copied.');
     setTimeout(() => setCopiedId(''), 2500);
   };
 
   const handleCopyCredentials = (emp, plainPwd = '') => {
     const pwdLine = plainPwd ? `\nTemporary Password: ${plainPwd}` : '\nPassword: [Password hidden — Use Reset Password to issue a one-time temp code]';
     const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}${pwdLine}\nGmail (OTP Recovery): ${emp.email || 'N/A'}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
-    setCopiedId(`full-${emp.id}`);
-    if (onToast) onToast(`📋 Copied account summary for ${emp.name}`);
-    setTimeout(() => setCopiedId(''), 2500);
+    return handleCopy(text, `full-${emp.id}`, 'Account summary');
   };
 
   const handleResetEmployeePassword = async (emp) => {
-    const res = await resetEmployeePasswordAsync(emp.id, { forceChange: true });
+    if (issuing.current) return;
+    issuing.current = true;
+    const res = await resetEmployeePasswordAsync(emp.id, { forceChange: true })
+      .finally(() => { issuing.current = false; });
     if (!res.success) {
       if (onToast) onToast(res.message);
       return;
     }
 
     setEmployees(getEmployees());
+    setIsIAMModalOpen(true);
     setRecentlyCreated({
-      ...res.employee,
-      temporaryPassword: res.temporaryPassword,
-      bannerTitle: 'Temporary Password Reset Issued (Server PBKDF2 Re-Hashed)!',
+      ...(res.employee || emp),
+      mustChangePassword: true,
+      temporaryPassword: res.issuedTempPassword || res.temporaryPassword,
+      bannerTitle: 'Temporary password reset issued.',
     });
 
     await refreshAuditLogsFromServer();
@@ -563,11 +573,13 @@ export default function SystemAdminDashboard({
       setEmpFormError('Please enter a unique departmental username');
       return;
     }
-    if (!empPassword.trim() || empPassword.trim().length < 16) {
+    if (!productionStaff && empPassword.trim().length < 16) {
       setEmpFormError('Temporary password must be at least 16 characters');
       return;
     }
 
+    if (issuing.current) return;
+    issuing.current = true;
     const res = await createEmployeeAsync({
       designation: empDepartment,
       name: empName,
@@ -579,8 +591,8 @@ export default function SystemAdminDashboard({
       password: empPassword,
       phone: empPhone,
       email: empEmail,
-      mustChangePassword: empMustChangePassword,
-    });
+      mustChangePassword: productionStaff || empMustChangePassword,
+    }).finally(() => { issuing.current = false; });
 
     if (!res.success) {
       setEmpFormError(res.message);
@@ -612,7 +624,7 @@ export default function SystemAdminDashboard({
     setEmpUsername(nextUser);
     setEmpPhone('');
     setEmpEmail('');
-    handleAutoGeneratePassword();
+    if (!productionStaff) handleAutoGeneratePassword();
   };
 
   // 3. Run Real Live Server & DB Diagnostics Benchmark
@@ -978,21 +990,7 @@ export default function SystemAdminDashboard({
                               </span>
                               {emp.status !== 'Pending' && <button
                                 type="button"
-                                onClick={async () => {
-                                  const resetRes = await resetEmployeePasswordAsync(emp.id);
-                                  if (resetRes?.success) {
-                                    setEmployees(getEmployees());
-                                    setRecentlyCreated({
-                                      ...(resetRes.employee || emp),
-                                      temporaryPassword: resetRes.temporaryPassword,
-                                      bannerTitle: 'Temporary Password Reset Issued!',
-                                    });
-                                    await refreshAuditLogsFromServer();
-                                    if (onToast) onToast(`Temporary password issued for ${emp.username}: ${resetRes.temporaryPassword}`);
-                                  } else if (onToast) {
-                                    onToast(resetRes?.message || 'Unable to reset temporary password.');
-                                  }
-                                }}
+                                onClick={() => handleResetEmployeePassword(emp)}
                                 style={{ background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: '6px', cursor: 'pointer', color: '#92400e', padding: '2px 7px', fontSize: '0.7rem', fontWeight: 700 }}
                                 title="Issue temporary password reset"
                               >
@@ -1294,7 +1292,7 @@ export default function SystemAdminDashboard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Recently Provisioned / Reset Temporary Password One-Time Alert */}
               {recentlyCreated && (
-                <div
+                <div ref={credentialBanner} tabIndex={-1}
                   style={{
                     background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
                     border: '1.5px solid #86efac',
@@ -1424,7 +1422,7 @@ export default function SystemAdminDashboard({
                       {assignment ? `Assign ${assignment.username}` : 'Provision employee login'}
                     </h4>
                     <p style={{ margin: '2px 0 0 0', fontSize: '0.76rem', color: '#64748b' }}>
-                      {assignment ? 'Enter the assigned employee’s full name and temporary credentials.' : 'Each department has a distinct username format.'}
+                      {productionStaff ? 'The temporary password appears once after saving.' : assignment ? 'Enter the assigned employee’s full name and temporary credentials.' : 'Each department has a distinct username format.'}
                     </p>
                     {assignment && <button type="button" onClick={() => prepareAssignment()}>Cancel assignment</button>}
                   </div>
@@ -1644,7 +1642,9 @@ export default function SystemAdminDashboard({
                       </div>
                     </div>
 
-                    {/* Password Column */}
+                    {productionStaff ? (
+                      <p>A unique temporary password will be issued automatically. The employee must change it on first sign-in.</p>
+                    ) : (
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                         <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#0f172a' }}>
@@ -1742,6 +1742,7 @@ export default function SystemAdminDashboard({
                         <span>Require employee to set a personal password on first login (Recommended)</span>
                       </label>
                     </div>
+                    )}
                   </div>
                 </div>
 

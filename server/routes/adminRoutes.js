@@ -13,6 +13,7 @@ import {
 } from '../db.js';
 import { getClientIp, requireAuth, requireRole } from '../authMiddleware.js';
 import { hashStaffPassword as hashPassword, reservedEmployee } from '../identityPolicy.js';
+import { synthetic } from '../runtimeMode.js';
 import {
   DEPARTMENT_CONFIGS,
   generateStrongPassword,
@@ -54,7 +55,7 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
   if (!name.trim()) {
     return res.status(400).json({ success: false, message: 'Employee Full Name is required.' });
   }
-  if (!password || password.trim().length < 16) {
+  if (synthetic && (!password || password.trim().length < 16)) {
     return res.status(400).json({ success: false, message: 'Temporary password must be at least 16 characters.' });
   }
 
@@ -80,7 +81,8 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
 
   const deptCfg = DEPARTMENT_CONFIGS[designation];
   const newId = existing?.id ?? ('EMP-' + crypto.randomUUID());
-  const cleanPwd = password.trim();
+  // Production never accepts a reusable password chosen by the provisioning client.
+  const cleanPwd = synthetic ? password.trim() : generateStrongPassword();
   const passwordHash = hashPassword(cleanPwd);
   const finalFacility = facility?.trim() || `${mandal} ${deptCfg.defaultFacilitySuffix}`;
   const finalRegId = regId?.trim() || '';
@@ -117,7 +119,7 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
     name.trim(),
     cleanUsername,
     passwordHash,
-    mustChangePassword ? 1 : 0,
+    (!synthetic || mustChangePassword) ? 1 : 0,
     mandal,
     finalFacility,
     finalRegId,
@@ -139,6 +141,7 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
     statusClass: 'normal',
   });
 
+  res.set('Cache-Control', 'no-store');
   return res.status(201).json({
     success: true,
     employee: mapEmployeeRow(createdRow, false),
@@ -177,7 +180,7 @@ router.post('/admin/employees/:id/reset-password', requireRole('system_admin'), 
   if (!row || reservedEmployee(row)) return res.status(404).json({ success: false, message: 'Employee not found' });
 
   if (row.status === 'Pending') return res.status(409).json({success:false,message:'Assign a staff member first.'});
-  const tempPwd = req.body?.customPassword?.trim() || generateStrongPassword();
+  const tempPwd = (synthetic && req.body?.customPassword?.trim()) || generateStrongPassword();
   if (tempPwd.length < 16) {
     return res.status(400).json({ success: false, message: 'Temporary password must be at least 16 characters.' });
   }
@@ -201,9 +204,11 @@ router.post('/admin/employees/:id/reset-password', requireRole('system_admin'), 
     statusClass: 'follow-up',
   });
 
+  res.set('Cache-Control', 'no-store');
   return res.json({
     success: true,
     employee: mapEmployeeRow(updated, false),
+    issuedTempPassword: tempPwd,
     temporaryPassword: tempPwd,
     message: `Temporary password issued for ${row.username}.`,
   });

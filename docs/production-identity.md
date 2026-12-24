@@ -21,9 +21,13 @@ Before switching traffic, validate the deployment against an isolated staging da
 
 At production startup the server reserves one medical officer and one ANM username per PHC in the [facility roster](pending-phc-staff.csv). Pending rows have no working password. Startup preserves assigned staff and rejects conflicting facility mappings. Removing a reserved row makes its username available for reservation again at startup. Suspend an assigned employee to retain the account history.
 
-In the system administrator employee list choose **Assign** for the matching PHC and role. Confirm the individual and posting against the facility's records before entering their name, work details and a unique temporary password. Deliver that password privately to that individual. A password change is required on first login. Never share a login among staff or reuse a former employee's account for a replacement. Create additional named accounts for additional staff.
+In **Staff User Accounts**, choose **Assign** for the matching PHC and role. Confirm the person's identity, posting and work contact against the facility's records. Leave an unverified position pending. Use a new named account for a replacement or additional employee.
 
-Use [the blank roster](staff-onboarding-template.csv) as a checklist for the System Administrator form. There is no bulk import. Keep completed copies outside the repository. The server requires a designation, name, unique username and a temporary password of at least 16 characters. Generate the password separately during provisioning. Never enter passwords in the roster. Set `mustChangePassword` to `true` and verify the exact mandal and facility for each PHC and ANM. Enter a verified work email only. Use `subSpecialty` for specialists.
+Use [the blank roster](staff-onboarding-template.csv) as a checklist. Keep completed copies outside the repository. Record the designation, name, unique username, mandal, facility and verified work email. Use `subSpecialty` for specialists. Keep passwords out of the roster.
+
+In production, the server generates a new random temporary password on each creation, assignment or reset. It ignores client password overrides and always requires a change on first sign-in. Give only the password from the one-time result panel to the verified recipient through an approved private channel. If that value is lost, reset just that account. A reset revokes the recipient's existing sessions.
+
+Staff select their designation and sign in using the assigned username. They choose a different personal password of at least 16 characters before a session is issued. If an old page still shows a demo guide, open `/latest.html` on the staff website. Preserve pending submissions and local browser data.
 
 | Designation | Username prefix |
 | --- | --- |

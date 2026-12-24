@@ -357,7 +357,7 @@ function sanitizeAndMigrateEmployee(emp) {
  */
 export function sanitizeEmployeePublicProfile(emp) {
   if (!emp) return null;
-  const { passwordHash, password, ...safeUser } = emp;
+  const { passwordHash, password_hash, password, issuedTempPassword, temporaryPassword, ...safeUser } = emp;
   return safeUser;
 }
 
@@ -955,14 +955,17 @@ export async function verifyEmployeePasswordResetOtpAsync(identifier, otp, newPa
 export async function fetchEmployeesFromServer() {
   const res = await apiRequest('/admin/employees');
   if (res.ok && res.data?.success && Array.isArray(res.data.employees)) {
-    saveEmployees(res.data.employees);
-    return res.data.employees;
+    const employees = res.data.employees.map(sanitizeEmployeePublicProfile);
+    saveEmployees(employees);
+    return employees;
   }
   return getEmployees();
 }
 
 export async function createEmployeeAsync(data) {
-  const res = await apiRequest('/admin/employees', { method: 'POST', body: data });
+  // Older API versions require a password. Only display the credential the server issues.
+  const body = productionAuth ? { ...data, password: generateStrongPassword(), mustChangePassword: true } : data;
+  const res = await apiRequest('/admin/employees', { method: 'POST', body });
   if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return createEmployee(data);
@@ -970,7 +973,10 @@ export async function createEmployeeAsync(data) {
   if (!res.ok || !res.data?.success) {
     return { success: false, message: res.data?.message || 'Failed to provision employee.' };
   }
-  await fetchEmployeesFromServer();
+  if (productionAuth && !res.data.issuedTempPassword) {
+    return {success:false, message:'Account saved but no temporary password returned. Refresh the directory and issue a reset.'};
+  }
+  await fetchEmployeesFromServer().catch(() => {});
   return res.data;
 }
 
@@ -990,7 +996,7 @@ export async function toggleEmployeeStatusAsync(id) {
 export async function resetEmployeePasswordAsync(id, options = {}) {
   const res = await apiRequest(`/admin/employees/${id}/reset-password`, {
     method: 'POST',
-    body: options,
+    body: productionAuth ? {forceChange:true} : options,
   });
   if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
@@ -999,7 +1005,10 @@ export async function resetEmployeePasswordAsync(id, options = {}) {
   if (!res.ok || !res.data?.success) {
     return { success: false, message: res.data?.message || 'Failed to reset password.' };
   }
-  await fetchEmployeesFromServer();
+  if (productionAuth && !res.data.issuedTempPassword && !res.data.temporaryPassword) {
+    return {success:false, message:'Reset completed but no temporary password returned. Issue a new reset.'};
+  }
+  await fetchEmployeesFromServer().catch(() => {});
   return res.data;
 }
 
