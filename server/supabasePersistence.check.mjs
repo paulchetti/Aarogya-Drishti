@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { X509Certificate } from 'node:crypto';
 import { databaseOptions } from './supabaseConnection.js';
 import { restoreSnapshot } from './supabasePersistence.js';
 
@@ -15,6 +16,21 @@ test('server pool decodes password and enforces TLS', () => {
   }).password,'a@b#c/$%');
   assert.throws(() => databaseOptions({}));
   assert.throws(() => databaseOptions({SUPABASE_DB_URL:'postgres://postgres:[YOUR-PASSWORD]@example.com/postgres'}));
+});
+
+test('hosted database trusts the dashboard CA with peer checks enabled', () => {
+  const options = (host, extra={}) => databaseOptions({
+    SUPABASE_DB_URL:'postgresql://user:example@'+host+'/postgres', ...extra
+  }).ssl;
+  for (const host of ['aws-1-ap-southeast-1.pooler.supabase.com','db.example.supabase.co']) {
+    const ssl = options(host);
+    assert.equal(ssl.rejectUnauthorized,true);
+    const root = new X509Certificate(ssl.ca.at(-1));
+    assert.ok(root.ca && root.verify(root.publicKey));
+    assert.equal(root.fingerprint256,'80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+    assert.equal(options(host,{SUPABASE_DB_CA:'custom'}).ca,'custom');
+  }
+  assert.equal(options('db.example.supabase.co.example.org').ca,undefined);
 });
 
 test('restore rolls back malformed snapshots and preserves newer local tables', () => {
