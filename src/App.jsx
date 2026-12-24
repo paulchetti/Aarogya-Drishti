@@ -244,7 +244,7 @@ function Portal() {
   const handleSwitchDashboard = async (targetMode) => {
     if (isDistrictRole(user?.designation)) return;
     if (!demoMode) {
-      showToast('🔒 Strict Auth Active: Sign out and log in with that department’s credentials, or enable Demo Mode in the footer.');
+      showToast('🔒 Strict Auth Active: Sign out and log in with that department’s credentials.');
       return;
     }
 
@@ -665,7 +665,7 @@ function Portal() {
               />
             </div>
             <div>
-              <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>New Password (min 6 chars)</label>
+              <label style={{ fontSize: '0.75rem', fontWeight: 700, display: 'block', marginBottom: '4px' }}>New Password (min 16 chars)</label>
               <input
                 type="password"
                 required

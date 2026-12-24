@@ -54,6 +54,7 @@ export default function OfflineSyncStatus() {
     >
       {offline && <div>{language === 'te' ? '\u0c06\u0c2b\u0c4d\u200c\u0c32\u0c48\u0c28\u0c4d' : 'Offline - saved records may be outdated'}</div>}
       {(!offline || syncStatus.pending || syncStatus.failed) ? message : null}
+      {syncStatus.unconfirmed && <div>Backup unconfirmed. Verify the record before resubmitting.</div>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import './teleconsultationSuite.css';
 import CallChat from './CallChat';
 import { apiRequest, resolveMediaUrl } from '../../services/apiClient';
+import ScreeningPhoto from '../common/ScreeningPhoto';
 import {
   Mic,
   MicOff,
@@ -2698,7 +2699,7 @@ export default function TeleconsultationSuite({
               </div>
 
               {patient.avatar && (
-                <img
+                <ScreeningPhoto
                   src={resolveMediaUrl(patient.avatar)}
                   alt={patient.name}
                   className="telemed-patient-avatar"
@@ -2832,7 +2833,7 @@ export default function TeleconsultationSuite({
 
             {capturedOralPhoto ? (
               <div style={{ borderRadius: '12px', overflow: 'hidden', height: '220px', background: '#000', marginBottom: '14px' }}>
-                <img
+                <ScreeningPhoto
                   src={capturedOralPhoto}
                   alt={`Screening image for ${patient.name}`}
                   style={{ width: '100%', height: '100%', objectFit: 'contain' }}

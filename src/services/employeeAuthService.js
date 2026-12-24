@@ -317,7 +317,10 @@ function buildSeedAccounts() {
   ];
 }
 
+const productionAuth = import.meta.env?.PROD && import.meta.env?.VITE_SYNTHETIC_TRIAL !== '1';
+
 function getOfflineSeedAccounts() {
+  if (productionAuth) return [];
   const accounts = buildSeedAccounts();
   return import.meta.env?.PROD
     ? accounts.filter((employee) => employee.id !== 'EMP-LAB-001')
@@ -426,12 +429,8 @@ export function generateDepartmentUsername(designation, { name = '', mandal = ''
 }
 
 export function generateStrongPassword() {
-  const symbols = ['!', '@', '#', '$'];
-  const words = ['Kavach', 'Raksha', 'Arogya', 'Drishti', 'Seva', 'Care'];
-  const randWord = words[Math.floor(Math.random() * words.length)];
-  const randSym = symbols[Math.floor(Math.random() * symbols.length)];
-  const randNum = Math.floor(100 + Math.random() * 900);
-  return `${randWord}${randSym}${randNum}!`;
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function validateUsernameFormat(designation, username) {
@@ -864,6 +863,7 @@ export async function authenticateEmployeeAsync(designation, username, password,
     body: { designation, username, password, rememberMe },
   });
 
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return authenticateEmployee(designation, username, password);
   }
@@ -890,6 +890,7 @@ export async function completeFirstLoginPasswordChangeAsync({
     body: { username, currentPassword, newPassword, rememberMe },
   });
 
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return changeEmployeePassword(employeeId, { newPassword, skipCurrentCheck: true });
   }
@@ -905,6 +906,7 @@ export async function changeEmployeePasswordAsync(id, { currentPassword, newPass
     method: 'POST',
     body: { currentPassword, newPassword },
   });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return changeEmployeePassword(id, { currentPassword, newPassword, skipCurrentCheck: false });
   }
@@ -919,6 +921,7 @@ export async function requestEmployeePasswordResetOtpAsync(identifier) {
     method: 'POST',
     body: { identifier },
   });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return requestEmployeePasswordResetOtp(identifier);
   }
@@ -933,6 +936,7 @@ export async function verifyEmployeePasswordResetOtpAsync(identifier, otp, newPa
     method: 'POST',
     body: { identifier, otp, newPassword },
   });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return verifyEmployeePasswordResetOtp(identifier, otp, newPassword);
   }
@@ -953,6 +957,7 @@ export async function fetchEmployeesFromServer() {
 
 export async function createEmployeeAsync(data) {
   const res = await apiRequest('/admin/employees', { method: 'POST', body: data });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return createEmployee(data);
   }
@@ -965,6 +970,7 @@ export async function createEmployeeAsync(data) {
 
 export async function toggleEmployeeStatusAsync(id) {
   const res = await apiRequest(`/admin/employees/${id}/toggle-status`, { method: 'POST' });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return toggleEmployeeStatus(id);
   }
@@ -980,6 +986,7 @@ export async function resetEmployeePasswordAsync(id, options = {}) {
     method: 'POST',
     body: options,
   });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return resetEmployeePassword(id, options);
   }
@@ -992,6 +999,7 @@ export async function resetEmployeePasswordAsync(id, options = {}) {
 
 export async function deleteEmployeeAsync(id) {
   const res = await apiRequest(`/admin/employees/${id}`, { method: 'DELETE' });
+  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
   if (res.networkOffline) {
     return deleteEmployee(id);
   }

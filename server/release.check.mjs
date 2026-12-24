@@ -56,8 +56,18 @@ try {
   assert.ok(token);
   await api('auth/session', 200, undefined, token);
   const imageBase64 = 'data:image/jpeg;base64,' + readFileSync('dist/samples/sample_buccal.jpg').toString('base64');
-  await api('ai/analyze', 400, { imageBase64: 'invalid' }, token);
-  assert.equal((await api('ai/analyze', 503, {imageBase64}, token)).code, 'AI_UNAVAILABLE');
+  assert.equal(process.env.CLINICAL_AI_ENABLED, undefined);
+  assert.equal((await api('ai/analyze', 503, {imageBase64, imagingConsent:true}, token)).code, 'AI_REVIEW_REQUIRED');
+  assert.equal((await api('ai/chat', 503, {prompt:'Synthetic test'}, token)).code, 'AI_REVIEW_REQUIRED');
+  assert.equal((await api('research/oral-model/status', 200, undefined, token)).available, false);
+  process.env.CLINICAL_AI_ENABLED = '1';
+  try {
+    await api('ai/analyze', 403, {imageBase64}, token);
+    await api('ai/analyze', 400, { imageBase64: 'invalid', imagingConsent:true }, token);
+    assert.equal((await api('ai/analyze', 503, {imageBase64, imagingConsent:true}, token)).code, 'AI_UNAVAILABLE');
+  } finally {
+    delete process.env.CLINICAL_AI_ENABLED;
+  }
   const times = [];
   await Promise.all(Array.from({length:10}, async () => {
     for (let n=0;n<20;n++) {

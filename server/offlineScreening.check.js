@@ -21,18 +21,37 @@ try {
       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify(body),
     });
+    if (status === 'concurrent') return {status:response.status, patient:(await response.json()).patient};
     assert.equal(response.status,status);
     if(response.ok) return (await response.json()).patient;
   };
-  const plain = {name:'Synthetic registration',submissionId:randomUUID()};
+  const plain = {name:'Synthetic registration',submissionId:randomUUID(), age:32, gender:'Other',
+    mandal:'Chintapalle', village:'Tajangi', phcId:'PHC-TAJANGI', contact:'0000000000',
+    consents:{dataProcessingConsent:true},citizenAccountId:'ignored'};
+  for(const invalid of [{name:' '},{age:-1},{contact:''},{mandal:'Unknown'},{village:''},
+      {phcId:'PHC-NOT-REAL'},{phcId:''},{consents:{}},{dob:'2020-02-31'}]) {
+    await post('',{...plain,...invalid},400);
+  }
   const registered = await post('',plain,201);
+  assert.equal(registered.citizenAccountId,undefined);
+  assert.equal(registered.consents.teleconsultConsent,false);
+  assert.equal(registered.assignedPhc.id,plain.phcId);
   assert.equal((await post('',plain,200)).id,registered.id);
+  const concurrent={...plain,submissionId:randomUUID(),abhaId:'00-0000-0000-0000'};
+  const both=await Promise.all([post('',concurrent,'concurrent'),post('',concurrent,'concurrent')]);
+  // HTTP request arrival order is not guaranteed. Exactly one request creates the patient.
+  assert.deepEqual(both.map(result=>result.status).sort(),[200,201]);
+  assert.equal(both[0].patient.id,both[1].patient.id);
+  await post('',{...concurrent,submissionId:randomUUID()},409);
   const image='data:image/jpeg;base64,'+readFileSync('public/samples/sample_buccal.jpg').toString('base64');
+  await post('',{...plain,oralPhotos:[{url:image}]},400);
+  await post('',{...plain,oralPhotos:[{url:'/api/media/other'}],consents:{dataProcessingConsent:true,imagingConsent:true}},400);
+  await post('/'+registered.id+'/screening',{image},400);
   const report={id:randomUUID(),createdAt:new Date().toISOString(),status:'pending_clinician_review',
     quality:{brightness:117,glare:1,detail:116},cards:['QA14'],dictionaryVersion:'1.0.0',model:'test'};
-  const form={name:'Synthetic test',oralPhotos:[{url:image,offlineReport:report}]};
+  const form={...plain,name:'Synthetic test',oralPhotos:[{url:image,offlineReport:report}]};
   await post('',form,400);
-  form.consents={imagingConsent:true};
+  form.consents={imagingConsent:true,dataProcessingConsent:true};
   const first=await post('',form,201);
   assert.equal(first.aiAssessment,null);
   assert.equal(first.oralPhotos[0].offlineReport.id,report.id);

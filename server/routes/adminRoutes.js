@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
+import { createRecoveryPoint, getSupabasePersistenceStatus } from '../supabasePersistence.js';
 import express from 'express';
 import {
   db,
-  DATA_DIR,
+  sqlite,
   DB_PATH,
   mapEmployeeRow,
   writeAuditEvent,
@@ -12,7 +12,7 @@ import {
   saveTelemetryState,
 } from '../db.js';
 import { getClientIp, requireAuth, requireRole } from '../authMiddleware.js';
-import { hashPassword } from '../../src/services/cryptoHash.js';
+import { hashStaffPassword as hashPassword, reservedEmployee } from '../identityPolicy.js';
 import {
   DEPARTMENT_CONFIGS,
   generateStrongPassword,
@@ -29,7 +29,7 @@ router.get('/admin/employees', requireRole('system_admin'), (req, res) => {
   const rows = db.prepare('SELECT * FROM employees ORDER BY created_at DESC').all();
   return res.json({
     success: true,
-    employees: rows.map((r) => mapEmployeeRow(r, false)),
+    employees: rows.filter(r=>!reservedEmployee(r)).map((r) => mapEmployeeRow(r, false)),
   });
 });
 
@@ -54,11 +54,12 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
   if (!name.trim()) {
     return res.status(400).json({ success: false, message: 'Employee Full Name is required.' });
   }
-  if (!password || password.trim().length < 6) {
-    return res.status(400).json({ success: false, message: 'Temporary password must be at least 6 characters.' });
+  if (!password || password.trim().length < 16) {
+    return res.status(400).json({ success: false, message: 'Temporary password must be at least 16 characters.' });
   }
 
   const cleanUsername = username.trim().toLowerCase();
+  if (reservedEmployee({username:cleanUsername})) return res.status(400).json({success:false, message:'Choose a unique non-demo staff username.'});
   const validation = validateUsernameFormat(designation, cleanUsername);
   if (!validation.isValid) {
     return res.status(400).json({ success: false, message: validation.message });
@@ -73,13 +74,13 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
   }
 
   const deptCfg = DEPARTMENT_CONFIGS[designation];
-  const newId = `EMP-${deptCfg.shortLabel.replace(/[^A-Z]/g, '') || 'STF'}-${crypto.randomInt(1000, 10000)}`;
+  const newId = 'EMP-' + crypto.randomUUID();
   const cleanPwd = password.trim();
   const passwordHash = hashPassword(cleanPwd);
   const finalFacility = facility?.trim() || `${mandal} ${deptCfg.defaultFacilitySuffix}`;
-  const finalRegId = regId?.trim() || `${deptCfg.regPrefix}2026-${crypto.randomInt(10000, 100000)}`;
-  const finalPhone = phone?.trim() || '+91 94912 00000';
-  const finalEmail = email?.trim() || `${cleanUsername}@gmail.com`;
+  const finalRegId = regId?.trim() || '';
+  const finalPhone = phone?.trim() || '';
+  const finalEmail = email?.trim() || '';
   const avatar =
     designation === 'anm'
       ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80'
@@ -138,7 +139,7 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
 
 router.post('/admin/employees/:id/toggle-status', requireRole('system_admin'), (req, res) => {
   const row = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ success: false, message: 'Employee not found' });
+  if (!row || reservedEmployee(row)) return res.status(404).json({ success: false, message: 'Employee not found' });
 
   const nextStatus = row.status === 'Active' ? 'Suspended' : 'Active';
   db.prepare('UPDATE employees SET status = ? WHERE id = ?').run(nextStatus, row.id);
@@ -162,11 +163,11 @@ router.post('/admin/employees/:id/toggle-status', requireRole('system_admin'), (
 
 router.post('/admin/employees/:id/reset-password', requireRole('system_admin'), (req, res) => {
   const row = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ success: false, message: 'Employee not found' });
+  if (!row || reservedEmployee(row)) return res.status(404).json({ success: false, message: 'Employee not found' });
 
   const tempPwd = req.body?.customPassword?.trim() || generateStrongPassword();
-  if (tempPwd.length < 6) {
-    return res.status(400).json({ success: false, message: 'Temporary password must be at least 6 characters.' });
+  if (tempPwd.length < 16) {
+    return res.status(400).json({ success: false, message: 'Temporary password must be at least 16 characters.' });
   }
 
   db.prepare(`
@@ -238,42 +239,15 @@ router.get('/admin/audit-logs', requireRole('system_admin', 'district_admin'), (
   });
 });
 
-router.post('/admin/rotate-keys', requireRole('system_admin'), (req, res) => {
-  const prevState = getTelemetryState('kms_state', { version: 1, keyHash: '', rotatedAt: null, rotatedBy: 'Bootstrap' });
-  const nextVersion = (prevState?.version || 1) + 1;
-  const newHash = crypto.randomBytes(32).toString('hex');
-  const now = new Date().toISOString();
-  const rotatedBy = `${req.auth.user.name} (${req.auth.user.regId})`;
-  const kmsState = { version: nextVersion, keyHash: newHash, rotatedAt: now, rotatedBy };
-  saveTelemetryState('kms_state', kmsState);
-
-  const entry = writeAuditEvent({
-    actor: rotatedBy,
-    role: 'System Administrator',
-    event: `AES-256 Master Key Rotation (v${nextVersion})`,
-    resource: `Vault HSM Slot #${nextVersion} / Hash: ${newHash.slice(0, 12)}...`,
-    ip: getClientIp(req),
-    status: 'ROTATED',
-    statusClass: 'normal',
-  });
-  return res.json({ success: true, keyHash: newHash, kmsState, auditEvent: entry });
-});
-
 router.get('/admin/system-state', requireRole('system_admin', 'district_admin'), (req, res) => {
-  const kmsState = getTelemetryState('kms_state', {
-    version: 1,
-    keyHash: crypto.createHash('sha256').update(String(DB_PATH)).digest('hex'),
-    rotatedAt: null,
-    rotatedBy: 'Initial Seed',
-  });
   const lastBackup = getTelemetryState('last_backup', null);
   const lastBenchmark = getTelemetryState('last_benchmark', null);
   const dbSizeBytes = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
 
   return res.json({
     success: true,
-    kmsState,
-    lastBackup,
+    persistence: getSupabasePersistenceStatus(),
+    lastBackup: lastBackup?.fileName?.startsWith('archive:') ? lastBackup : null,
     lastBenchmark,
     dbSizeKb: Math.round((dbSizeBytes / 1024) * 10) / 10,
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
@@ -282,41 +256,19 @@ router.get('/admin/system-state', requireRole('system_admin', 'district_admin'),
   });
 });
 
-router.post('/admin/backups', requireRole('system_admin'), (req, res) => {
-  const backupDir = path.join(DATA_DIR, 'backups');
-  fs.mkdirSync(backupDir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const fileName = `aarogya-snapshot-${stamp}.json`;
-  const targetPath = path.join(backupDir, fileName);
-
-  const snapshot = {
-    createdAt: new Date().toISOString(),
-    createdBy: req.auth.user.name,
-    counts: {
-      employees: db.prepare('SELECT COUNT(*) AS cnt FROM employees').get().cnt,
-      citizens: db.prepare('SELECT COUNT(*) AS cnt FROM citizens').get().cnt,
-      patients: db.prepare('SELECT COUNT(*) AS cnt FROM patients').get().cnt,
-      followups: db.prepare('SELECT COUNT(*) AS cnt FROM followups').get().cnt,
-      labOrders: db.prepare('SELECT COUNT(*) AS cnt FROM lab_orders').get().cnt,
-      prescriptions: db.prepare('SELECT COUNT(*) AS cnt FROM prescriptions').get().cnt,
-      documents: db.prepare('SELECT COUNT(*) AS cnt FROM ehr_documents').get().cnt,
-      auditLogs: db.prepare('SELECT COUNT(*) AS cnt FROM audit_logs').get().cnt,
-    },
-  };
-  fs.writeFileSync(targetPath, JSON.stringify(snapshot, null, 2));
-  const backupMeta = {
-    fileName,
-    sizeKb: Math.round((fs.statSync(targetPath).size / 1024) * 10) / 10,
-    createdAt: snapshot.createdAt,
-    createdBy: req.auth.user.name,
-    counts: snapshot.counts,
-  };
+router.post('/admin/backups', requireRole('system_admin'), async (req, res) => {
+  let backupMeta;
+  try {
+    backupMeta = { ...await createRecoveryPoint(sqlite), createdBy: req.auth.user.name };
+  } catch {
+    return res.status(503).json({ success: false, message: 'No confirmed database recovery point.' });
+  }
   saveTelemetryState('last_backup', backupMeta);
 
   writeAuditEvent({
     actor: `${req.auth.user.name} (${req.auth.user.regId})`,
     role: 'System Administrator',
-    event: `Created Full SQLite Vault Backup (${fileName})`,
+    event: `Created database recovery point (${backupMeta.fileName})`,
     resource: `${backupMeta.counts.patients} Patients • ${backupMeta.sizeKb} KB`,
     ip: getClientIp(req),
     status: 'BACKED UP',

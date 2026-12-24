@@ -1,3 +1,4 @@
+import { bootstrapAdministrator, reservedEmployee } from './identityPolicy.js';
 import { production, synthetic } from './runtimeMode.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {mountResearchLibrary} from './researchLibrary.js';
 import { db, sqlite, DB_PATH, mirrorCitizenAvatarsToPatientRecords } from './db.js';
-import { getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence } from './supabasePersistence.js';
+import { confirmPersistentWrites, getSupabasePersistenceStatus, initializeSupabasePersistence, flushSupabasePersistence } from './supabasePersistence.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import clinicalRoutes from './routes/clinicalRoutes.js';
@@ -136,10 +137,6 @@ export function createApp() {
   app.use('/api/citizen', authRateLimit);
   app.post('/api/citizen/aadhaar/exchange', (req, res) =>
     res.status(503).json({ success: false, message: 'Aadhaar authentication is not configured.' }));
-  if (!synthetic) {
-    app.use(['/api/auth/forgot-password', '/api/citizen/request-otp', '/api/citizen/verify-otp'],
-      (req, res) => res.status(503).json({ success: false, message: 'OTP delivery is not configured.' }));
-  }
   app.use('/api/ai', aiRateLimit);
   app.use('/api/research/oral-model', createRateLimiter({ windowMs: 60_000, max: 20, keyPrefix: 'research-model' }));
 
@@ -169,6 +166,7 @@ export function createApp() {
   });
 
   if (process.env.SYNTHETIC_TRIAL === '1') mountResearchLibrary(app);
+  app.use('/api', confirmPersistentWrites(sqlite));
   app.use('/api', authRoutes);
   app.use('/api', collectorAnalytics);
   app.use('/api', careWorkflow);
@@ -229,18 +227,34 @@ const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]) === _
 if (isDirectExecution) {
   const PORT = parseInt(process.env.PORT || '4000', 10);
   try {
-    await initializeSupabasePersistence(sqlite);
-    if (mirrorCitizenAvatarsToPatientRecords() > 0) {
-      await flushSupabasePersistence(sqlite);
+    if (production && !synthetic && !process.env.ALLOWED_ORIGINS?.trim()) {
+      throw Error('Configure ALLOWED_ORIGINS for the production website before serving requests.');
     }
+    const persistence = await initializeSupabasePersistence(sqlite);
+    if (production && !synthetic && !persistence.enabled) throw Error('Production requires persistent storage.');
+    bootstrapAdministrator(db);
+    if (production && !synthetic && !db.prepare(
+      "SELECT id, username FROM employees WHERE designation='system_admin' AND status='Active'"
+    ).all().some(row => !reservedEmployee(row))) {
+      throw Error('No active non-demo administrator. Configure the one-time administrator before cutover.');
+    }
+    mirrorCitizenAvatarsToPatientRecords();
+    await flushSupabasePersistence(sqlite);
     const app = createApp();
     const host = process.env.API_LOOPBACK_ONLY === '1' ? '127.0.0.1' : '0.0.0.0';
     const server = app.listen(PORT, host, () => {
       console.log(`[Aarogya Drishti API] Listening on http://${host}:${PORT} (DB: ${DB_PATH})`);
     });
-    const shutdown = async () => {
-      await flushSupabasePersistence(sqlite);
-      server.close(() => process.exit(0));
+    const shutdown = () => {
+      server.close(async () => {
+        try {
+          await flushSupabasePersistence(sqlite);
+          process.exit(0);
+        } catch {
+          console.error('Shutdown could not confirm the final backup.');
+          process.exit(1);
+        }
+      });
     };
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);

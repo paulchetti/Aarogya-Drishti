@@ -1,5 +1,6 @@
 import express from 'express';
 import { requireAuth } from '../authMiddleware.js';
+import { synthetic } from '../runtimeMode.js';
 
 // This adapter intentionally sits outside the clinical workflow.  A model trained
 // from an imported dataset must be independently validated before it can inform a
@@ -10,7 +11,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PREDICTIONS = 12;
 
 function enabled() {
-  return String(process.env.EXPERIMENTAL_MODEL_ENABLED || '').toLowerCase() === 'true';
+  return synthetic && String(process.env.EXPERIMENTAL_MODEL_ENABLED || '').toLowerCase() === 'true';
 }
 
 function configuredEndpoint() {

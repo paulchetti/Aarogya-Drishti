@@ -32,6 +32,7 @@ export default function LoginForm({
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
+  const demoEnabled = import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1';
   const [showGuide, setShowGuide] = useState(false);
 
   // Forced password change state (first login or admin reset)
@@ -106,8 +107,8 @@ export default function LoginForm({
     e.preventDefault();
     setAuthError('');
 
-    if (newPersonalPassword.trim().length < 6) {
-      setAuthError('New personal password must be at least 6 characters.');
+    if (newPersonalPassword.trim().length < 16) {
+      setAuthError('New personal password must be at least 16 characters.');
       return;
     }
     if (newPersonalPassword !== confirmPersonalPassword) {
@@ -158,8 +159,8 @@ export default function LoginForm({
     e.preventDefault();
     setAuthError('');
 
-    if (recoveryNewPassword.trim().length < 6) {
-      setAuthError('New password must be at least 6 characters long.');
+    if (recoveryNewPassword.trim().length < 16) {
+      setAuthError('New password must be at least 16 characters long.');
       return;
     }
     if (recoveryNewPassword !== recoveryConfirmPassword) {
@@ -221,7 +222,7 @@ export default function LoginForm({
             marginBottom: '12px',
           }}
         >
-          <strong>🔑 Temporary Credential Verified:</strong> Please choose a private password (min 6 chars) before entering{' '}
+          <strong>🔑 Temporary Credential Verified:</strong> Please choose a private password (min 16 chars) before entering{' '}
           <strong>{pendingUser.facility}</strong>.
         </div>
 
@@ -249,7 +250,7 @@ export default function LoginForm({
             <input
               id="newPersonalPwd"
               type={showPassword ? 'text' : 'password'}
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 16 characters"
               value={newPersonalPassword}
               onChange={(e) => {
                 setNewPersonalPassword(e.target.value);
@@ -376,7 +377,7 @@ export default function LoginForm({
             </div>
 
             <div style={{ fontSize: '0.73rem', color: '#475569', background: '#f8fafc', padding: '8px 10px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              🔐 <strong>In-App Recovery Verification:</strong> Generates a server-signed 6-digit recovery code directly in the portal (no external email gateway required).
+              {demoEnabled ? 'Use the verification code preview for testing.' : 'Check your registered work email for your recovery code.'}
             </div>
 
             <button className="primary-btn" type="submit">
@@ -385,7 +386,7 @@ export default function LoginForm({
           </form>
         ) : (
           <form onSubmit={handleVerifyRecoverySubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {/* In-App Recovery Code Preview */}
+            {recoveryMeta?.demoOtp && demoEnabled && (
             <div
               style={{
                 background: '#eff6ff',
@@ -422,7 +423,7 @@ export default function LoginForm({
                   {recoveryMeta.demoOtp}
                 </strong>
               </div>
-            </div>
+            </div>)}
 
             <div className="field">
               <label htmlFor="recoveryOtp">6-Digit Recovery Code</label>
@@ -446,7 +447,7 @@ export default function LoginForm({
                 <input
                   id="recoveryNewPwd"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 16 characters"
                   value={recoveryNewPassword}
                   onChange={(e) => setRecoveryNewPassword(e.target.value)}
                   required
@@ -717,7 +718,7 @@ export default function LoginForm({
           Remember me (7d session)
         </label>
 
-        <button
+        {demoEnabled && <button
           type="button"
           onClick={() => setShowGuide((prev) => !prev)}
           style={{
@@ -732,10 +733,10 @@ export default function LoginForm({
           }}
         >
           {showGuide ? 'Hide Sample Credentials ▲' : 'Demo Credentials Guide ▼'}
-        </button>
+        </button>}
       </div>
 
-      {showGuide && (
+      {demoEnabled && showGuide && (
         <div
           style={{
             background: '#fff7ed',

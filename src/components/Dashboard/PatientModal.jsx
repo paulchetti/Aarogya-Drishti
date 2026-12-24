@@ -21,10 +21,10 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
   const [formData, setFormData] = useState({
     name: '',
     age: '',
-    sex: 'Female',
+    sex: '',
     contact: '',
     habitation: '',
-    village: catchment ? '' : 'G. Madugula',
+    village: '',
     mandal: catchment?.mandal || 'G. Madugula',
     habits: [],
     habitDurationYears: '',
@@ -33,10 +33,10 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     symptomDurationWeeks: '',
     trismusOpeningMm: '',
     consents: {
-      examinationConsent: true,
+      examinationConsent: false,
       imagingConsent: false,
-      teleconsultConsent: true,
-      dataProcessingConsent: true,
+      teleconsultConsent: false,
+      dataProcessingConsent: false,
     },
   });
 
@@ -146,13 +146,13 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     setSaving(true);
     setError('');
     const registration = {
-      name: formData.name || (language === 'te' ? 'కొత్త రోగి' : 'New Patient'),
-      age: formData.age || '45',
+      name: formData.name.trim(),
+      age: formData.age,
       gender: formData.sex,
       contact: formData.contact,
       village: formData.village,
       mandal: formData.mandal,
-      phcId: catchment?.phcId,
+      phcId: catchment?.phcId || formData.phcId,
       habitation: formData.habitation,
       exposureHistory,
       symptoms: symptomsList,
@@ -167,15 +167,12 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
     try {
       const createdPatient = await registerPatient(registration);
       if (!createdPatient) throw new Error('Please sign in again to register.');
-      if (createdPatient.pendingSync) {
-        setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
-        setFormData(prev=>({...prev,name:'',age:'',contact:'',habitation:'',habits:[],symptoms:[],
-          habitDurationYears:'',habitFrequency:'',symptomDurationWeeks:'',trismusOpeningMm:'',
-          consents:{...prev.consents,imagingConsent:false}}));
-        onClose();
-        return;
-      }
-      onSave?.(createdPatient);
+      setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
+      setFormData(prev=>({...prev,name:'',age:'',sex:'',contact:'',village:'',habitation:'',habits:[],symptoms:[],
+        habitDurationYears:'',habitFrequency:'',symptomDurationWeeks:'',trismusOpeningMm:'',
+        consents:{examinationConsent:false,imagingConsent:false,teleconsultConsent:false,dataProcessingConsent:false}}));
+      setDuplicateWarning(null);
+      if (!createdPatient.pendingSync) onSave?.(createdPatient);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -193,7 +190,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
               {language === 'te' ? 'ప్రత్యక్ష రోగి నమోదు & వైద్య చరిత్ర' : 'Direct / Walk-in Patient Registration'}
             </h2>
             <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              Compliant with ITDA Paderu Oral Cancer Protocol • Aadhaar Optional (ABHA Generated)
+              {catchment?.name || 'Select a PHC before registering.'}
             </p>
           </div>
           <button type="button" className="close-modal-btn" aria-label="Close patient registration" onClick={onClose}>
@@ -269,9 +266,11 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                 </label>
                 <select
                   value={formData.sex}
+                  required
                   onChange={(e) => setFormData({ ...formData, sex: e.target.value })}
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', background: 'white' }}
                 >
+                  <option value="">Select sex</option>
                   <option value="Female">{language === 'te' ? 'స్త్రీ (Female)' : 'Female'}</option>
                   <option value="Male">{language === 'te' ? 'పురుషుడు (Male)' : 'Male'}</option>
                   <option value="Other">{language === 'te' ? 'ఇతరులు (Other)' : 'Other'}</option>
@@ -301,7 +300,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                 <select
                   value={formData.mandal}
                   disabled={Boolean(catchment)}
-                  onChange={(e) => setFormData({ ...formData, mandal: e.target.value })}
+                  onChange={(e) => setFormData({ ...formData, mandal: e.target.value, phcId:'' })}
                   style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', background: 'white' }}
                 >
                   {ITDA_PADERU_MANDALS.map((m) => (
@@ -310,6 +309,12 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                     </option>
                   ))}
                 </select>
+                {!catchment && <label>Primary Health Centre
+                  <select required value={formData.phcId || ''} onChange={e => setFormData({...formData,phcId:e.target.value})}>
+                    <option value="">Choose PHC</option>
+                    {ITDA_PADERU_MANDALS.find(m=>m.mandal===formData.mandal)?.phcs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </label>}
               </div>
 
               <div>
@@ -506,6 +511,7 @@ export default function PatientModal({ isOpen, onClose, onSave, currentUser = nu
                 <input
                   type="checkbox"
                   checked={formData.consents.dataProcessingConsent}
+                  required
                   onChange={() => handleConsentToggle('dataProcessingConsent')}
                 />
                 <span>ABDM Encrypted Data Processing</span>

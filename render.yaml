@@ -11,7 +11,17 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 22.14.0
+        value: 22.24.0
+      - key: ALLOWED_ORIGINS
+        value: https://aarogya-drishti-kappa.vercel.app
+      - key: BOOTSTRAP_ADMIN_NAME
+        sync: false
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: CLINICAL_AI_ENABLED
+        value: "0"
       - key: AUTH_SECRET
         generateValue: true
       - key: DB_PATH

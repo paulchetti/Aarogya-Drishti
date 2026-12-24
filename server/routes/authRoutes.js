@@ -15,10 +15,23 @@ import {
   hydrateCitizenProfile,
   normalizePhoneLast10,
 } from '../authMiddleware.js';
-import { hashPassword, verifyPassword, generateSalt } from '../../src/services/cryptoHash.js';
+import { hashStaffPassword as hashPassword, verifyStaffPassword as verifyPassword, reservedEmployee, reservedCitizen } from '../identityPolicy.js';
+import { synthetic } from '../runtimeMode.js';
+import { relayConfigured, sendChallenge, validChallenge } from '../otpDelivery.js';
 import { DEPARTMENT_CONFIGS } from '../../src/services/employeeAuthService.js';
 
 const router = express.Router();
+
+router.use(['/auth/forgot-password', '/citizen/request-otp', '/citizen/verify-otp'], (req, res, next) => {
+  if (synthetic || relayConfigured()) return next();
+  return res.status(503).json({ success: false, message: 'OTP delivery is not configured.' });
+});
+
+function recoveryEnabled(row) {
+  if (synthetic) return true;
+  // Older accounts can contain automatically generated, unverified addresses.
+  return Boolean(row.email && process.env.OTP_RECOVERY_EMPLOYEE_IDS?.split(',').map(s=>s.trim()).includes(row.id));
+}
 
 function viewModeForDesignation(designation) {
   switch (designation) {
@@ -58,7 +71,7 @@ router.post('/auth/login', (req, res) => {
   }
 
   const empRow = db.prepare('SELECT * FROM employees WHERE LOWER(username) = ?').get(cleanUsername);
-  if (!empRow) {
+  if (!empRow || reservedEmployee(empRow)) {
     writeAuditEvent({
       actor: cleanUsername,
       role: designation || 'Unknown',
@@ -108,6 +121,9 @@ router.post('/auth/login', (req, res) => {
     return res.status(401).json({ success: false, message: 'Incorrect password. Passwords are case-sensitive.' });
   }
 
+  if (empRow.password_hash.startsWith('sha256$') && !empRow.must_change_password) {
+    db.prepare('UPDATE employees SET password_hash = ? WHERE id = ?').run(hashPassword(cleanPassword), empRow.id);
+  }
   const safeUser = mapEmployeeRow(empRow, false);
 
   if (empRow.must_change_password) {
@@ -162,12 +178,12 @@ router.post('/auth/complete-first-login', (req, res) => {
   const cleanNew = String(newPassword).trim();
   const ip = getClientIp(req);
 
-  if (cleanNew.length < 6) {
-    return res.status(400).json({ success: false, message: 'New personal password must be at least 6 characters.' });
+  if (cleanNew.length < 16) {
+    return res.status(400).json({ success: false, message: 'New personal password must be at least 16 characters.' });
   }
 
   const empRow = db.prepare('SELECT * FROM employees WHERE LOWER(username) = ?').get(cleanUsername);
-  if (!empRow || !verifyPassword(cleanCur, empRow.password_hash)) {
+  if (!empRow || reservedEmployee(empRow) || !empRow.must_change_password || !verifyPassword(cleanCur, empRow.password_hash)) {
     return res.status(401).json({ success: false, message: 'Temporary password verification failed.' });
   }
   if (empRow.status !== 'Active') {
@@ -232,8 +248,8 @@ router.post('/auth/change-password', requireAuth, (req, res) => {
   const cleanCur = String(currentPassword).trim();
   const cleanNew = String(newPassword).trim();
 
-  if (cleanNew.length < 6) {
-    return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+  if (cleanNew.length < 16) {
+    return res.status(400).json({ success: false, message: 'New password must be at least 16 characters.' });
   }
 
   const empRow = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.auth.user.id);
@@ -268,7 +284,7 @@ router.post('/auth/change-password', requireAuth, (req, res) => {
     statusClass: 'normal',
   });
 
-  return res.json({ success: true, message: 'Password updated securely with SHA-256!' });
+  return res.json({ success: true, message: 'Password updated.' });
 });
 
 router.put('/auth/profile/avatar', requireAuth, (req, res) => {
@@ -279,16 +295,8 @@ router.put('/auth/profile/avatar', requireAuth, (req, res) => {
   const userId = String(req.auth.user?.id || '');
   if (req.auth.userType === 'citizen') {
     db.prepare('UPDATE citizens SET avatar = ? WHERE id = ?').run(avatar, userId);
-    // A citizen profile is linked to the longitudinal patient record by the
-    // verified contact details. Mirror the selected photo so clinical reports
-    // show the patient's own picture rather than a stock avatar.
-    const citizen = db.prepare('SELECT phone, email FROM citizens WHERE id = ?').get(userId);
-    const phone = normalizePhoneLast10(citizen?.phone || '');
-    const email = String(citizen?.email || '').trim().toLowerCase();
     getAllPatientObjects().forEach((patient) => {
-      const patientPhone = normalizePhoneLast10(patient.contact || patient.phone || '');
-      const patientEmail = String(patient.email || '').trim().toLowerCase();
-      if ((phone && patientPhone === phone) || (email && patientEmail === email)) {
+      if (patient.citizenAccountId === userId) {
         savePatientObject({ ...patient, avatar });
       }
     });
@@ -299,7 +307,7 @@ router.put('/auth/profile/avatar', requireAuth, (req, res) => {
   return res.json({ success: true, avatar });
 });
 
-router.post('/auth/forgot-password/request', (req, res) => {
+router.post('/auth/forgot-password/request', async (req, res) => {
   const { identifier = '' } = req.body || {};
   const q = String(identifier).trim().toLowerCase();
   if (!q) {
@@ -309,30 +317,18 @@ router.post('/auth/forgot-password/request', (req, res) => {
   const empRow = db
     .prepare('SELECT * FROM employees WHERE LOWER(username) = ? OR LOWER(email) = ?')
     .get(q, q);
-  if (!empRow) {
+  if (!empRow || reservedEmployee(empRow)) {
     return res.status(404).json({ success: false, message: `No employee account found matching "${identifier}".` });
   }
   if (empRow.status !== 'Active') {
     return res.status(403).json({ success: false, message: `Account is currently ${empRow.status}.` });
   }
 
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const deliveryEmail = empRow.email || `${empRow.username}@aarogyadrishti.in`;
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-  const challengeKey = `emp:${empRow.username}`;
-
-  db.prepare(`
-    INSERT INTO otp_challenges (key, kind, email, otp_hash, payload_json, expires_at)
-    VALUES (?, 'employee_recovery', ?, ?, ?, ?)
-    ON CONFLICT(key) DO UPDATE SET otp_hash = excluded.otp_hash, expires_at = excluded.expires_at, payload_json = excluded.payload_json
-  `).run(
-    challengeKey,
-    deliveryEmail,
-    hashPassword(otp, generateSalt(4)),
-    JSON.stringify({ employeeId: empRow.id, username: empRow.username }),
-    expiresAt
-  );
-
+  if (!recoveryEnabled(empRow)) return res.status(403).json({success:false, message:'Contact your administrator for a password reset.'});
+  const deliveryEmail = empRow.email || empRow.username + '@aarogyadrishti.in';
+  const challenge = await sendChallenge(db, {key:'emp:' + empRow.username, email:deliveryEmail,
+    kind:'employee_recovery', payload:{employeeId:empRow.id}});
+  if (!challenge) return res.status(503).json({success:false, message:'Could not send the recovery code.'});
   return res.json({
     success: true,
     employeeId: empRow.id,
@@ -340,8 +336,7 @@ router.post('/auth/forgot-password/request', (req, res) => {
     username: empRow.username,
     designation: empRow.designation,
     deliveryEmail,
-    demoOtp: otp, // In-app verification code (real Gmail SMTP deferred per configuration)
-    expiresAt,
+    ...challenge,
     message: `6-digit recovery verification code generated for ${deliveryEmail}.`,
   });
 });
@@ -355,24 +350,25 @@ router.post('/auth/forgot-password/verify', (req, res) => {
   if (cleanOtp.length !== 6) {
     return res.status(400).json({ success: false, message: 'Enter the 6-digit recovery code.' });
   }
-  if (cleanNew.length < 6) {
-    return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+  if (cleanNew.length < 16) {
+    return res.status(400).json({ success: false, message: 'New password must be at least 16 characters.' });
   }
 
   const empRow = db
     .prepare('SELECT * FROM employees WHERE LOWER(username) = ? OR LOWER(email) = ?')
     .get(q, q);
-  if (!empRow) {
+  if (!empRow || reservedEmployee(empRow)) {
     return res.status(404).json({ success: false, message: 'Matching employee account not found.' });
   }
 
+  if (!recoveryEnabled(empRow) || empRow.status !== 'Active') return res.status(403).json({success:false, message:'Contact your administrator for a password reset.'});
   const challengeKey = `emp:${empRow.username}`;
   const challenge = db.prepare('SELECT * FROM otp_challenges WHERE key = ?').get(challengeKey);
   if (!challenge || Date.now() > challenge.expires_at) {
     return res.status(400).json({ success: false, message: 'Recovery code expired or not found. Request a new code.' });
   }
 
-  if (!verifyPassword(cleanOtp, challenge.otp_hash)) {
+  if (JSON.parse(challenge.payload_json).employeeId !== empRow.id || (!synthetic && challenge.email !== empRow.email) || !validChallenge(db, challenge, cleanOtp)) {
     return res.status(400).json({ success: false, message: 'Invalid 6-digit recovery code.' });
   }
 
@@ -434,7 +430,7 @@ router.post('/auth/logout', (req, res) => {
 });
 
 router.post('/auth/demo-session', (req, res) => {
-  if (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_MODE !== 'true') {
+  if (!synthetic) {
     return res.status(403).json({ success: false, message: 'Quick demo sessions are disabled in production.' });
   }
   if (req.headers['x-demo-mode'] !== 'true') {
@@ -459,7 +455,7 @@ router.post('/auth/demo-session', (req, res) => {
    CITIZEN / PATIENT AUTHENTICATION & RECORD LINKING
    ========================================================================== */
 
-router.post('/citizen/request-otp', (req, res) => {
+router.post('/citizen/request-otp', async (req, res) => {
   const { isOtpMode = false, name = '', email = '', phone = '', mandal = 'Paderu' } = req.body || {};
   const cleanEmail = String(email).trim().toLowerCase();
   const cleanName = String(name).trim();
@@ -471,11 +467,12 @@ router.post('/citizen/request-otp', (req, res) => {
 
   const existing = db.prepare('SELECT * FROM citizens WHERE LOWER(email) = ?').get(cleanEmail);
 
+  if (reservedCitizen(existing || {email:cleanEmail})) return res.status(403).json({success:false, message:'Demo accounts are disabled.'});
   if (isOtpMode) {
     if (!existing) {
       return res.status(404).json({
         success: false,
-        message: `No registered citizen found for "${cleanEmail}". Create an account first or try demo email: apparao.gm@gmail.com.`,
+        message: `No registered citizen found for "${cleanEmail}". Create an account first.`,
       });
     }
   } else {
@@ -493,27 +490,14 @@ router.post('/citizen/request-otp', (req, res) => {
     }
   }
 
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-  const key = `cit:${cleanEmail}`;
-
-  db.prepare(`
-    INSERT INTO otp_challenges (key, kind, email, otp_hash, payload_json, expires_at)
-    VALUES (?, 'citizen_login', ?, ?, ?, ?)
-    ON CONFLICT(key) DO UPDATE SET otp_hash = excluded.otp_hash, expires_at = excluded.expires_at, payload_json = excluded.payload_json
-  `).run(
-    key,
-    cleanEmail,
-    hashPassword(otp, generateSalt(4)),
-    JSON.stringify(isOtpMode ? { isOtpMode: true } : { isOtpMode: false, name: cleanName, email: cleanEmail, phone: cleanPhone, mandal }),
-    expiresAt
-  );
-
+  const challenge = await sendChallenge(db, {key:'cit:' + cleanEmail, email:cleanEmail, kind:'citizen_login',
+    payload:isOtpMode ? {isOtpMode:true, citizenId:existing.id} :
+      {isOtpMode:false, name:cleanName, email:cleanEmail, phone:cleanPhone, mandal}});
+  if (!challenge) return res.status(503).json({success:false, message:'Could not send the verification code.'});
   return res.json({
     success: true,
     email: cleanEmail,
-    demoOtp: otp,
-    expiresAt,
+    ...challenge,
     message: `6-digit verification code generated for ${cleanEmail}.`,
   });
 });
@@ -533,7 +517,7 @@ router.post('/citizen/verify-otp', (req, res) => {
     return res.status(400).json({ success: false, message: 'Verification code expired or not found. Please request again.' });
   }
 
-  if (!verifyPassword(cleanOtp, challenge.otp_hash)) {
+  if (!validChallenge(db, challenge, cleanOtp)) {
     return res.status(400).json({ success: false, message: 'Invalid 6-digit verification code.' });
   }
 
@@ -542,16 +526,15 @@ router.post('/citizen/verify-otp', (req, res) => {
 
   if (payload.isOtpMode) {
     citizenRow = db.prepare('SELECT * FROM citizens WHERE LOWER(email) = ?').get(cleanEmail);
-    if (!citizenRow) {
+    if (!citizenRow || reservedCitizen(citizenRow) || citizenRow.id !== payload.citizenId) {
       return res.status(404).json({ success: false, message: 'Citizen profile not found.' });
     }
     db.prepare('UPDATE citizens SET last_login = ? WHERE id = ?').run('Just now', citizenRow.id);
     citizenRow = db.prepare('SELECT * FROM citizens WHERE id = ?').get(citizenRow.id);
   } else {
     const citId = `CIT-${crypto.randomUUID()}`;
-    const hydratedTemp = hydrateCitizenProfile({ phone: payload.phone, email: payload.email, mandal: payload.mandal });
-    const abhaId = hydratedTemp?.abhaId || null;
-    const avatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80';
+    const abhaId = null;
+    const avatar = '';
 
     db.prepare(`
       INSERT INTO citizens (id, name, email, phone, mandal, abha_id, avatar, created_at, last_login)

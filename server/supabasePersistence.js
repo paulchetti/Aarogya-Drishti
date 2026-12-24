@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
 import { decodeSnapshot, persistChunks } from './snapshotChunks.js';
 import { hydratePatient } from './patientBlocks.js';
 import { databaseOptions, databaseUrl } from './supabaseConnection.js';
@@ -11,10 +12,14 @@ let pool = null;
 let enabled = false;
 let syncTimer = null;
 let syncInFlight = null;
+let retryTimer = null;
+let failures = 0;
 let lastError = null;
 let lastSyncedAt = null;
 let useChunks = process.env.CARE_CHUNKED_SNAPSHOTS === '1';
 let version = null;
+let changed = 0;
+let committed = 0;
 
 function configured() {
   return Boolean(databaseUrl());
@@ -36,30 +41,49 @@ async function storeSnapshot(sqlite, initial = false) {
   try {
     const state = snapshot(sqlite);
     if (useChunks) version = await persistChunks(pool, state, version);
-    else await pool.query(
-      `INSERT INTO public.app_state_snapshots (snapshot_key, state, updated_at)
-       VALUES ('primary', $1::jsonb, NOW())
-       ${initial ? '' : 'ON CONFLICT (snapshot_key) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()'}`,
-      [JSON.stringify(state)],
-    );
+    else {
+      // A retiring instance must never replace a newer deployment's snapshot.
+      const result = await pool.query(initial
+        ? "INSERT INTO public.app_state_snapshots (snapshot_key,state) VALUES ('primary',$1::jsonb) RETURNING updated_at::text AS version"
+        : "UPDATE public.app_state_snapshots SET state=$1::jsonb,updated_at=clock_timestamp() WHERE snapshot_key='primary' AND updated_at=$2::timestamptz RETURNING updated_at::text AS version",
+        initial ? [JSON.stringify(state)] : [JSON.stringify(state), version]);
+      if (!result.rows[0]?.version) throw Error('Snapshot changed on another server');
+      version = result.rows[0].version;
+    }
     lastSyncedAt = new Date().toISOString();
     lastError = null;
+    failures = 0;
+    clearTimeout(retryTimer);
+    retryTimer = null;
   } catch (error) {
     lastError = 'Snapshot write failed';
     console.error('[Supabase] Snapshot sync failed:', error.code || 'database error');
     if (initial) throw error;
+    // Retry a transient outage even when no further clinical edits arrive.
+    if (!retryTimer && failures < 5 && /^(08|53|57P0|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN)/.test(error.code || '')) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        scheduleSync(sqlite);
+      }, 2000 * 2 ** failures++);
+      retryTimer.unref?.();
+    }
+    throw new Error('Persistent save not confirmed');
   }
 }
 
 function queueSync(sqlite) {
+  if (!enabled) return;
+  changed++;
+  scheduleSync(sqlite);
+}
+
+function scheduleSync(sqlite) {
   if (!enabled || syncTimer) return;
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    if (syncInFlight) {
-      queueSync(sqlite);
-      return;
-    }
-    syncInFlight = storeSnapshot(sqlite).finally(() => { syncInFlight = null; });
+    flushSupabasePersistence(sqlite).catch(() => {
+      // storeSnapshot already recorded the failure and scheduled bounded retries.
+    });
   }, 350);
 }
 
@@ -168,14 +192,66 @@ export async function initializeSupabasePersistence(sqlite) {
 }
 
 export async function flushSupabasePersistence(sqlite) {
-  if (syncTimer) {
-    clearTimeout(syncTimer);
-    syncTimer = null;
+  if (!enabled) return;
+  const target = changed;
+  while (committed < target) {
+    if (!syncInFlight) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+      const captured = changed;
+      syncInFlight = storeSnapshot(sqlite)
+        .then(() => { committed = captured; })
+        .finally(() => { syncInFlight = null; });
+    }
+    await syncInFlight;
   }
-  if (syncInFlight) await syncInFlight;
-  await storeSnapshot(sqlite);
+}
+
+// Only acknowledge a mutation after the snapshot containing it commits.
+export function confirmPersistentWrites(sqlite) {
+  return (req, res, next) => {
+    if (!enabled || ['GET', 'OPTIONS', 'HEAD'].includes(req.method)) return next();
+    const respond = res.json.bind(res);
+    res.json = body => {
+      // A retried submission may find the same row in SQLite even though the
+      // previous commit failed. Do not acknowledge it until it is durable.
+      if (res.statusCode >= 400 || committed === changed) return respond(body);
+      return flushSupabasePersistence(sqlite).then(() => respond(body), () => {
+        res.status(503);
+        return respond({
+          success: false, code: 'SAVE_UNCONFIRMED',
+          message: 'The server could not confirm storage. Check sync status before submitting again.',
+        });
+      });
+    };
+    next();
+  };
 }
 
 export function getSupabasePersistenceStatus() {
-  return { enabled, lastSyncedAt, lastError, chunked: useChunks };
+  return { enabled, lastSyncedAt, lastError, pending: changed !== committed, chunked: useChunks };
+}
+
+// Independent of the rolling primary and its chunks. External media are referenced.
+export async function createRecoveryPoint(sqlite) {
+  if (!enabled) throw Error('Persistent storage is not configured');
+  await flushSupabasePersistence(sqlite);
+  const state = snapshot(sqlite);
+  state.sessions = [];
+  state.otp_challenges = [];
+  const fileName = 'archive:' + randomUUID();
+  const payload = JSON.stringify(state);
+  const { rows } = await pool.query(
+    `INSERT INTO public.app_state_snapshots (snapshot_key, state)
+     SELECT $1, $2::jsonb FROM public.app_state_snapshots
+     WHERE snapshot_key='primary' AND updated_at=$3::timestamptz
+     RETURNING updated_at`,
+    [fileName, payload, version],
+  );
+  if (!rows.length) throw Error('Snapshot changed before archival');
+  return {
+    fileName, createdAt: rows[0].updated_at.toISOString(),
+    sizeKb: Math.round(Buffer.byteLength(payload) / 102.4) / 10,
+    counts: { patients: state.patients.length, employees: state.employees.length },
+  };
 }

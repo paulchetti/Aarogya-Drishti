@@ -1,0 +1,81 @@
+// Isolated production policy tests. No outbound network, local .env or existing data.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {tmpdir} from 'node:os';
+
+test('production identity, bootstrap and email delivery', async t => {
+  t.mock.method(process, 'loadEnvFile', () => {});
+  for (const key of Object.keys(process.env)) {
+    if (/^(SUPABASE_|OTP_|BOOTSTRAP_|SYNTHETIC_TRIAL)/.test(key)) delete process.env[key];
+  }
+  Object.assign(process.env, {NODE_ENV:'production', AUTH_SECRET:randomUUID(),
+    DB_PATH:':memory:', UPLOADS_DIR:tmpdir(), ENABLE_DEMO_MODE:'true'});
+  const {createApp} = await import('./index.js');
+  const {db,sqlite,savePatientObject} = await import('./db.js');
+  const {bootstrapAdministrator,hashStaffPassword} = await import('./identityPolicy.js');
+  const {issueServerSession} = await import('./authMiddleware.js');
+  const server = createApp().listen(0,'127.0.0.1');
+  t.after(() => { server.close(); sqlite.close(); });
+  await once(server,'listening');
+  const base = 'http://127.0.0.1:' + server.address().port + '/api';
+  const http = globalThis.fetch;
+  let code;
+  t.mock.method(globalThis,'fetch',async (url, options) => {
+    assert.equal(url,'https://relay.example.invalid/otp');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers.Authorization,'Bearer '+process.env.OTP_DELIVERY_TOKEN);
+    code = JSON.parse(options.body).code;
+    return new Response(null,{status:202});
+  });
+  const api = async (path, status, body, token) => {
+    const res = await http(base+path,{method:body?'POST':'GET', redirect:'error',
+      headers:{'Content-Type':'application/json',...(token && {Authorization:'Bearer '+token})},
+      body:JSON.stringify(body)});
+    assert.equal(res.status,status,path);
+    const result = await res.json();
+    assert.equal(result.demoOtp,undefined);
+    return result;
+  };
+  const username='sysadmin.asr.localtest';
+  const password=randomUUID();
+  const env={BOOTSTRAP_ADMIN_NAME:'Local test',BOOTSTRAP_ADMIN_USERNAME:username,BOOTSTRAP_ADMIN_PASSWORD:password};
+  assert.equal(bootstrapAdministrator(db,{}), false);
+  assert.throws(()=>bootstrapAdministrator(db,{...env,BOOTSTRAP_ADMIN_PASSWORD:'short'}));
+  db.prepare("INSERT INTO employees(id,designation,role,name,username,password_hash,created_at) VALUES('EMP-SYS-001','system_admin','Test','Test','old-test',?,?)")
+    .run(hashStaffPassword(password),new Date().toISOString());
+  assert.equal(bootstrapAdministrator(db,env),true);
+  assert.equal(bootstrapAdministrator(db,{...env,BOOTSTRAP_ADMIN_PASSWORD:randomUUID()}),false);
+  await api('/auth/demo-session',403,{});
+  await api('/auth/login',401,{username:'old-test',password});
+  const old = issueServerSession({userType:'employee',userId:'EMP-SYS-001',designation:'system_admin',viewMode:'system_admin_dashboard'});
+  await api('/auth/session',401,undefined,old.token);
+  const first=await api('/auth/login',200,{username,password});
+  assert.equal(first.requirePasswordChange,true);
+  assert.equal(first.token,undefined);
+  const newPassword=randomUUID();
+  const admin=await api('/auth/complete-first-login',200,{username,currentPassword:password,newPassword});
+  await api('/auth/session',200,undefined,admin.token);
+  await api('/auth/complete-first-login',401,{username,currentPassword:newPassword,newPassword:password});
+  await api('/auth/login',401,{username,password});
+  await api('/auth/login',200,{username,password:newPassword});
+  await api('/citizen/request-otp',503,{});
+  await api('/auth/forgot-password/request',503,{});
+  process.env.OTP_DELIVERY_URL='https://relay.example.invalid/otp';
+  process.env.OTP_DELIVERY_TOKEN=randomUUID();
+  const email='synthetic@example.invalid', phone='0000000001';
+  await api('/citizen/request-otp',200,{email,name:'Synthetic',phone});
+  assert.ok(code && code.length===6);
+  const citizen=await api('/citizen/verify-otp',200,{email,otp:code});
+  await api('/citizen/verify-otp',400,{email,otp:code});
+  savePatientObject({id:'shared',name:'Other',contact:phone,email});
+  savePatientObject({id:'personal',name:'Personal',contact:phone,email,citizenAccountId:citizen.citizen.id});
+  const list=await api('/patients',200,undefined,citizen.token);
+  assert.deepEqual(list.patients.map(p=>p.id),['personal']);
+  await api('/patients/shared',403,undefined,citizen.token);
+  await api('/citizen/request-otp',200,{email,isOtpMode:true});
+  const wrong=code==='123456'?'654321':'123456';
+  for(let i=0;i<5;i++) await api('/citizen/verify-otp',400,{email,otp:wrong});
+  await api('/citizen/verify-otp',400,{email,otp:code});
+});

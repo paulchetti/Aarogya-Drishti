@@ -37,23 +37,7 @@ import { apiRequest, resolveMediaUrl } from '../../services/apiClient';
 import SynopticReport from '../common/SynopticReport';
 import {printReport} from '../common/ReportPrint';
 
-function ScreeningPhoto({ src, linkLabel, ...props }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <div role="status" style={{ background: '#f8fafc', color: '#334155', padding: 12 }}>
-        Original photo unavailable.{' '}
-        <button type="button" onClick={() => setFailed(false)}>Retry photo</button>
-      </div>
-    );
-  }
-  const image = <img {...props} src={src} onError={() => setFailed(true)} />;
-  return linkLabel ? (
-    <a href={src} target="_blank" rel="noreferrer" aria-label={linkLabel} style={{ display: 'inline-block', marginTop: '10px' }}>
-      {image}
-    </a>
-  ) : image;
-}
+import ScreeningPhoto from '../common/ScreeningPhoto';
 
 function getLocalDateValue() {
   const date = new Date();
@@ -1650,9 +1634,8 @@ export default function PatientProfileView({
                         if (!photoUrl) return null;
                         return (
                           <figure key={photo.id || `${photoUrl}-${index}`} style={{ margin: 0, padding: '10px', border: '1px solid #e2e8f0', borderRadius: '10px', background: '#fff' }}>
-                            <a href={resolveMediaUrl(photoUrl)} target="_blank" rel="noreferrer" aria-label={`Open oral photo ${index + 1}`}>
-                              <img src={resolveMediaUrl(photoUrl)} alt={`Patient-submitted oral photograph: ${photo.site || 'oral cavity'}`} loading="lazy" style={{ width: '100%', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }} />
-                            </a>
+                            <ScreeningPhoto linkLabel={`Open oral photo ${index + 1}`} src={resolveMediaUrl(photoUrl)}
+                              alt={`Patient-submitted oral photograph: ${photo.site || 'oral cavity'}`} loading="lazy" style={{ width: '100%', height: '180px', objectFit: 'contain', borderRadius: '7px', background: '#0f172a' }} />
                             <figcaption style={{ marginTop: '8px', color: '#334155', fontSize: '0.78rem' }}>
                               <strong>{photo.site || 'Oral cavity'}</strong>
                               <OfflineOralReport report={photo.offlineReport} language={language}/>

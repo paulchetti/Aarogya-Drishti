@@ -155,6 +155,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     await user.click(screen.getByRole('button', { name: /Load 46yo Demo Case/i }));
     consents().forEach(box=>expect(box).not.toBeChecked());
     await user.click(screen.getByRole('button',{name:/patient agreed to all three/i}));
+    await user.click(screen.getByRole('checkbox', {name:/store this patient record/i}));
     consents().forEach(box=>expect(box).toBeChecked());
     await user.click(consents()[2]);
     expect(consents()[2]).not.toBeChecked();
@@ -172,7 +173,7 @@ describe('Inline AI Oral Screening inside registration forms', () => {
     await user.click(screen.getByRole('button', { name: /Run AI Oral Screening/i }));
 
     expect(mocks.analyzeOralLesionWithGemini).toHaveBeenCalledTimes(1);
-    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).toEqual({ habits: expect.any(String) });
+    expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).toEqual({ imagingConsent:true, habits: expect.any(String) });
     expect(mocks.analyzeOralLesionWithGemini.mock.calls[0][1]).not.toHaveProperty('site');
     const history = mocks.analyzeOralLesionWithGemini.mock.calls[0][1].habits;
     expect(history).toContain('I smoke beedis or cigarettes');

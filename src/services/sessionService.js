@@ -240,6 +240,7 @@ export async function createDemoServerSession(demoUser, viewMode) {
 }
 
 export function getDemoMode() {
+  if (import.meta.env?.PROD && import.meta.env?.VITE_SYNTHETIC_TRIAL !== '1') return false;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage.getItem(DEMO_MODE_KEY) === 'true';

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Load before database initialization and token signing, including ESM imports.
-const envFile = fileURLToPath(new URL('../.env', import.meta.url));
+const envFile = process.env.NODE_ENV === 'test' ? null : fileURLToPath(new URL('../.env', import.meta.url));
 if (process.env.NODE_ENV !== 'test' && process.env.SYNTHETIC_TRIAL !== '1' && existsSync(envFile)) {
   process.loadEnvFile(envFile);
 }

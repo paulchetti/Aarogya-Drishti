@@ -41,6 +41,11 @@ vi.mock('../services/apiClient.js', () => ({
   resolveMediaUrl: mocks.resolveMediaUrl,
 }));
 
+vi.mock('../services/clinicalMedia.js', () => ({
+  isClinicalMedia: src => src.startsWith('/api/media/'),
+  loadClinicalMedia: async src => 'blob:' + src.split('/').at(-1),
+}));
+
 import { LanguageProvider } from '../context/LanguageContext.jsx';
 import PatientProfileView from '../components/clinical/PatientProfileView.jsx';
 
@@ -145,12 +150,12 @@ describe('patient medical record workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Documents' }));
 
     expect(screen.getByRole('heading', { name: /Oral screening analysis history \(2\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Original oral photo for screening 2: Left buccal mucosa/i })).toHaveAttribute('src', '/api/media/latest-photo');
+    expect(await screen.findByRole('img', { name: /Original oral photo for screening 2: Left buccal mucosa/i })).toHaveAttribute('src', 'blob:latest-photo');
     fireEvent.error(screen.getByRole('img', { name: /Original oral photo for screening 2/i }));
     await user.click(screen.getByRole('button', { name: 'Retry photo' }));
-    expect(screen.getByRole('img', { name: /Original oral photo for screening 2/i })).toHaveAttribute('src', '/api/media/latest-photo');
+    expect(await screen.findByRole('img', { name: /Original oral photo for screening 2/i })).toHaveAttribute('src', 'blob:latest-photo');
     await user.click(screen.getByText(/Screening 1 · NORMAL/i));
-    expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Lateral tongue/i })).toHaveAttribute('src', '/api/media/earlier-photo');
+    expect(screen.getByRole('img', { name: /Original oral photo for screening 1: Lateral tongue/i })).toHaveAttribute('src', 'blob:earlier-photo');
     const earlier = screen.getByRole('img', {name:/Original oral photo for screening 1/i}).closest('details');
     const printEarlier = within(earlier).getByText('Print / Save as PDF');
     const printLatest = screen.getByRole('button', {name:/Print screening report/i});
@@ -161,7 +166,7 @@ describe('patient medical record workflows', () => {
         const body = frame.contentDocument.body;
         expect(body.textContent).toContain(patient.name);
         expect(body.textContent).toContain(patient.contact);
-        expect(body.querySelector('.print-patient img').getAttribute('src')).toBe('/api/media/' + filename);
+        await waitFor(() => expect(body.querySelector('.print-patient img').getAttribute('src')).toBe('blob:' + filename));
       } finally { frame.remove(); }
     }
   });

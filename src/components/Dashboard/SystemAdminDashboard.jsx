@@ -90,7 +90,7 @@ export default function SystemAdminDashboard({
 
   // Modal States
   const [isIAMModalOpen, setIsIAMModalOpen] = useState(false);
-  const [isKeyRotationModalOpen, setIsKeyRotationModalOpen] = useState(false);
+  const [isPersistenceModalOpen, setIsPersistenceModalOpen] = useState(false);
   const [isAIBenchmarkModalOpen, setIsAIBenchmarkModalOpen] = useState(false);
   const [isEdgeSyncModalOpen, setIsEdgeSyncModalOpen] = useState(false);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
@@ -131,14 +131,13 @@ export default function SystemAdminDashboard({
       }
       if (sysState) {
         setSystemMeta(sysState);
-        if (sysState.kmsState?.keyHash) setCurrentKeyHash(sysState.kmsState.keyHash);
         if (sysState.lastBenchmark) {
           const b = sysState.lastBenchmark;
           setBenchmarkResult({
             dbTime: `${b.sqliteLatencyMs} ms (SQLite)`,
             memory: `${b.rssMemoryMb} MB RSS`,
             recordCount: `${b.recordsIndexed} records`,
-            device: `Node.js SQLite Vault • Last Run ${new Date(b.runAt).toLocaleTimeString()}`,
+            device: `Node.js SQLite • Last Run ${new Date(b.runAt).toLocaleTimeString()}`,
           });
         }
       }
@@ -156,13 +155,13 @@ export default function SystemAdminDashboard({
   const [empName, setEmpName] = useState('');
   const [empMandal, setEmpMandal] = useState('G. Madugula');
   const [empFacility, setEmpFacility] = useState('G. Madugula Primary Health Centre');
-  const [empRegId, setEmpRegId] = useState('APMC-2026-84920');
+  const [empRegId, setEmpRegId] = useState('');
   const [empSpecialty, setEmpSpecialty] = useState('oral');
-  const [empUsername, setEmpUsername] = useState('phc.mo.gmadugula.doctor');
-  const [empPassword, setEmpPassword] = useState('Phc@2026!');
+  const [empUsername, setEmpUsername] = useState('');
+  const [empPassword, setEmpPassword] = useState('');
   const [showEmpPassword, setShowEmpPassword] = useState(false);
-  const [empPhone, setEmpPhone] = useState('+91 89123 45601');
-  const [empEmail, setEmpEmail] = useState('phc.mo.gmadugula.doctor@gmail.com');
+  const [empPhone, setEmpPhone] = useState('');
+  const [empEmail, setEmpEmail] = useState('');
   const [empMustChangePassword, setEmpMustChangePassword] = useState(true);
   const [empFormError, setEmpFormError] = useState('');
   const [empFormSuccess, setEmpFormSuccess] = useState('');
@@ -174,12 +173,20 @@ export default function SystemAdminDashboard({
   const [revealedPasswords, setRevealedPasswords] = useState({});
   const [copiedId, setCopiedId] = useState('');
 
-  // Key Rotation State
-  const [isRotatingKey, setIsRotatingKey] = useState(false);
-  const [keyRotationStep, setKeyRotationStep] = useState(0);
-  const [currentKeyHash, setCurrentKeyHash] = useState(
-    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
-  );
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  useEffect(() => {
+    if (!isPersistenceModalOpen) return;
+    let active = true;
+    const update = async () => {
+      const state = await fetchSystemState();
+      if (active) setSystemMeta(state);
+    };
+    update();
+    const timer = setInterval(update, 30000);
+    return () => { active = false; clearInterval(timer); };
+  }, [isPersistenceModalOpen]);
+  const sync = systemMeta?.persistence;
+  const syncLabel = !sync?.enabled ? 'Unavailable' : sync.lastError ? 'Failed' : sync.pending ? 'Pending' : sync.lastSyncedAt ? 'Synced' : 'Unconfirmed';
 
   // AI Benchmark State
   const [isBenchmarking, setIsBenchmarking] = useState(false);
@@ -229,7 +236,7 @@ export default function SystemAdminDashboard({
     { name: 'Database performance', icon: <AIIcon /> },
     { name: 'Offline Data Sync', icon: <SettingsIcon /> },
     { name: 'Government Health ID Status', icon: <TargetIcon /> },
-    { name: 'Security Keys & Passwords', icon: <WarningIcon /> },
+    { name: 'Database sync', icon: <WarningIcon /> },
     { name: 'Database Backups', icon: <ReportsIcon /> },
     { name: 'Server Health & Diagnostics', icon: <CalendarIcon /> },
   ];
@@ -268,11 +275,11 @@ export default function SystemAdminDashboard({
       cardBorder: 'amber-bottom',
     },
     {
-      title: language === 'te' ? 'సిస్టమ్ భద్రత స్కోరు' : 'KMS Vault & Backups',
-      value: `v${systemMeta?.kmsState?.version || 1}`,
-      trend: systemMeta?.lastBackup ? `Backup ${systemMeta.lastBackup.sizeKb}KB` : 'AES-256 Active',
-      trendColor: 'green',
-      subtext: `${systemMeta?.activeSessions || 1} Active Session(s)`,
+      title: 'Database sync',
+      value: syncLabel,
+      trend: sync?.lastSyncedAt ? new Date(sync.lastSyncedAt).toLocaleString() : 'No sync confirmed',
+      trendColor: syncLabel === 'Synced' ? 'green' : 'red',
+      subtext: 'Last confirmed snapshot',
       icon: <WarningIcon className="w-5 h-5" />,
       colorClass: 'blue',
       cardBorder: 'blue-bottom',
@@ -280,14 +287,16 @@ export default function SystemAdminDashboard({
   ];
 
   const handleTriggerDatabaseBackup = async () => {
-    const bkp = await createSystemBackup();
-    const updatedState = await fetchSystemState();
-    if (updatedState) setSystemMeta(updatedState);
-    await refreshAuditLogsFromServer();
-    if (bkp && onToast) {
-      onToast(`💾 Snapshot created on server: ${bkp.fileName} (${bkp.sizeKb} KB, ${bkp.counts?.patients || 0} patients)!`);
+    if (creatingBackup) return;
+    setCreatingBackup(true);
+    try {
+      const bkp = await createSystemBackup();
+      onToast?.(bkp ? 'Database recovery point saved. External photos require separate storage.' : 'Database backup not confirmed.');
+      const updated = await fetchSystemState();
+      if (updated) setSystemMeta(updated);
+    } finally {
+      setCreatingBackup(false);
     }
-    setIsAuditModalOpen(true);
   };
 
   const handleNavSelect = (navName) => {
@@ -295,8 +304,8 @@ export default function SystemAdminDashboard({
     setIsMenuOpen(false);
     if (navName === 'Staff User Accounts' || navName === 'Identity and Access Management (IAM) & Provisioning Console') {
       setIsIAMModalOpen(true);
-    } else if (navName === 'Security Keys & Passwords' || navName === 'End-to-End Encryption Key Rotation') {
-      setIsKeyRotationModalOpen(true);
+    } else if (navName === 'Database sync' || navName === 'Backup status') {
+      setIsPersistenceModalOpen(true);
     } else if (navName === 'Database performance' || navName === 'Database benchmark') {
       setIsAIBenchmarkModalOpen(true);
     } else if (navName === 'Offline Data Sync' || navName === 'Offline Edge Sync & Queue Diagnostics') {
@@ -316,8 +325,8 @@ export default function SystemAdminDashboard({
 
   const handleAction = (action) => {
     switch (action) {
-      case 'rotate-keys':
-        setIsKeyRotationModalOpen(true);
+      case 'sync-status':
+        setIsPersistenceModalOpen(true);
         break;
       case 'flush-edge':
         setIsEdgeSyncModalOpen(true);
@@ -349,8 +358,7 @@ export default function SystemAdminDashboard({
     }
     setEmpFacility(facilityName);
 
-    const randNum = Math.floor(10000 + Math.random() * 90000);
-    setEmpRegId(`${config.regPrefix}2026-${randNum}`);
+    setEmpRegId('');
 
     const genUsername = generateDepartmentUsername(newDept, {
       name: empName,
@@ -358,7 +366,6 @@ export default function SystemAdminDashboard({
       subSpecialty: empSpecialty,
     });
     setEmpUsername(genUsername);
-    setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
   };
 
   const handleMandalChange = (newMandal) => {
@@ -378,7 +385,6 @@ export default function SystemAdminDashboard({
       subSpecialty: empSpecialty,
     });
     setEmpUsername(genUsername);
-    setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
   };
 
   const handleNameChange = (newName) => {
@@ -390,7 +396,6 @@ export default function SystemAdminDashboard({
         subSpecialty: empSpecialty,
       });
       setEmpUsername(genUsername);
-      setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
     }
   };
 
@@ -406,7 +411,6 @@ export default function SystemAdminDashboard({
         subSpecialty: newSpec,
       });
       setEmpUsername(genUsername);
-      setEmpEmail(`${genUsername}@asr.health.ap.gov.in`);
     }
   };
 
@@ -417,7 +421,6 @@ export default function SystemAdminDashboard({
       subSpecialty: empSpecialty,
     });
     setEmpUsername(gen);
-    setEmpEmail(`${gen}@asr.health.ap.gov.in`);
     if (onToast) onToast(`⚡ Generated unique ${DEPARTMENT_CONFIGS[empDepartment]?.shortLabel} username: ${gen}`);
   };
 
@@ -440,7 +443,7 @@ export default function SystemAdminDashboard({
   };
 
   const handleCopyCredentials = (emp, plainPwd = '') => {
-    const pwdLine = plainPwd ? `\nTemporary Password: ${plainPwd}` : '\nPassword: [SHA-256 Encrypted — Use Reset Password to issue a one-time temp code]';
+    const pwdLine = plainPwd ? `\nTemporary Password: ${plainPwd}` : '\nPassword: [Password hidden — Use Reset Password to issue a one-time temp code]';
     const text = `Department: ${emp.role}\nName: ${emp.name}\nUsername: ${emp.username}${pwdLine}\nGmail (OTP Recovery): ${emp.email || 'N/A'}\nFacility: ${emp.facility}\nMandal: ${emp.mandal}`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
@@ -511,8 +514,8 @@ export default function SystemAdminDashboard({
       setEmpFormError('Please enter a unique departmental username');
       return;
     }
-    if (!empPassword.trim() || empPassword.trim().length < 6) {
-      setEmpFormError('Temporary password must be at least 6 characters');
+    if (!empPassword.trim() || empPassword.trim().length < 16) {
+      setEmpFormError('Temporary password must be at least 16 characters');
       return;
     }
 
@@ -526,7 +529,7 @@ export default function SystemAdminDashboard({
       username: empUsername,
       password: empPassword,
       phone: empPhone,
-      email: empEmail || `${empUsername}@gmail.com`,
+      email: empEmail,
       mustChangePassword: empMustChangePassword,
     });
 
@@ -538,7 +541,7 @@ export default function SystemAdminDashboard({
     setRecentlyCreated({
       ...res.employee,
       temporaryPassword: res.issuedTempPassword,
-      bannerTitle: 'Authentic Employee Login Provisioned Successfully (SQLite + Server PBKDF2)!',
+      bannerTitle: 'Employee login created.',
     });
     setEmployees(getEmployees());
     setEmpFormSuccess(`✅ Successfully Provisioned Login for ${res.employee.name} (${res.employee.role})!`);
@@ -549,35 +552,16 @@ export default function SystemAdminDashboard({
 
     // Reset name and generate next fresh suggestions
     setEmpName('');
-    const randNum = Math.floor(10000 + Math.random() * 90000);
-    const config = DEPARTMENT_CONFIGS[empDepartment];
-    setEmpRegId(`${config?.regPrefix || 'AP-'}2026-${randNum}`);
+    setEmpRegId('');
     const nextUser = generateDepartmentUsername(empDepartment, {
       name: '',
       mandal: empMandal,
       subSpecialty: empSpecialty,
     });
     setEmpUsername(nextUser);
-    setEmpEmail(`${nextUser}@gmail.com`);
+    setEmpPhone('');
+    setEmpEmail('');
     handleAutoGeneratePassword();
-  };
-
-  // 2. Trigger Cryptographic Key Rotation (Real Server KMS State Persistence)
-  const handleStartKeyRotation = async () => {
-    setIsRotatingKey(true);
-    setKeyRotationStep(1);
-    const apiRes = await apiRequest('/admin/rotate-keys', { method: 'POST' });
-    setKeyRotationStep(4);
-    setIsRotatingKey(false);
-    if (apiRes.ok && apiRes.data?.keyHash) {
-      setCurrentKeyHash(apiRes.data.keyHash);
-      const st = await fetchSystemState();
-      if (st) setSystemMeta(st);
-      await refreshAuditLogsFromServer();
-      if (onToast) onToast(`🔐 Master Key Rotated (${apiRes.data.kmsState?.version ? `v${apiRes.data.kmsState.version}` : 'Saved'}) on Server!`);
-    } else if (onToast) {
-      onToast(apiRes.data?.message || 'Key rotation requires authenticated System Admin session.');
-    }
   };
 
   // 3. Run Real Live Server & DB Diagnostics Benchmark
@@ -939,7 +923,7 @@ export default function SystemAdminDashboard({
                                 }}
                               >
                                 <Lock size={11} />
-                                <span>SHA-256 Hashed</span>
+                                <span>Password hashed</span>
                               </span>
                               <button
                                 type="button"
@@ -1103,12 +1087,12 @@ export default function SystemAdminDashboard({
                 type="button"
                 className="btn-action-hero"
                 style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)', color: '#fff' }}
-                onClick={() => handleAction('rotate-keys')}
-                title="Rotate Cryptographic Token Master Keys"
+                onClick={() => handleAction('sync-status')}
+                title="Check database sync"
               >
                 <div className="btn-left">
                   <Key size={16} />
-                  <span>{language === 'te' ? 'భద్రతా కీలు & పాస్‌వర్డ్‌లు' : 'Security Keys & Passwords'}</span>
+                  <span>{language === 'te' ? 'భద్రతా కీలు & పాస్‌వర్డ్‌లు' : 'Database sync'}</span>
                 </div>
                 <span className="btn-chevron">›</span>
               </button>
@@ -1168,19 +1152,19 @@ export default function SystemAdminDashboard({
               </div>
 
               <div className="schedule-list">
-                <div className="schedule-item" onClick={() => setIsKeyRotationModalOpen(true)} style={{ cursor: 'pointer' }}>
-                  <div className="schedule-time" style={{ color: '#10b981' }}>HSM</div>
+                <div className="schedule-item" onClick={() => setIsPersistenceModalOpen(true)} style={{ cursor: 'pointer' }}>
+                  <div className="schedule-time" style={{ color: '#10b981' }}>DB</div>
                   <div className="schedule-info">
-                    <span className="patient-name">RSA-4096 Vault Engine</span>
-                    <span className="consult-type">Slot #4 Active • SHA-256 Validated</span>
+                    <span className="patient-name">Database sync</span>
+                    <span className="consult-type">{syncLabel}</span>
                   </div>
                 </div>
 
                 <div className="schedule-item" onClick={() => setIsEdgeSyncModalOpen(true)} style={{ cursor: 'pointer' }}>
                   <div className="schedule-time" style={{ color: '#06b6d4' }}>EDGE</div>
                   <div className="schedule-info">
-                    <span className="patient-name">14 Field Sub-Centres</span>
-                    <span className="consult-type">SQLite Offline Storage Ready</span>
+                    <span className="patient-name">Field devices</span>
+                    <span className="consult-type">View sync status</span>
                   </div>
                 </div>
 
@@ -1359,7 +1343,7 @@ export default function SystemAdminDashboard({
                       <span>{copiedId === `full-${recentlyCreated.id}` ? '✓ Copied!' : 'Copy Full Credentials Text'}</span>
                     </button>
                     <span style={{ fontSize: '0.75rem', color: '#166534', fontStyle: 'italic' }}>
-                      Stored hashed in SHA-256! Copy this temporary password before dismissing.
+                      Password hashed. Copy this temporary password before dismissing.
                     </span>
                   </div>
                 </div>
@@ -1514,7 +1498,7 @@ export default function SystemAdminDashboard({
                   {/* 7. Official Gmail / Recovery Email */}
                   <div>
                     <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '5px' }}>
-                      7. Official Gmail (Password Recovery OTP)
+                      7. Verified work email (optional)
                     </label>
                     <input
                       type="email"
@@ -1556,7 +1540,6 @@ export default function SystemAdminDashboard({
                           value={empUsername}
                           onChange={(e) => {
                             setEmpUsername(e.target.value);
-                            setEmpEmail(`${e.target.value}@asr.health.ap.gov.in`);
                           }}
                           placeholder={`e.g. ${DEPARTMENT_CONFIGS[empDepartment]?.example}`}
                           required
@@ -1608,7 +1591,7 @@ export default function SystemAdminDashboard({
                           Initial / Temporary Password *
                         </label>
                         <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
-                          Min 6 chars • SHA-256 Hashed
+                          Min 16 chars • Password hashed
                         </span>
                       </div>
 
@@ -1895,7 +1878,7 @@ export default function SystemAdminDashboard({
                                     }}
                                   >
                                     <Lock size={11} />
-                                    <span>SHA-256 Hashed</span>
+                                    <span>Password hashed</span>
                                   </span>
                                   <span
                                     style={{
@@ -2050,85 +2033,19 @@ export default function SystemAdminDashboard({
       )}
 
       {/* =========================================================================
-          MODAL 2: CRYPTOGRAPHIC MASTER KEY ROTATION CONSOLE
+          MODAL 2: PERSISTENCE
          ========================================================================= */}
-      {isKeyRotationModalOpen && (
-        <div className="dash-modal-backdrop" onClick={() => setIsKeyRotationModalOpen(false)}>
-          <div className="dash-modal" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="dash-modal-header" style={{ borderBottom: '1.5px solid #7c3aed' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#7c3aed', display: 'grid', placeItems: 'center', color: '#fff' }}>
-                  <Key size={20} />
-                </div>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#0f172a' }}>
-                    End-to-End Cryptographic Master Key Rotation
-                  </h2>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                    Hardware Security Module (HSM) Vault • RSA-4096 / Ed25519 Encryption
-                  </p>
-                </div>
-              </div>
-              <button type="button" className="close-modal-btn" onClick={() => setIsKeyRotationModalOpen(false)}>
-                ✕
-              </button>
-            </div>
-
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ background: '#090d16', color: '#f8fafc', padding: '16px', borderRadius: '12px', fontFamily: 'monospace', fontSize: '0.8rem' }}>
-                <div style={{ color: '#38bdf8', marginBottom: '8px', fontWeight: 800 }}>
-                  [HSM-TRANSIT-ENGINE] Active Master Key Fingerprint:
-                </div>
-                <div style={{ wordBreak: 'break-all', color: '#4ade80', lineHeight: 1.5 }}>
-                  SHA256: {currentKeyHash}
-                </div>
-                <div style={{ color: '#94a3b8', marginTop: '8px', fontSize: '0.72rem' }}>
-                  Status: Slot #4 Verified • Zero Breaches • HIPAA & ABDM Compliant
-                </div>
-              </div>
-
-              {/* Step Sequence */}
-              {isRotatingKey && (
-                <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.82rem' }}>
-                  <div style={{ color: keyRotationStep >= 1 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
-                    {keyRotationStep >= 1 ? '✓' : '○'} Step 1: Generating 4096-bit prime RSA keypair in Vault HSM...
-                  </div>
-                  <div style={{ color: keyRotationStep >= 2 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
-                    {keyRotationStep >= 2 ? '✓' : '○'} Step 2: Re-signing ABDM OAuth certificates and JWT keys...
-                  </div>
-                  <div style={{ color: keyRotationStep >= 3 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
-                    {keyRotationStep >= 3 ? '✓' : '○'} Step 3: Pushing new public keys to 48 PHC edge nodes & vans...
-                  </div>
-                  <div style={{ color: keyRotationStep >= 4 ? '#16a34a' : '#94a3b8', fontWeight: 700 }}>
-                    {keyRotationStep >= 4 ? '✓' : '○'} Step 4: Invalidating stale tokens and issuing verified SHA-256 seal.
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleStartKeyRotation}
-                disabled={isRotatingKey}
-                style={{
-                  background: isRotatingKey ? '#64748b' : '#7c3aed',
-                  color: '#ffffff',
-                  border: 'none',
-                  padding: '12px',
-                  borderRadius: '10px',
-                  fontWeight: 800,
-                  fontSize: '0.88rem',
-                  cursor: isRotatingKey ? 'default' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                }}
-              >
-                <Key size={17} />
-                <span>{isRotatingKey ? 'Rotating Master Key...' : 'Execute Automated Master Key Rotation'}</span>
-              </button>
-            </div>
-          </div>
+      {isPersistenceModalOpen && (
+        <div className="dash-modal-backdrop" onClick={() => setIsPersistenceModalOpen(false)}>
+          <section className="dash-modal" role="dialog" aria-label="Database sync" onClick={e => e.stopPropagation()} style={{padding:24,maxWidth:530}}>
+            <h2>Database sync</h2>
+            <p role="status">{syncLabel}</p>
+            <p>Last confirmed sync: {sync?.lastSyncedAt ? new Date(sync.lastSyncedAt).toLocaleString() : 'None confirmed'}</p>
+            <p>Latest manual recovery point: {systemMeta?.lastBackup?.createdAt ? new Date(systemMeta.lastBackup.createdAt).toLocaleString() : 'None confirmed'}</p>
+            <p>Recovery points retain database records in the same database. Back up external photo storage separately.</p>
+            <button type="button" disabled={creatingBackup || !sync?.enabled} onClick={handleTriggerDatabaseBackup}>{creatingBackup ? 'Saving...' : 'Create recovery point'}</button>
+            <button type="button" onClick={() => setIsPersistenceModalOpen(false)}>Close</button>
+          </section>
         </div>
       )}
 
@@ -2165,7 +2082,7 @@ export default function SystemAdminDashboard({
                     <span style={{ fontSize: '0.72rem', background: '#8b5cf6', color: '#fff', padding: '2px 7px', borderRadius: '6px', fontWeight: 800 }}>SERVER</span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '8px', lineHeight: 1.5 }}>
-                    <div><strong>SQLite Vault Size:</strong> {systemMeta?.dbSizeKb ?? '--'} KB</div>
+                    <div><strong>SQLite Size:</strong> {systemMeta?.dbSizeKb ?? '--'} KB</div>
                     <div><strong>Active User Sessions:</strong> {systemMeta?.activeSessions ?? '--'}</div>
                     <div><strong>Latest Latency:</strong> {systemMeta?.lastBenchmark?.sqliteLatencyMs ? `${systemMeta.lastBenchmark.sqliteLatencyMs} ms (SQLite)` : 'Click Run below'}</div>
                   </div>

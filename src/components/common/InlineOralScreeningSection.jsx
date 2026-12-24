@@ -312,6 +312,7 @@ export default function InlineOralScreeningSection({
         return;
       }
       const result = await analyzeOralLesionWithGemini(capturedImage, {
+        imagingConsent: photoConsentGranted,
         ...(isSampleImage ? {sampleImage:true} : {}),
         habits: habitsSummary || 'Not reported',
       });
@@ -324,7 +325,10 @@ export default function InlineOralScreeningSection({
       setGeminiResult({ ...result, reportedHistory: habitsSummary || 'History unreported' });
     } catch (error) {
       if (version !== photoVersion.current) return;
-      setAnalysisError(getOralScreeningErrorMessage(error));
+      setAnalysisError(error.code === 'AI_REVIEW_REQUIRED'
+        ? (language === 'te' ? 'ఆన్‌లైన్ ఏఐ అందుబాటులో లేదు. వైద్యుని సమీక్ష కోసం నమోదు కొనసాగించండి.'
+          : 'Online AI is disabled. Continue registration for clinician review.')
+        : getOralScreeningErrorMessage(error));
     } finally {
       if (version === photoVersion.current) setAnalyzing(false);
     }
@@ -872,7 +876,7 @@ export default function InlineOralScreeningSection({
         {modelState === 'loading' ? 'Preparing offline model (15 MB)… Keep internet connected.'
           : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
-      {localResult?.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
+      {(import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1') && localResult?.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
         key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} />}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}

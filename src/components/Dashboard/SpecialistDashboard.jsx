@@ -27,6 +27,7 @@ import {
 } from '../../services/workflowService';
 import { fetchCallDirectory } from '../../services/videoCallService';
 import { resolveMediaUrl } from '../../services/apiClient';
+import ScreeningPhoto from '../common/ScreeningPhoto';
 import '../../styles/dashboard.css';
 import {
   AIIcon,
@@ -1013,7 +1014,7 @@ export default function SpecialistDashboard({
                     </div>
 
                     <div style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', height: '220px', background: '#000' }}>
-                      {selectedReviewCase.lesionImg ? <img src={selectedReviewCase.lesionImg} alt="Submitted oral photo" style={{width:'100%',height:'100%',objectFit:'contain'}} /> : <p style={{color:'white', padding:16}}>No oral photo recorded.</p>}
+                      {selectedReviewCase.lesionImg ? <ScreeningPhoto src={selectedReviewCase.lesionImg} alt="Submitted oral photo" style={{width:'100%',height:'100%',objectFit:'contain'}} /> : <p style={{color:'white', padding:16}}>No oral photo recorded.</p>}
                     </div>
 
                     <div style={{ marginTop: '10px', fontSize: '0.75rem', color: '#94a3b8', lineHeight: 1.4 }}>

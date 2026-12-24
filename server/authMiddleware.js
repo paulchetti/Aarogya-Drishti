@@ -1,3 +1,5 @@
+import { reservedCitizen, reservedEmployee } from './identityPolicy.js';
+import { synthetic } from './runtimeMode.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +12,10 @@ import {
 } from './db.js';
 import { isSupabaseStorageConfigured, uploadPrivateImage } from './supabaseStorage.js';
 
-const AUTH_SECRET = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
+const rawSecret = process.env.AUTH_SECRET || 'aarogya-drishti-itda-paderu-dev-secret-2026';
+
+// Invalidate sessions issued under the historical demo policy on production upgrade.
+const AUTH_SECRET = synthetic ? rawSecret : crypto.createHmac('sha256', rawSecret).update('production-session-v2').digest();
 
 export function getClientIp(req) {
   const fwd = req.headers['x-forwarded-for'];
@@ -29,7 +34,7 @@ export function verifySignedToken(token) {
   if (parts.length !== 2) return false;
   const [rawId, providedSig] = parts;
   const expectedSig = crypto.createHmac('sha256', AUTH_SECRET).update(rawId).digest('hex').slice(0, 24);
-  if (providedSig.length !== expectedSig.length) return false;
+  if (!/^[a-f0-9]{24}$/.test(providedSig)) return false;
   return crypto.timingSafeEqual(Buffer.from(providedSig), Buffer.from(expectedSig));
 }
 
@@ -87,13 +92,8 @@ export function enforcePatientRecordAccess(req, res, patient) {
   return false;
 }
 
-export function matchesCitizenContact(citizenObj,p) {
-  const normPhone = normalizePhoneLast10(citizenObj.phone);
-  const cleanEmail = String(citizenObj.email || '').trim().toLowerCase();
-  const pPhone = normalizePhoneLast10(p.contact || p.phone || '');
-  // Older intake forms used this placeholder when no number was provided.
-  const phoneMatch = normPhone.length === 10 && normPhone !== '9000000000' && !/^(\d)\1{9}$/.test(normPhone) && pPhone === normPhone;
-  return phoneMatch || Boolean(cleanEmail && p.email && String(p.email).trim().toLowerCase() === cleanEmail);
+export function matchesCitizenContact(citizenObj, patient) {
+  return Boolean(citizenObj?.id && patient?.citizenAccountId === citizenObj.id);
 }
 
 export function hydrateCitizenProfile(citizenObj) {
@@ -158,7 +158,7 @@ export function resolveRequestSession(req) {
 
   if (session.user_type === 'employee') {
     const empRow = db.prepare('SELECT * FROM employees WHERE id = ?').get(session.user_id);
-    if (!empRow || empRow.status !== 'Active' || empRow.must_change_password) {
+    if (!empRow || reservedEmployee(empRow) || empRow.status !== 'Active' || empRow.must_change_password) {
       return null;
     }
     const emp = mapEmployeeRow(empRow, false);
@@ -178,7 +178,7 @@ export function resolveRequestSession(req) {
 
   if (session.user_type === 'citizen') {
     const citRow = db.prepare('SELECT * FROM citizens WHERE id = ?').get(session.user_id);
-    if (!citRow) return null;
+    if (!citRow || reservedCitizen(citRow)) return null;
     return {
       session,
       userType: 'citizen',
@@ -186,7 +186,7 @@ export function resolveRequestSession(req) {
     };
   }
 
-  if (session.user_type === 'demo' && session.demo_user_json) {
+  if (synthetic && session.user_type === 'demo' && session.demo_user_json) {
     try {
       const demoUser = JSON.parse(session.demo_user_json);
       return { session, userType: 'demo', user: demoUser };
@@ -256,6 +256,7 @@ export async function persistImageIfDataUrl(imageInput, { patientId = '', upload
       ? await uploadPrivateImage({ objectKey, bytes, mimeType })
       : null;
     if (!storedInSupabase) {
+      if (!synthetic && !process.env.UPLOADS_DIR) return imageInput;
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, bytes);
     }

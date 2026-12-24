@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './synoptic.css?inline';
+import { isClinicalMedia, loadClinicalMedia } from '../../services/clinicalMedia';
 
 // Add identifying details only to the selected report's temporary print frame.
 export function printReport(section, patient) {
@@ -62,18 +63,32 @@ export function printReport(section, patient) {
   }
   const image = doc.createElement('img');
   image.alt = 'Oral photograph used for this screening';
-  image.onload = print;
+  let objectUrl;
+  function finish() {
+    if (objectUrl) URL.revokeObjectURL?.(objectUrl);
+    if (frame.isConnected) print();
+  }
+  image.onload = finish;
   image.onerror = () => {
     image.replaceWith('Screening photo unavailable.');
-    print();
+    finish();
   };
   row.append(image);
-  image.src = patient.photo;
+  if (isClinicalMedia(patient.photo)) {
+    loadClinicalMedia(patient.photo).then(url => {
+      if (!frame.isConnected) return URL.revokeObjectURL?.(url);
+      objectUrl = url;
+      image.src = url;
+    }, image.onerror);
+  } else {
+    image.src = patient.photo;
+  }
 }
 
 export default function ReportPrint({offline, sample, createdAt, printPatient}) {
   return <div style={{marginBottom:12}}>
     <strong>Aarogya Drishti · {offline ? 'On-device draft' : 'Online screening report'}</strong>
+    {!sample && <p>Screening draft only. A clinician must review these findings before use.</p>}
     {sample && <strong>Demonstration sample · Not a patient record</strong>}
     {createdAt && <small>{new Date(createdAt).toLocaleString()}</small>}
     <button type="button" style={{marginTop:8,padding:'9px 14px',border:0,borderRadius:7,background:'#075d56',color:'white',cursor:'pointer'}}

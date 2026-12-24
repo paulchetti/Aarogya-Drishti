@@ -1081,14 +1081,27 @@ function canChangePatientData() {
   return false;
 }
 
-// Initialize and retrieve all patients from localStorage
+// Never persist the live directory on a shared device. Pending uploads have
+// their own queue and must survive logout until the owner returns.
+let directoryCache = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('aarogya_clear_patient_cache', () => { directoryCache = null; });
+}
+
+function cacheDirectory(key, patients) {
+  const serialized = JSON.stringify(patients);
+  if (key === DEMO_STORAGE_KEY) localStorage.setItem(key, serialized);
+  else directoryCache = { key, serialized };
+}
+
 export function getAllPatients() {
   const isDemo = getSessionVerificationStatus().status === 'demo';
   if (typeof window === 'undefined') return isDemo ? INITIAL_DEMO_PATIENTS : [];
   try {
     const key = getPatientStorageKey();
     if (!key) return isDemo ? INITIAL_DEMO_PATIENTS : [];
-    const raw = localStorage.getItem(key);
+    const raw = isDemo ? localStorage.getItem(key) :
+      directoryCache?.key === key ? directoryCache.serialized : null;
     if (!raw) {
       const initialPatients = isDemo ? INITIAL_DEMO_PATIENTS : [];
       if (isDemo) localStorage.setItem(key, JSON.stringify(initialPatients));
@@ -1119,7 +1132,7 @@ export function getAllPatients() {
       }
     });
     if (updated) {
-      localStorage.setItem(key, JSON.stringify(parsed));
+      cacheDirectory(key, parsed);
     }
     return parsed;
   } catch (e) {
@@ -1159,6 +1172,7 @@ export function getOfflineSyncStatus() {
   const pending = queue.length - failed;
   return {
     status: pending ? 'pending' : failed ? 'failed' : lastQueueStatus === 'synced' ? 'synced' : 'idle',
+    ...(queue.some(item => item.unconfirmed) ? {unconfirmed:true} : {}),
     pending,
     failed,
   };
@@ -1187,15 +1201,22 @@ function enqueueOfflineMutation(item) {
       userId: getSessionVerificationStatus().userId,
       attempts: 0,
       nextAttemptAt: 0,
-      status: 'pending',
+      status: item.unconfirmed ? 'failed' : 'pending',
     });
     localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(q));
-    emitOfflineSyncStatus('pending');
+    emitOfflineSyncStatus(item.unconfirmed ? 'failed' : 'pending');
     return true;
   } catch (e) {
     console.error('Unable to queue offline mutation:', e);
     return false;
   }
+}
+
+function safeToReplay(path, body) {
+  return path === '/patients'
+    ? Boolean(body?.submissionId || body?.oralPhotos?.[0]?.offlineReport?.id)
+    : (path.endsWith('/offline-screening') && Boolean(body?.offlineReport?.id)) ||
+      (path.endsWith('/screening') && Boolean(body?.submissionId));
 }
 
 async function syncWriteToServer(path, body) {
@@ -1209,8 +1230,12 @@ async function syncWriteToServer(path, body) {
   const res = !navigator.onLine ? {networkOffline:true}
     : await apiRequest(path, { method: 'POST', body, ...(report ? {timeoutMs:20000} : {}) });
   if (!owner || owner !== getPatientStorageKey() || !canPerformClinicalWrites()) return null;
+  if (res.data?.code === 'SAVE_UNCONFIRMED' && !safeToReplay(path, body)) {
+    enqueueOfflineMutation({path, unconfirmed:true, queuedAt:new Date().toISOString()});
+    return null;
+  }
   if (res.networkOffline || res.status === 429 || res.status >= 500) {
-    if (report || path === '/patients') {
+    if (report || path === '/patients' || path.endsWith('/screening')) {
       const userId = getSessionVerificationStatus().userId;
       const existing = report && getOfflineSyncQueue().find(item => item.reportId === report.id && item.userId === userId);
       if (existing?.status === 'failed') throw Error('Upload rejected. Check the sync status before retrying.');
@@ -1243,7 +1268,7 @@ async function syncWriteToServer(path, body) {
     }
     return res.data.patient;
   }
-  if (path === '/patients' || report) throw new Error(res.data?.message || 'The record was not confirmed by the server.');
+  if (path === '/patients' || report || path.endsWith('/screening')) throw new Error(res.data?.message || 'The record was not confirmed by the server.');
   return null;
 }
 
@@ -1313,7 +1338,9 @@ export async function flushOfflineSyncQueue() {
       if (!canPerformClinicalWrites() || getSessionVerificationStatus().userId !== sessionUserId) break;
       const confirmed = item.reportId
         ? res.data?.patient?.oralPhotos?.some(photo => photo?.offlineReport?.id === item.reportId)
-        : item.path !== '/patients' || res.data?.patient?.id;
+        : item.path.endsWith('/screening')
+          ? res.data?.patient?.screeningHistory?.some(entry => entry.submissionId === body.submissionId)
+          : item.path !== '/patients' || res.data?.patient?.id;
       if (res.ok && confirmed) {
         if (item.path === '/patients' && res.data?.patient?.id) {
           const patient = res.data.patient;
@@ -1323,6 +1350,8 @@ export async function flushOfflineSyncQueue() {
         flushed++;
       } else if (res.status === 401) {
         break;
+      } else if (res.data?.code === 'SAVE_UNCONFIRMED' && !safeToReplay(item.path, body)) {
+        remaining[index] = {...item, status:'failed', unconfirmed:true, lastError:'Backup unconfirmed. Verify before resubmitting.'};
       } else if (res.networkOffline || res.status === 429 || res.status >= 500) {
         const attempts = (item.attempts || 0) + 1;
         remaining[index] = {
@@ -1437,7 +1466,7 @@ function savePatients(list, fromVerifiedServer = false) {
   try {
     const key = getPatientStorageKey();
     if (!key) return false;
-    localStorage.setItem(key, JSON.stringify(list));
+    cacheDirectory(key, list);
     window.dispatchEvent(new CustomEvent('aarogya_patients_updated', { detail: { count: list.length, timestamp: Date.now() } }));
     return true;
   } catch (e) {
@@ -1468,10 +1497,12 @@ export function staffCatchment(user) {
   return phc ? { mandal: district.mandal, phcId: phc.id, name: phc.name } : null;
 }
 
-export function resolveGeoRouting(mandalName, villageName, phcId) {
+export function resolveGeoRouting(mandalName, villageName, phcId, { strict = false } = {}) {
   const mandalObj = ITDA_PADERU_MANDALS.find(
     (m) => [m.mandal, legacyNames[m.mandal]].some(name => name && name.toLowerCase() === (mandalName || '').toLowerCase())
   ) || districtDirectory.find(m => m.mandal === mandalName);
+  const selected = mandalObj?.phcs?.find(p => p.id === phcId);
+  if (strict && !selected) return null;
   if (!mandalObj) {
     const defaultMandal = ITDA_PADERU_MANDALS.find(m => m.mandal === 'G. Madugula');
     return {
@@ -1484,12 +1515,12 @@ export function resolveGeoRouting(mandalName, villageName, phcId) {
 
   const villageObj =
     mandalObj.villages.find((v) => v.village.toLowerCase() === (villageName || '').toLowerCase()) ||
-    mandalObj.villages[0];
+    (strict ? null : mandalObj.villages[0]);
 
   return {
-    phc: mandalObj.phcs?.find(p => p.id === phcId) || mandalObj.phc,
-    anm: villageObj.anm,
-    panchayat: villageObj.panchayat,
+    phc: selected || mandalObj.phc,
+    anm: villageObj?.anm || null,
+    panchayat: villageObj?.panchayat || '',
     tertiaryHospital: TERTIARY_SPECIALIST_CENTER,
   };
 }
@@ -1527,7 +1558,7 @@ export function registerPatient(patientFormData) {
   });
 
   if (existingDup && !patientFormData.forceRegister) {
-    console.warn(`Duplicate patient detected: ${existingDup.name} (${existingDup.id})`);
+    console.warn('A potential duplicate was found during registration.');
   }
 
   const nextSeq = 1000 + all.length + 1;
@@ -1536,7 +1567,7 @@ export function registerPatient(patientFormData) {
 
   const newPatient = {
     id: newId,
-    name: patientFormData.name || 'Citizen Patient',
+    name: patientFormData.name || '',
     dob: patientFormData.dob || patientFormData.dateOfBirth || '',
     nameTe: patientFormData.nameTe || patientFormData.name || 'పౌరుడు',
     ageSex: [patientFormData.age,patientFormData.gender || patientFormData.sex].filter(v=>v!=null && v!=='').join(' / '),
@@ -1547,8 +1578,11 @@ export function registerPatient(patientFormData) {
     guardian: patientFormData.guardian || patientFormData.guardianName || '',
     abhaId: patientFormData.abhaId || '',
     phcId: patientFormData.phcId,
-    mandal: patientFormData.mandal || 'G. Madugula',
-    village: patientFormData.village || 'G. Madugula',
+    mandal: patientFormData.mandal || '',
+    village: patientFormData.village || '',
+    habitation: patientFormData.habitation || '',
+    vitals: patientFormData.vitals,
+    vulnerability: patientFormData.vulnerability,
     panchayat: routing.panchayat,
     assignedAnm: routing.anm,
     assignedPhc: routing.phc,
@@ -1586,7 +1620,11 @@ export function registerPatient(patientFormData) {
   };
 
   if (canPerformClinicalWrites()) {
-    return syncWriteToServer('/patients', {...newPatient, submissionId: crypto.randomUUID()});
+    return syncWriteToServer('/patients', {
+      ...newPatient, id: undefined,
+      assignedPhc: patientFormData.phcId ? routing.phc : undefined,
+      submissionId: crypto.randomUUID(),
+    });
   }
   savePatients([newPatient, ...all]);
   return newPatient;
@@ -1781,14 +1819,16 @@ export function saveOfflineFollowUp(patientId, photo) {
   });
 }
 
-export function saveScreeningAssessment(patientId, { site, image, aiResult, action = 'routine', clinicianSignature = '' } = {}) {
-  if (!canChangePatientData()) return null;
+export function saveScreeningAssessment(patientId, { site, image, aiResult, imagingConsent, clinicianSignature = '' } = {}) {
+  if (!canChangePatientData() || imagingConsent !== true) return null;
+  if (canPerformClinicalWrites()) {
+    return syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/screening`, {
+      site, image, aiResult, imagingConsent, submissionId: crypto.randomUUID(),
+    });
+  }
   const all = getAllPatients();
   const index = all.findIndex((p) => p.id === patientId);
-  if (index === -1) {
-    syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/screening`, { site, image, aiResult, action });
-    return null;
-  }
+  if (index === -1) return null;
 
   const target = all[index];
   if (image) {
@@ -1817,9 +1857,9 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
       urgencyLabel: aiResult.urgencyLabel,
       modelUsed: aiResult.modelUsed,
       doctorAgreement: {
-        status: action === 'refer' ? 'agreed' : 'deferred',
-        clinicianName: clinicianSignature || 'Attending Medical Officer',
-        signedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        status: 'pending_review',
+        clinicianName: '',
+        signedAt: null,
         notes: aiResult.summaryNarrative || '',
       },
     };
@@ -1841,7 +1881,6 @@ export function saveScreeningAssessment(patientId, { site, image, aiResult, acti
 
   all[index] = target;
   savePatients(all);
-  syncWriteToServer(`/patients/${encodeURIComponent(patientId)}/screening`, { site, image, aiResult, action });
   return target;
 }
 

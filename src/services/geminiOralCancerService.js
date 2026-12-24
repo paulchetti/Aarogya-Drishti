@@ -124,6 +124,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
     timeoutMs: requestBudget(60_000),
     body: {
       imageBase64: normalizedDataUrl,
+      ...(patientMeta.imagingConsent === true ? {imagingConsent:true} : {}),
       ...(patientMeta.sampleImage===true ? {sampleImage:true} : {}),
       mimeType,
       patientContext: { site, habits },
@@ -136,7 +137,7 @@ export async function analyzeOralLesionWithGemini(imageBase64, patientMeta = {})
       err.code = 'INVALID_REPORT';
       throw err;
     }
-    return { ...report, modelUsed: proxyRes.data.result.modelUsed, timestamp: proxyRes.data.result.timestamp };
+    return { ...report, status: 'pending_clinician_review', modelUsed: proxyRes.data.result.modelUsed, timestamp: proxyRes.data.result.timestamp };
   }
   const err = new Error(
     proxyRes.data?.message ||

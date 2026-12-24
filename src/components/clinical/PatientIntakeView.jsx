@@ -73,14 +73,15 @@ export default function PatientIntakeView({
   const [screeningResetKey, setScreeningResetKey] = useState(0);
 
   // Registration form state
-  const [formData, setFormData] = useState({
+  const initialData = {
     name: '',
     age: '',
     dob: '',
-    sex: 'Male',
+    sex: '',
     contact: '',
     guardian: '',
-    abhaId: '14-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.floor(1000 + Math.random() * 9000),
+    abhaId: '',
+    phcId: '',
     mandal: 'G. Madugula',
     village: '',
     // Exposure Habits
@@ -106,8 +107,9 @@ export default function PatientIntakeView({
     examinationConsent: false,
     photoConsent: false,
     teleconsultConsent: false,
-    dataProcessingConsent: true,
-  });
+    dataProcessingConsent: false,
+  };
+  const [formData, setFormData] = useState(initialData);
 
   // Keep patients list synchronized across server & tab events
   useEffect(() => {
@@ -120,7 +122,7 @@ export default function PatientIntakeView({
   }, []);
 
   // Compute live geo-routing preview based on chosen Mandal and Village
-  const routing = resolveGeoRouting(formData.mandal, formData.village, formData.phcId);
+  const routing = resolveGeoRouting(formData.mandal, formData.village, formData.phcId, {strict:true});
 
   const handleMandalChange = (e) => {
     const newMandal = e.target.value;
@@ -190,35 +192,22 @@ export default function PatientIntakeView({
       }
       setFormError('');
       setIsSubmitting(true);
-      if (oralPhotos[0].offlineReport) {
-        try {
-          const saved = await saveOfflineFollowUp(matchedPatient.id,oralPhotos[0]);
+      try {
+          const saved = oralPhotos[0].offlineReport
+            ? await saveOfflineFollowUp(matchedPatient.id,oralPhotos[0])
+            : await saveScreeningAssessment(matchedPatient.id, {
+              site:inlineScreening.site, image:inlineScreening.image, aiResult:aiAssessment,
+              imagingConsent:formData.photoConsent,
+            });
           if (!saved) throw Error('Sign in again before saving the follow-up.');
           if (!saved.pendingSync) setSelectedPatientForCard(saved);
+          setFormData(initialData);
           setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
           setScreeningResetKey(prev=>prev+1);
           setToastMessage(saved.pendingSync ? 'Saved on this device. Sync pending.' : 'Photo received for clinician review.');
         } catch (error) {
           setFormError(error.message);
         } finally { setIsSubmitting(false); }
-        return;
-      }
-      const updatedPatient = saveScreeningAssessment(matchedPatient.id, {
-        site: inlineScreening.site,
-        image: inlineScreening.image,
-        aiResult: aiAssessment,
-        action: 'routine',
-        clinicianSignature: `${currentUser?.name || 'Citizen'} (self-screening pending PHC review)`,
-      });
-      setIsSubmitting(false);
-      if (!updatedPatient) {
-        setFormError('Unable to save this oral follow-up. Please retry or contact your PHC.');
-        return;
-      }
-      setSelectedPatientForCard(updatedPatient);
-      setInlineScreening({ site: '', image: null, isSampleImage: false, aiResult: null });
-      setScreeningResetKey((prev) => prev + 1);
-      setToastMessage('Your oral follow-up screening was added to your patient record for PHC review.');
       return;
     }
     if (!formData.name || !formData.dob || !formData.contact) {
@@ -245,7 +234,7 @@ export default function PatientIntakeView({
         guardian: formData.guardian,
         abhaId: formData.abhaId,
         mandal: formData.mandal,
-        phcId: routing.phc.id,
+        phcId: formData.phcId,
         village: formData.village.trim(),
         exposureHistory,
         symptoms,
@@ -262,6 +251,7 @@ export default function PatientIntakeView({
       });
 
       if (!regResult) throw new Error('Please sign in again to register.');
+      setFormData(initialData);
       if (regResult.pendingSync) {
         setShowForm(false);
         setInlineScreening({site:'',image:null,isSampleImage:false,aiResult:null});
@@ -277,8 +267,8 @@ export default function PatientIntakeView({
       setScreeningResetKey((prev) => prev + 1);
       setToastMessage(
         language === 'te'
-          ? `రోగి ${formData.name} విజయవంతంగా నమోదయ్యారు! దరఖాస్తు సంబంధిత ANM (${routing.anm.name}) మరియు PHC (${routing.phc.name})కి పంపబడింది.`
-          : `Patient ${formData.name} registered (${createdPatient?.id || 'Synced'})! Auto-routed to ${routing.anm.name} & ${routing.phc.name}.`
+          ? `రోగి ${formData.name} విజయవంతంగా నమోదయ్యారు! PHC: ${routing.phc.name}.`
+          : `Patient ${formData.name} registered (${createdPatient.id}) at ${routing.phc.name}.`
       );
     } catch (err) {
       setFormError(err?.message || 'Could not register patient.');
@@ -297,6 +287,7 @@ export default function PatientIntakeView({
       guardian: 'Suramma (Wife)',
       abhaId: '14-9041-7821-4601',
       mandal: 'G. Madugula',
+      phcId: resolveGeoRouting('G. Madugula','G. Madugula').phc.id,
       village: 'G. Madugula',
       chewingTobacco: true,
       chewingTobaccoYears: '18',
@@ -318,7 +309,7 @@ export default function PatientIntakeView({
       examinationConsent: false,
       photoConsent: false,
       teleconsultConsent: false,
-      dataProcessingConsent: true,
+      dataProcessingConsent: false,
     });
   };
 
@@ -387,7 +378,7 @@ export default function PatientIntakeView({
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button
+          {!import.meta.env.PROD && <button
             type="button"
             className="btn-primary"
             onClick={handlePreloadDemoCase}
@@ -407,7 +398,7 @@ export default function PatientIntakeView({
           >
             <Sparkles size={16} />
             <span>{language === 'te' ? '🎯 డెమో కేస్ (46 సం. పురుషుడు)' : '🎯 Load 46yo Demo Case'}</span>
-          </button>
+          </button>}
           <button
             type="button"
             className="btn-primary"
@@ -496,10 +487,12 @@ export default function PatientIntakeView({
                 </label>
                 <select
                   name="sex"
+                  required
                   value={formData.sex}
                   onChange={handleInputChange}
                   style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '13px', background: 'white' }}
                 >
+                  <option value="">Select sex</option>
                   <option value="Male">{language === 'te' ? 'పురుషుడు (Male)' : 'Male'}</option>
                   <option value="Female">{language === 'te' ? 'స్త్రీ (Female)' : 'Female'}</option>
                   <option value="Other">{language === 'te' ? 'ఇతరులు (Other)' : 'Other'}</option>
@@ -594,7 +587,8 @@ export default function PatientIntakeView({
 
             {/* Dynamic Geo-Routing Resolution Banner */}
             <label style={{display:'block',marginTop:12}}>Primary Health Centre (PHC)
-              <select value={routing.phc.id} name="phcId" onChange={handleInputChange}>
+              <select required value={formData.phcId} name="phcId" onChange={handleInputChange}>
+                <option value="">Choose your PHC</option>
                 {ITDA_PADERU_MANDALS.find(m => m.mandal === formData.mandal)?.phcs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
@@ -617,9 +611,9 @@ export default function PatientIntakeView({
                     {language === 'te' ? 'కేటాయించిన ప్రాథమిక ఆరోగ్య కేంద్రం (PHC):' : 'Assigned Catchment PHC:'}
                   </span>
                   <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>
-                    {language === 'te' ? routing.phc.nameTe : routing.phc.name}
+                    {routing ? (language === 'te' ? routing.phc.nameTe : routing.phc.name) : 'Choose a PHC'}
                   </div>
-                  {routing.phc.medicalOfficer && <small style={{ color: '#475569' }}>MO: {routing.phc.medicalOfficer}</small>}
+                  {routing?.phc.medicalOfficer && <small style={{ color: '#475569' }}>MO: {routing.phc.medicalOfficer}</small>}
                 </div>
               </div>
 
@@ -630,9 +624,9 @@ export default function PatientIntakeView({
                     {language === 'te' ? 'కేటాయించిన గ్రామ ఆరోగ్య కార్యకర్త (ANM):' : 'Assigned Village Health Worker (ANM):'}
                   </span>
                   <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>
-                    {language === 'te' ? routing.anm.nameTe : routing.anm.name}
+                    {routing?.anm ? (language === 'te' ? routing.anm.nameTe : routing.anm.name) : 'Unassigned'}
                   </div>
-                  <small style={{ color: '#475569' }}>{routing.anm.subCentre} • {routing.anm.contact}</small>
+                  {routing?.anm && <small style={{ color: '#475569' }}>{routing.anm.subCentre} • {routing.anm.contact}</small>}
                 </div>
               </div>
             </div>
@@ -704,18 +698,22 @@ export default function PatientIntakeView({
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '8px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#475569' }}>
-                <input type="checkbox" name="examinationConsent" checked={formData.examinationConsent} onChange={handleInputChange} required />
+                <input type="checkbox" name="examinationConsent" checked={formData.examinationConsent} onChange={handleInputChange} />
                 <span>{language === 'te' ? 'నోటి శారీరక పరీక్షకు సమ్మతి' : 'Consent for Clinical Oral Cavity Examination'}</span>
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#475569' }}>
-                <input type="checkbox" name="photoConsent" checked={formData.photoConsent} onChange={handleInputChange} required />
+                <input type="checkbox" name="photoConsent" checked={formData.photoConsent} onChange={handleInputChange} required={Boolean(inlineScreening.image)} />
                 <span>{language === 'te' ? 'ఫోటో తీయడం & ఏఐ అంచనాకు సమ్మతి' : 'Consent for Oral Photography & Advisory AI Review'}</span>
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#475569' }}>
-                <input type="checkbox" name="teleconsultConsent" checked={formData.teleconsultConsent} onChange={handleInputChange} required />
+                <input type="checkbox" name="teleconsultConsent" checked={formData.teleconsultConsent} onChange={handleInputChange} />
                 <span>{language === 'te' ? 'స్పెషలిస్ట్ టెలికన్సల్టేషన్ (వీడియో కాల్)కు సమ్మతి' : 'Consent for Specialist Video Teleconsultation'}</span>
               </label>
             </div>
+            <label style={{display:'block', marginTop:12}}>
+              <input type="checkbox" name="dataProcessingConsent" required checked={formData.dataProcessingConsent} onChange={handleInputChange} />
+              {language === 'te' ? 'రోగి వివరాలను భద్రపరచడానికి సమ్మతి' : 'Patient agrees to store this patient record'}
+            </label>
             <button type="button"
               style={{marginTop:12,padding:'9px 14px',borderRadius:8,border:'1px solid #075e53',background:'white',color:'#075e53',fontWeight:700}}
               disabled={formData.examinationConsent && formData.photoConsent && formData.teleconsultConsent}

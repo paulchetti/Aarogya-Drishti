@@ -16,7 +16,7 @@ test('authenticated care cycle on an isolated loopback API', async (t) => {
     if (key.startsWith('SUPABASE_')) delete process.env[key];
   }
   const { createApp } = await import('./index.js');
-  const { db, sqlite, savePatientObject, DB_PATH } = await import('./db.js');
+  const { db, sqlite, savePatientObject, getPatientObjectById, DB_PATH } = await import('./db.js');
   assert.equal(DB_PATH, ':memory:');
   const server = createApp().listen(0, '127.0.0.1');
   t.after(async () => {
@@ -58,6 +58,11 @@ test('authenticated care cycle on an isolated loopback API', async (t) => {
   const challenge = await api('/citizen/request-otp', null, { email, name: 'Test A', phone: '0000000000', mandal: 'Test Mandal' });
   const { token: citizen } = await api('/citizen/verify-otp', null, { email, otp: challenge.demoOtp });
   assert.ok(citizen);
+  // Simulate identity verification by an authorized registrar. A shared contact is insufficient.
+  await api('/patients/care-a', citizen, undefined, 403);
+  const linkedAccount = db.prepare('SELECT id FROM citizens WHERE email=?').get(email);
+  const original = getPatientObjectById('care-a');
+  savePatientObject({ ...original, citizenAccountId:linkedAccount.id });
 
   const visits = '/patients/care-a/visits';
   const tasks = '/workflow/followups';
@@ -212,16 +217,18 @@ test('authenticated care cycle on an isolated loopback API', async (t) => {
   });
 
   await t.test('registration retains supplied identity and never invents clinical history or consent', async () => {
-    const {patient}=await api('/patients',specialist,{name:'Trial registration',email:'reg@example.invalid',mandal:'Paderu',village:'Paderu'},201);
+    const {patient}=await api('/patients',specialist,{name:'Trial registration',email:'reg@example.invalid',mandal:'Paderu',village:'Paderu',phcId:'PHC-EDULAPALEM',age:32,gender:'Other',consents:{dataProcessingConsent:true}},201);
     const read=(await api('/patients/'+patient.id,specialist)).patient;
     assert.equal(read.email,'reg@example.invalid');
     assert.equal(read.contact,'');
     assert.equal(read.abhaId,'');
-    assert.equal(read.consents?.teleconsultConsent,undefined);
+    assert.equal(read.consents?.teleconsultConsent,false);
     assert.deepEqual(read.symptoms,[]);
     assert.deepEqual(read.exposureHistory,[]);
     const signup=await api('/citizen/request-otp',null,{email:read.email,name:read.name,mandal:read.mandal,phone:'0000000001'});
     const session=await api('/citizen/verify-otp',null,{email:read.email,otp:signup.demoOtp});
+    await api('/patients/'+read.id,session.token,undefined,403);
+    savePatientObject({...getPatientObjectById(read.id), citizenAccountId:session.citizen.id});
     assert.equal((await api('/patients/'+read.id,session.token)).patient.id,read.id);
     await api('/patients/care-a',session.token,undefined,403);
   });

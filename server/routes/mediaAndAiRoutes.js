@@ -5,10 +5,10 @@ import { describePhotoDifferentials } from '../photoDifferentials.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, sqlite, writeAuditEvent, UPLOADS_DIR } from '../db.js';
+import { db, sqlite, writeAuditEvent, UPLOADS_DIR, getPatientObjectById } from '../db.js';
 import { synthetic } from '../runtimeMode.js';
 import { findingKnowledge } from '../findingKnowledge.js';
-import { getClientIp, requireAuth, persistImageIfDataUrl } from '../authMiddleware.js';
+import { getClientIp, requireAuth, persistImageIfDataUrl, canAccessPatientRecord } from '../authMiddleware.js';
 import { downloadPrivateImage } from '../supabaseStorage.js';
 import { buildOralScreeningPrompt, normalizeOralScreeningReport } from '../../shared/oralScreening.js';
 
@@ -55,15 +55,31 @@ async function requestLocalOralModel({ imageBase64, patientContext }) {
    ORAL IMAGE & MEDIA FILE STORAGE (/api/media)
    ========================================================================== */
 
-router.post('/media/upload', requireAuth, async (req, res) => {
+function accessiblePatient(auth, id) {
+  if (!id || typeof id !== 'string') return null;
+  const patient = getPatientObjectById(id);
+  return canAccessPatientRecord(auth, patient) ? patient : null;
+}
+
+router.use('/media', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+}, requireAuth);
+
+router.post('/media/upload', async (req, res) => {
   const { dataUrl, patientId = '' } = req.body || {};
+  const patient = accessiblePatient(req.auth, patientId);
+  if (!patient) return res.status(404).json({ success: false, message: 'Patient unavailable.' });
+  if (patient.consents?.imagingConsent !== true) {
+    return res.status(403).json({ success: false, message: 'Record imaging consent before uploading a photo.' });
+  }
   if (!dataUrl || typeof dataUrl !== 'string' || !ALLOWED_RASTER_RE.test(dataUrl)) {
     return res.status(400).json({ success: false, message: 'Valid raster image dataUrl (JPEG, PNG, WebP, GIF) is required.' });
   }
   const uploadedBy = req.auth.user?.name || req.auth.user?.id || 'clinician';
   const url = await persistImageIfDataUrl(dataUrl, { patientId, uploadedBy });
   if (!url || url === dataUrl) {
-    return res.status(500).json({ success: false, message: 'Failed to store uploaded image.' });
+    return res.status(503).json({ success: false, message: 'Private image storage unavailable. Photo was not saved.' });
   }
 
   writeAuditEvent({
@@ -81,6 +97,10 @@ router.post('/media/upload', requireAuth, async (req, res) => {
 
 router.get('/media/:id', async (req, res) => {
   const row = db.prepare('SELECT * FROM media_files WHERE id = ?').get(req.params.id);
+  // A URL alone never proves ownership. Legacy photos must have a patient link.
+  if (!row || !accessiblePatient(req.auth, row.patient_id)) {
+    return res.status(404).json({ success: false, message: 'Media file not found' });
+  }
   if (row?.file_path?.startsWith('supabase://')) {
     const [, objectBucket, ...keyParts] = row.file_path.match(/^supabase:\/\/([^/]+)\/(.+)$/) || [];
     const stored = objectBucket && keyParts.length
@@ -90,7 +110,6 @@ router.get('/media/:id', async (req, res) => {
     res.setHeader('Content-Type', SAFE_SERVE_MIME.has(String(row.mime_type || '').toLowerCase()) ? row.mime_type : 'application/octet-stream');
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=86400');
     return res.send(Buffer.from(await stored.arrayBuffer()));
   }
   let resolvedPath = row?.file_path ? path.resolve(row.file_path) : '';
@@ -109,7 +128,6 @@ router.get('/media/:id', async (req, res) => {
   res.setHeader('Content-Type', safeMime);
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, max-age=86400');
   return res.sendFile(resolvedPath);
 });
 
@@ -276,7 +294,20 @@ function reconcileGeminiReport(raw) {
   return r;
 }
 
-router.post('/ai/analyze', requireAuth, async (req, res) => {
+function requireApprovedAI(req, res, next) {
+  if (!synthetic && process.env.CLINICAL_AI_ENABLED !== '1') {
+    return res.status(503).json({
+      success: false, code: 'AI_REVIEW_REQUIRED',
+      message: 'Online AI is disabled. Save the record for clinician review.',
+    });
+  }
+  return next();
+}
+
+router.post('/ai/analyze', requireAuth, requireApprovedAI, async (req, res) => {
+  if (!synthetic && req.body?.imagingConsent !== true) {
+    return res.status(403).json({ success: false, message: 'Consent is required before sending a photo for screening.' });
+  }
   const { imageBase64, patientContext = {} } = req.body || {};
   const context = patientContext && typeof patientContext === 'object' ? patientContext : {};
   if (typeof imageBase64 !== 'string') {
@@ -302,7 +333,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       }
       result.modelUsed = 'Local oral-screening model';
       result.timestamp = new Date().toISOString();
-      return res.json({ success: true, result });
+      return res.json({ success: true, result: { ...result, status: 'pending_clinician_review' } });
     } catch (error) {
       if (provider === 'local') {
         return res.status(502).json({ success: false, message: `Local image analysis could not be completed: ${error.message}` });
@@ -426,7 +457,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
       });
       recordFinding('gemini',result,res);
 
-      return res.json({ success: true, result });
+      return res.json({ success: true, result: { ...result, status: 'pending_clinician_review' } });
     } catch (error) {
       if (['AbortError', 'TimeoutError'].includes(error?.name)) timedOut = true;
       if (error.cause?.code === 'EACCES' || error.cause?.code === 'ENETUNREACH') {
@@ -474,6 +505,7 @@ router.post('/ai/analyze', requireAuth, async (req, res) => {
 router.get('/ai/chat', requireAuth, (req, res) => {
   const uid = String(req.auth.user?.id || 'anonymous');
   const patientId = String(req.query.patientId || '');
+  if (patientId && !accessiblePatient(req.auth, patientId)) return res.sendStatus(404);
   const rows = patientId
     ? db.prepare('SELECT * FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at ASC LIMIT 60').all(uid, patientId)
     : db.prepare('SELECT * FROM ai_chat_messages WHERE user_id = ? AND patient_id = ? ORDER BY created_at ASC LIMIT 60').all(uid, '');
@@ -490,7 +522,7 @@ router.get('/ai/chat', requireAuth, (req, res) => {
   });
 });
 
-router.post('/ai/chat', requireAuth, async (req, res) => {
+router.post('/ai/chat', requireAuth, requireApprovedAI, async (req, res) => {
   const {
     message,
     prompt,
@@ -507,6 +539,7 @@ router.post('/ai/chat', requireAuth, async (req, res) => {
   const uid = String(req.auth.user?.id || 'anonymous');
   const safePatientContext = patientContext && typeof patientContext === 'object' ? patientContext : null;
   const patientId = String(safePatientContext?.id || '');
+  if (patientId && !accessiblePatient(req.auth, patientId)) return res.sendStatus(404);
 
   const serverKey = geminiKey;
 

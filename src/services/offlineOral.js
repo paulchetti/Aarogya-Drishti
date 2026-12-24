@@ -4,7 +4,9 @@ export {inspectFrame};
 import {runVision, regionPreview} from '../../shared/oralVision.js';
 import { dictionary } from '../../aarogya-drishti-ai/src/dictionary.ts';
 
-const assets = typeof __ORAL_ASSETS__ === 'undefined' ? null : __ORAL_ASSETS__;
+// Keep photo quality checks and manual drafts separate from the research classifier.
+const research = import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1';
+const assets = !research || typeof __ORAL_ASSETS__ === 'undefined' ? null : __ORAL_ASSETS__;
 export const hasOfflineModel = Boolean(assets);
 let ready;
 export function prepareOfflineModel() {

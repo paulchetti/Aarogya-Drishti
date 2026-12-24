@@ -185,6 +185,10 @@ router.get('/patients/:id', requireAuth, (req, res) => {
   return res.json({ success: true, patient });
 });
 
+function inlinePhoto(image) {
+  return typeof image === 'string' && /^data:image\/(?:jpe?g|png|webp|gif);base64,[a-zA-Z0-9+/]+=*$/i.test(image);
+}
+
 function validDeviceReport(report, image) {
   const q = report?.quality;
   return report?.status === 'pending_clinician_review' &&
@@ -204,12 +208,38 @@ router.post('/patients', requireAuth, async (req, res) => {
   if (!isCitizen && !STAFF_ROLES.includes(callerDesignation(req))) {
     return res.status(403).json({ success: false, message: 'Unauthorized to register patients.' });
   }
-  const uniqueTag = globalThis.crypto.randomUUID().slice(0, 6).toUpperCase();
-  const requestedId = !isCitizen && form.id && typeof form.id === 'string' && !getPatientObjectById(form.id) ? form.id : null;
-  const newId = requestedId || `ADP-2026-${uniqueTag}`;
-  const routing = resolveGeoRouting(form.mandal, form.village, form.phcId || form.assignedPhc?.id);
+  const invalid = message => res.status(400).json({success:false, message});
+  const text = value => typeof value === 'string' ? value.trim() : '';
+  const name = text(form.name);
+  const mandal = text(form.mandal);
+  const village = text(form.village);
+  const gender = text(form.gender || form.sex);
+  const contact = text(isCitizen ? req.auth.user.phone : form.contact || form.phone);
+  const email = text(isCitizen ? req.auth.user.email : form.email).toLowerCase();
+  const dob = text(form.dob || form.dateOfBirth);
+  const age = String(form.age ?? '').trim();
+  const abhaId = text(form.abhaId).replace(/[\s-]/g, '');
+  if (!name || !village || !mandal || !gender) return invalid('Enter name, sex, mandal and village.');
+  if (!/^\d{1,3}$/.test(age) || Number(age) > 120) return invalid('Enter an age from 0 to 120.');
+  if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !Number.isFinite(Date.parse(dob)) ||
+    new Date(dob).toISOString().slice(0,10) !== dob || Date.parse(dob) > Date.now())) return invalid('Check date of birth.');
+  if ((!contact && !email) || (contact && !/^(?:\+?91)?\d{10}$/.test(contact.replace(/[\s()-]/g,''))) ||
+    (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return invalid('Enter a valid mobile number or email.');
+  if (abhaId && !/^\d{14}$/.test(abhaId)) return invalid('Check the ABHA number or leave it blank.');
+  if (form.consents?.dataProcessingConsent !== true) return invalid('Confirm consent to store this patient record.');
+  if ((form.oralPhotos?.length || form.aiAssessment) && form.consents.imagingConsent !== true) {
+    return invalid('Confirm photography consent before submitting images or screening reports.');
+  }
+  if (form.oralPhotos != null && (!Array.isArray(form.oralPhotos) ||
+      form.oralPhotos.some(photo => !inlinePhoto(typeof photo === 'string' ? photo : photo?.url)))) {
+    return invalid('Upload original photographs for this registration.');
+  }
+  const routing = resolveGeoRouting(mandal, village, form.phcId || form.assignedPhc?.id, {strict:true});
+  if (!routing) return invalid('Choose a valid PHC in the selected mandal.');
+  // A client-side sequence number can collide across devices, especially during uploads.
+  const newId = 'ADP-' + globalThis.crypto.randomUUID().toUpperCase();
   if (!isCitizen && ['phc_officer', 'anm'].includes(callerDesignation(req))) {
-    const proposedPatient = { mandal: form.mandal || 'G. Madugula', assignedPhc: routing.phc };
+    const proposedPatient = { mandal, assignedPhc: routing.phc };
     if (!canAccessPatientRecord(req.auth, proposedPatient)) {
       return res.status(403).json({ success: false, message: 'PHC and ANM users may only register patients assigned to their own PHC.' });
     }
@@ -228,9 +258,13 @@ router.post('/patients', requireAuth, async (req, res) => {
     (typeof form.submissionId === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(form.submissionId)
       ? 'registration:' + form.submissionId : null);
   function respondToRetry() {
-    if (!submissionId) return false;
-    const prior = getAllPatientObjects().find(p => p.offlineSubmission?.id === submissionId &&
+    const patients = (submissionId || abhaId) ? getAllPatientObjects() : [];
+    const prior = submissionId && patients.find(p => p.offlineSubmission?.id === submissionId &&
       p.offlineSubmission?.owner === req.auth.user.id);
+    if (!prior && abhaId && patients.some(p => String(p.abhaId || '').replace(/[\s-]/g,'') === abhaId)) {
+      res.status(409).json({success:false,message:'Check the ABHA number and existing registration before proceeding.'});
+      return true;
+    }
     if (!prior) return false;
     if (enforcePatientRecordAccess(req,res,prior)) res.json({success:true,patient:prior});
     return true;
@@ -249,26 +283,23 @@ router.post('/patients', requireAuth, async (req, res) => {
     return ph;
   }));
 
-  const rawAge = String(form.age ?? '').trim();
-  const safeAge = /^\d{1,3}$/.test(rawAge) && Number(rawAge) <= 120 ? Number(rawAge) : null;
-  const gender = String(form.gender || form.sex || '').trim();
-  const submittedCitizenReport = isCitizen && form.aiAssessment
+  const submittedReport = form.aiAssessment
     ? normalizeOralScreeningReport(form.aiAssessment)
     : null;
-  const citizenAssessment = submittedCitizenReport
+  const assessment = submittedReport
     ? {
-        ...submittedCitizenReport,
-        finding: submittedCitizenReport.classification === 'INDETERMINATE'
+        ...submittedReport,
+        finding: submittedReport.classification === 'INDETERMINATE'
           ? 'assessment_inconclusive'
-          : ['NORMAL', 'BENIGN'].includes(submittedCitizenReport.classification)
+          : ['NORMAL', 'BENIGN'].includes(submittedReport.classification)
           ? 'no_suspicious_finding'
           : 'suspicious_finding',
         notForClinicalUseDisclaimer: 'AI-assisted image screening only—not a diagnosis. Clinician examination is required.',
         doctorAgreement: {
           status: 'pending_review',
-          clinicianName: `${req.auth.user?.name || 'Citizen'} (Self-Screening)`,
-          signedAt: new Date().toISOString(),
-          notes: submittedCitizenReport.summaryNarrative,
+          clinicianName: '',
+          signedAt: null,
+          notes: submittedReport.summaryNarrative,
         },
       }
     : null;
@@ -276,36 +307,42 @@ router.post('/patients', requireAuth, async (req, res) => {
   const newPatient = {
     id: newId,
     registrationEmployeeId: employeeActor(req.auth),
-    name: String(form.name || '').trim() || 'Citizen Patient',
-    dob: String(form.dob || form.dateOfBirth || '').trim(),
-    nameTe: form.nameTe || form.name || 'పౌరుడు',
-    ageSex: form.ageSex || [safeAge,gender].filter(v=>v!==null && v!=='').join(' / '),
-    age: safeAge,
+    ...(isCitizen ? { citizenAccountId: req.auth.user.id } : {}),
+    name, dob,
+    nameTe: text(form.nameTe) || name,
+    ageSex: [Number(age),gender].join(' / '),
+    age: Number(age),
     gender,
-    email: String(isCitizen ? req.auth.user.email || '' : form.email || '').trim().toLowerCase(),
-    contact: String(isCitizen ? req.auth.user.phone || '' : form.contact || form.phone || '').trim(),
+    email, contact,
     guardian: form.guardian || form.guardianName || '',
-    abhaId: form.abhaId || '',
-    mandal: form.mandal || 'G. Madugula',
-    village: form.village || 'G. Madugula',
+    abhaId: text(form.abhaId),
+    mandal, village,
+    vitals: form.vitals || {},
+    vulnerability: text(form.vulnerability),
     habitation: form.habitation || '',
     panchayat: routing.panchayat,
     assignedAnm: routing.anm,
     assignedPhc: routing.phc,
     exposureHistory: Array.isArray(form.exposureHistory) ? form.exposureHistory : [],
     symptoms: Array.isArray(form.symptoms) ? form.symptoms : [],
-    consents: form.consents || {},
+    consents: {
+      dataProcessingConsent: true,
+      imagingConsent: form.consents.imagingConsent === true,
+      examinationConsent: form.consents.examinationConsent === true,
+      teleconsultConsent: form.consents.teleconsultConsent === true,
+      timestamp: new Date().toISOString(),
+    },
     status: !isCitizen && form.status ? form.status : 'phc_triage',
     statusTe: 'పీహెచ్‌సీ ట్రయాజ్ సమీక్షలో ఉంది',
     registeredDate: 'Just now',
     oralPhotos: storedPhotos,
     ...(submissionId ? {offlineSubmission:{id:submissionId,owner:req.auth.user.id}} : {}),
-    aiAssessment: isCitizen ? citizenAssessment : form.aiAssessment || null,
-    screeningHistory: (isCitizen ? citizenAssessment : form.aiAssessment) ? [{
+    aiAssessment: assessment,
+    screeningHistory: assessment ? [{
       id: `SCR-${Date.now()}`,
       actorId: employeeActor(req.auth),
       createdAt: new Date().toISOString(),
-      report: isCitizen ? citizenAssessment : form.aiAssessment,
+      report: assessment,
       photo: storedPhotos[0] || null,
     }] : [],
     referral: null,
@@ -314,14 +351,14 @@ router.post('/patients', requireAuth, async (req, res) => {
     appointments: [],
     clinicalNotes: [],
     navigation: {
-      assignedNavigator: `ASHA ${routing.anm?.name?.split(',')[0] || 'Worker'}`,
+      assignedNavigator: routing.anm?.name || '',
       contactAttempts: [
         { date: new Date().toLocaleDateString('en-GB'), type: 'Intake Completed', outcome: 'Registration recorded' },
       ],
-      transportAssistance: 'Eligible for ITDA Travel Subsidy',
+      transportAssistance: '',
       remindersSent: 0,
     },
-    timeline: form.timeline || [
+    timeline: [
       {
         date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
         actor: signer,
@@ -374,11 +411,19 @@ router.post('/patients/:id/offline-screening', requireAuth, async (req,res) => {
 });
 
 router.post('/patients/:id/screening', requireAuth, async (req, res) => {
-  if (!enforceRoles(req, res, STAFF_ROLES)) return;
-  const patient = getPatientObjectById(req.params.id);
+  // Patient ownership has already been checked by the /patients/:id middleware.
+  const citizen = req.auth.userType === 'citizen';
+  if (!citizen && !enforceRoles(req, res, STAFF_ROLES)) return;
+  let patient = getPatientObjectById(req.params.id);
   if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' });
 
-  const { site, image, aiResult, action = 'routine' } = req.body || {};
+  const { site, image, aiResult, imagingConsent, submissionId } = req.body || {};
+  if (imagingConsent !== true || !inlinePhoto(image) || !aiResult) {
+    return res.status(400).json({success:false,message:'Submit a photograph, screening result and explicit imaging consent.'});
+  }
+  const repeated = () => submissionId && patient.screeningHistory?.some(
+    entry => entry.submissionId === submissionId && entry.submittedBy === req.auth.user.id);
+  if (repeated()) return res.json({success:true,patient});
   const report = aiResult ? normalizeOralScreeningReport(aiResult) : null;
   if (aiResult && !report) {
     return res.status(400).json({ success: false, message: 'A complete live image-screening report is required.' });
@@ -389,6 +434,10 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
   }
   const signer = actorSignature(req.auth);
   const storedUrl = await persistImageIfDataUrl(image, { patientId: patient.id, uploadedBy: signer });
+  patient = getPatientObjectById(req.params.id);
+  if (!patient) return res.sendStatus(404);
+  if (!enforcePatientRecordAccess(req,res,patient)) return;
+  if (repeated()) return res.json({success:true,patient});
 
   if (storedUrl) {
     patient.oralPhotos = patient.oralPhotos || [];
@@ -401,7 +450,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
 
   if (report) {
     const classification = String(report.classification).toUpperCase();
-    patient.aiAssessment = {
+    const assessment = {
       ...report,
       finding: classification === 'INDETERMINATE'
         ? 'assessment_inconclusive'
@@ -411,18 +460,20 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
       modelUsed: aiResult.modelUsed,
       notForClinicalUseDisclaimer: 'AI-assisted image screening only—not a diagnosis. Clinician examination is required.',
       doctorAgreement: {
-        status: action === 'refer' ? 'agreed' : 'deferred',
-        clinicianName: signer,
-        signedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        status: 'pending_review',
+        clinicianName: '',
+        signedAt: null,
         notes: report.summaryNarrative || 'Visual screening logged.',
       },
     };
+    if (!citizen || !patient.aiAssessment) patient.aiAssessment = assessment;
     patient.screeningHistory = patient.screeningHistory || [];
     patient.screeningHistory.unshift({
-      id: `SCR-${Date.now()}`,
+      id: `SCR-${globalThis.crypto.randomUUID()}`,
+      submissionId, submittedBy:req.auth.user.id, imagingConsent:true,
       actorId: employeeActor(req.auth),
       createdAt: new Date().toISOString(),
-      report: patient.aiAssessment,
+      report: assessment,
       photo: storedUrl ? patient.oralPhotos?.[0] || null : null,
     });
   }
@@ -432,7 +483,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
     actor: signer,
     action: `Oral Cavity Screening (${site || 'Oral Mucosa'})`,
-    details: `${report?.classification || 'Visual Exam'}${report?.imageQuality ? ` • Image quality: ${report.imageQuality}` : ''}. Reviewed by ${signer}.`,
+    details: `${report.classification}. Submitted for clinician review.`,
   });
 
   savePatientObject(patient);
@@ -443,7 +494,7 @@ router.post('/patients/:id/screening', requireAuth, async (req, res) => {
     resource: `${site || 'Oral Mucosa'} • ${report?.classification || 'Logged'}`,
     ip: getClientIp(req),
     status: 'LOGGED',
-    statusClass: action === 'refer' ? 'suspicious' : 'normal',
+    statusClass: 'normal',
   });
 
   return res.json({ success: true, patient });

@@ -43,21 +43,21 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
   const [formData, setFormData] = useState({
     name: '',
     guardianName: '',
-    gender: 'Male',
+    gender: '',
     age: '',
     dob: '',
     phone: '',
     mandal: catchment?.mandal || 'Paderu',
-    hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
+    hamlet: '',
     vulnerability: 'General BPL',
     chronicConditions: 'None',
     tobaccoUse: 'No',
-    imagingConsent: false,
-    systolic: '120',
-    diastolic: '80',
-    bloodSugar: '105',
-    height: '165',
-    weight: '62'
+    imagingConsent: false, dataProcessingConsent: false,
+    systolic: '',
+    diastolic: '',
+    bloodSugar: '',
+    height: '',
+    weight: ''
   });
 
   const [recentEnrolled, setRecentEnrolled] = useState([]);
@@ -69,8 +69,8 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         id: pt.id,
         name: pt.name,
         guardian: pt.guardian || pt.caregiver || 'Family Head',
-        gender: pt.gender || (pt.ageSex?.includes('/ F') ? 'Female' : 'Male'),
-        age: pt.age || parseInt(pt.ageSex, 10) || 40,
+        gender: pt.gender || 'Unknown',
+        age: pt.age ?? 'Unknown',
         hamlet: pt.habitation || pt.village || pt.mandal || 'Paderu',
         abhaId: pt.abhaId || pt.id,
         vulnerability: pt.vulnerability || 'Catchment Resident',
@@ -98,7 +98,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormError('');
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value, ...(name==='mandal' ? {phcId:''} : {}) }));
   };
 
   const handleSubmit = async (e) => {
@@ -108,9 +108,12 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       return;
     }
 
+    if (Boolean(formData.systolic) !== Boolean(formData.diastolic)) {
+      setFormError('Enter both blood pressure readings or leave both blank.');
+      return;
+    }
     setIsSubmitting(true);
     setFormError('');
-    const generatedAbha = `91-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const { oralPhotos, aiAssessment } = buildInlinePatientScreeningFields({
       ...inlineScreening,
@@ -121,7 +124,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       // Persist into central ITDA Paderu SQLite clinical registry
       const saved = await registerPatient({
         name: formData.name,
-        guardian: formData.guardianName || 'Family Head',
+        guardian: formData.guardianName || '',
         gender: formData.gender,
         age: parseInt(formData.age, 10),
         dob: formData.dob,
@@ -130,19 +133,16 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         habitation: formData.hamlet,
         village: formData.hamlet,
         mandal: formData.mandal || 'Paderu',
-        phcId: catchment?.phcId,
-        abhaId: generatedAbha,
+        phcId: catchment?.phcId || formData.phcId,
         vitals: {
-          bp: `${formData.systolic || 120}/${formData.diastolic || 80}`,
-          sugar: Number(formData.bloodSugar) || 105,
-          weight: Number(formData.weight) || 62,
-          height: Number(formData.height) || 165,
+          ...(formData.systolic && formData.diastolic ? {bp:formData.systolic+'/'+formData.diastolic} : {}),
+          ...(formData.bloodSugar ? {sugar:Number(formData.bloodSugar)} : {}),
+          ...(formData.weight ? {weight:Number(formData.weight)} : {}),
         },
         exposureHistory: [
           {
             type: formData.tobaccoUse !== 'No' ? 'tobacco_chewing' : 'none',
             label: formData.tobaccoUse !== 'No' ? 'Chewing Tobacco / Gutkha' : 'No Habit Reported',
-            durationYears: 5,
             active: formData.tobaccoUse !== 'No',
           },
         ],
@@ -150,16 +150,15 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
           {
             type: 'general_checkup',
             label: formData.chronicConditions !== 'None' ? formData.chronicConditions : 'Routine NCD Screening',
-            durationWeeks: 2,
           },
         ],
         oralPhotos,
         aiAssessment,
         consents: {
-          examinationConsent: true,
+          examinationConsent: false,
           imagingConsent: formData.imagingConsent,
-          teleconsultConsent: true,
-          dataProcessingConsent: true,
+          teleconsultConsent: false,
+          dataProcessingConsent: formData.dataProcessingConsent,
           timestamp: new Date().toISOString(),
         },
         actor: formatClinicianSignature(currentUser),
@@ -170,11 +169,11 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       const newRecord = {
         id: createdPatient.id || `ENR-${Date.now().toString().slice(-4)}`,
         name: formData.name,
-        guardian: formData.guardianName || 'Family Head',
+        guardian: formData.guardianName || '',
         gender: formData.gender,
         age: parseInt(formData.age, 10),
         hamlet: `${formData.hamlet} (${formData.mandal})`,
-        abhaId: createdPatient.abhaId || generatedAbha,
+        abhaId: createdPatient.abhaId || '',
         vulnerability: formData.vulnerability,
         chronic: formData.chronicConditions,
         date: 'Just Now',
@@ -185,26 +184,26 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
       setScreeningResetKey((prev) => prev + 1);
       refreshRecentEnrollments();
       showNotification(saved.pendingSync ? 'Saved on this device. Sync pending. Do not resubmit.'
-        : `Enrolled & synced ${newRecord.name} (${newRecord.id}) with ABHA ${newRecord.abhaId}`);
+        : `Enrolled & synced ${newRecord.name} (${newRecord.id})`);
 
       setFormData({
         name: '',
         guardianName: '',
-        gender: 'Male',
+        gender: '',
         age: '',
         dob: '',
         phone: '',
         mandal: catchment?.mandal || 'Paderu',
-        hamlet: catchment ? '' : 'Paderu Ward 3 (Gondiguda)',
+        hamlet: '',
         vulnerability: 'General BPL',
         chronicConditions: 'None',
         tobaccoUse: 'No',
-        imagingConsent: false,
-        systolic: '120',
-        diastolic: '80',
-        bloodSugar: '105',
-        height: '165',
-        weight: '62',
+        imagingConsent: false, dataProcessingConsent: false,
+        systolic: '',
+        diastolic: '',
+        bloodSugar: '',
+        height: '',
+        weight: '',
       });
     } catch (err) {
       setFormError(err?.message || 'Unable to save enrollment to server. Please retry.');
@@ -245,11 +244,11 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
           Frontline Citizen Enrollment &amp; Demographics Intake
         </h3>
         <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-          Door-to-door ABHA Registration, Longitudinal Electronic Health Record (EHR) &amp; Demographic Intake
+          Door-to-door Patient Registration, Longitudinal Electronic Health Record (EHR) &amp; Demographic Intake
         </p>
       </div>
 
-      {/* RECENTLY GENERATED ABHA BANNER */}
+      {/* REGISTRATION CONFIRMATION */}
       {createdEnrollment && (
         <div
           style={{
@@ -268,13 +267,13 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
         >
           <div>
             <span style={{ fontSize: '0.72rem', color: '#38bdf8', fontWeight: 800, textTransform: 'uppercase' }}>
-              ✓ ABHA ID Generated &amp; Synced with National Health Authority (NHA)
+              ✓ Patient registered in Aarogya Drishti
             </span>
             <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: '4px' }}>
               {createdEnrollment.name} • {createdEnrollment.age} yrs ({createdEnrollment.gender})
             </div>
             <div style={{ fontSize: '1.1rem', fontFamily: 'monospace', color: '#5eead4', fontWeight: 800, marginTop: '2px' }}>
-              {createdEnrollment.abhaId}
+              Patient ID {createdEnrollment.id}
             </div>
             <div style={{ fontSize: '0.75rem', color: '#cbd5e1', marginTop: '4px' }}>
               Hamlet: {createdEnrollment.hamlet} • Category: {createdEnrollment.vulnerability}
@@ -385,11 +384,12 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
               Gender
             </label>
             <select
-              name="gender"
+              name="gender" required
               value={formData.gender}
               onChange={handleInputChange}
               style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
             >
+              <option value="">Select sex</option>
               <option value="Male">Male</option>
               <option value="Female">Female</option>
               <option value="Other">Other</option>
@@ -450,6 +450,12 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
               )}
             </datalist>
             {catchment && <small>{catchment.name}</small>}
+            {!catchment && <label>Primary Health Centre
+              <select required name="phcId" value={formData.phcId || ''} onChange={handleInputChange}>
+                <option value="">Choose PHC</option>
+                {ITDA_PADERU_MANDALS.find(m=>m.mandal===formData.mandal)?.phcs.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>}
           </div>
 
           <div>
@@ -565,6 +571,11 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             onScreeningChange={setInlineScreening}
           />
           <label>
+            <input type="checkbox" required checked={formData.dataProcessingConsent}
+              onChange={e => setFormData({...formData, dataProcessingConsent:e.target.checked})}/>
+            Patient agrees to store this patient record
+          </label>
+          <label>
             <input type="checkbox" checked={formData.imagingConsent}
               onChange={e => setFormData({...formData, imagingConsent:e.target.checked})}/>
             Consent for oral photography and AI review
@@ -590,7 +601,7 @@ export default function ANMPatientEnrollmentView({ onStartTeleconsult, currentUs
             }}
           >
             <UserPlus size={16} />
-            <span>Complete Enrollment &amp; Generate ABHA</span>
+            <span>Complete Enrollment</span>
           </button>
         </div>
       </form>

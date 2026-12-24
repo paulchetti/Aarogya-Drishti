@@ -580,7 +580,7 @@ function GeminiChat({ dashboardType = 'phc_dashboard', activePatient = null }) {
       setIsTyping(true);
 
       try {
-        const result = await analyzeOralLesionWithGemini(dataUrl, {});
+        const result = await analyzeOralLesionWithGemini(dataUrl, { imagingConsent: true });
         const botMsgText = `**AI screening draft · Clinician review required**
 • **Model impression:** ${result.clinicalImpression}
 • **Visual screening category:** \`${result.classification}\`

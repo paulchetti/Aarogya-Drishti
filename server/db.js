@@ -508,7 +508,7 @@ function seedIfEmpty() {
     for (const p of INITIAL_DEMO_PATIENTS) {
       insertPt.run(
         p.id, p.abhaId || '', p.name || '', p.contact || '', p.mandal || '', p.village || '',
-        p.status || 'phc_triage', JSON.stringify(p), now, now
+        p.status || 'phc_triage', JSON.stringify({ ...p, citizenAccountId: getSeedCitizens().find(c => c.abhaId === p.abhaId)?.id }), now, now
       );
     }
   }
@@ -677,21 +677,15 @@ if (synthetic) {
 // Backfill patient-record avatars from the linked citizen account. This keeps
 // existing profile uploads visible in clinical reports after deployment.
 export function mirrorCitizenAvatarsToPatientRecords() {
-  const citizens = db.prepare("SELECT phone, email, avatar FROM citizens WHERE avatar != ''").all();
+  const citizens = db.prepare("SELECT id, avatar FROM citizens WHERE avatar != ''").all();
   if (!citizens.length) return 0;
   const patients = db.prepare('SELECT id, data_json FROM patients').all();
-  const digits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
   const update = db.prepare('UPDATE patients SET data_json = ?, updated_at = ? WHERE id = ?');
   let updated = 0;
   patients.forEach((row) => {
     const patient = safeJsonParse(row.data_json, null);
     if (!patient || patient.avatar) return;
-    const patientPhone = digits(patient.contact || patient.phone);
-    const patientEmail = String(patient.email || '').trim().toLowerCase();
-    const citizen = citizens.find((entry) =>
-      (patientPhone && digits(entry.phone) === patientPhone) ||
-      (patientEmail && String(entry.email || '').trim().toLowerCase() === patientEmail)
-    );
+    const citizen = citizens.find(entry => entry.id === patient.citizenAccountId);
     if (citizen?.avatar) {
       update.run(JSON.stringify({ ...patient, avatar: citizen.avatar }), new Date().toISOString(), row.id);
       updated += 1;

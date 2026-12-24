@@ -33,6 +33,7 @@ export default function OfflineOralReport({report, language, experimentalLabel, 
   const checked = q && !q.issue && [q.brightness,q.glare,q.detail].every(Number.isFinite);
   return <section className="oral-synoptic oral-offline" aria-label="Offline screening report">
     <ReportPrint offline sample={sample} createdAt={report.createdAt}/>
+    <p>{te ? 'పరిశోధన ముసాయిదా మాత్రమే. వైద్యుని సమీక్ష అవసరం.' : 'Research draft only. Clinical use requires independent clinician review.'}</p>
     {review && <strong>Research only · Unsigned manual entries · Evidence: {review.evidence || 'unspecified'}</strong>}
     <header data-tier="unknown">
       <div><Info/><div><small>{te?'స్థితి':'Report status'}</small>

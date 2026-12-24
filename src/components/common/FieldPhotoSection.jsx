@@ -843,7 +843,7 @@ export default function FieldPhotoSection({
           : 'Model unavailable. Photo checks and offline drafts still work.'}
       </div>}
       {localResult && <OfflineOralReport vision={localResult.vision} sample={isSampleImage} report={localResult.report} language={language}
-        visualReview={localResult.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
+        visualReview={(import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1') && localResult.image && (photoConsentGranted || isSampleImage) && <ScreeningMedGemma
           report={localResult.report} expectedSite={isSampleImage ? ({'/samples/sample_buccal.jpg':'cheek','/samples/sample_tongue.jpg':'tongue'})[capturedImage] : localResult.report.reportedSite}
           key={localResult.report.id} image={localResult.image} sample={isSampleImage} language={language} auto={describePhoto}/>}
         experimentalLabel={isSampleImage || import.meta.env.DEV ? localResult.experimentalLabel : null}/>}

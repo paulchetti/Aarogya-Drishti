@@ -20,6 +20,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
     mandal: 'Paderu',
   });
 
+  const demoEnabled = import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1';
   const [otpChallenge, setOtpChallenge] = useState(null); // { email, demoOtp, expiresAt }
   const [otpInput, setOtpInput] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(300);
@@ -173,7 +174,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
           </div>
         )}
 
-        {/* In-App Verification Code Preview */}
+        {demoEnabled && otpChallenge.demoOtp && (
         <div
           style={{
             background: '#eff6ff',
@@ -226,7 +227,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
               {otpChallenge.demoOtp}
             </strong>
           </div>
-        </div>
+        </div>)}
 
         <div className="field">
           <label htmlFor="citizenOtpCode">
@@ -372,7 +373,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
             <label htmlFor="regGmailSignIn">
               {language === 'te' ? 'నమోదిత ఇమెయిల్ చిరునామా' : 'Registered Email Address'}
             </label>
-            <button
+            {demoEnabled && <button
               type="button"
               onClick={() => {
                 setFormData((prev) => ({ ...prev, email: 'apparao.gm@gmail.com' }));
@@ -391,7 +392,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
               title="Fill sample patient Appa Rao's registered email (linked to ADP-2026-0046)"
             >
               Demo Patient: Appa Rao
-            </button>
+            </button>}
           </div>
           <div className="input-wrap">
             <span className="field-icon">✉</span>
@@ -489,7 +490,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
         </>
       )}
 
-      {/* In-App 6-Digit Verification Challenge (No External Email Gateway Required) */}
+      {demoEnabled && (
       <div className="field">
         <label>{language === 'te' ? 'OTP ధృవీకరణ పద్ధతి' : 'Verification OTP mode'}</label>
         <div
@@ -511,7 +512,7 @@ export default function RegisterForm({ onSwitchMode, onSubmit, teleconsultNotice
             {language === 'te' ? 'బాహ్య ఇమెయిల్ అవసరం లేదు' : 'Direct Code Preview'}
           </span>
         </div>
-      </div>
+      </div>)}
 
       <button className="primary-btn" type="submit">
         {isOtpMode

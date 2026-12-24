@@ -19,6 +19,7 @@ import OfflineSyncStatus from '../components/common/OfflineSyncStatus.jsx';
 import { LanguageProvider } from '../context/LanguageContext.jsx';
 import {
   getAllPatients,
+  cachePatientRecordFromServer,
   getOfflineSyncStatus,
   registerPatient,
 } from '../services/referralRoutingService.js';
@@ -53,6 +54,7 @@ function seedQueue(overrides = {}) {
 describe('offline clinical action synchronization', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.dispatchEvent(new Event('aarogya_clear_patient_cache'));
     syncMocks.session.status = 'verified';
     syncMocks.session.userId = 'patient-user-1';
     syncMocks.apiRequest.mockReset();
@@ -88,6 +90,17 @@ describe('offline clinical action synchronization', () => {
       status: 'failed',
       lastError: 'Invalid appointment',
     });
+  });
+
+  it('does not repeat a non-idempotent write after an unconfirmed backup', async () => {
+    seedQueue();
+    syncMocks.apiRequest.mockResolvedValueOnce({ok:false, status:503, data:{code:'SAVE_UNCONFIRMED'}});
+    renderStatus();
+    act(() => window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Backup unconfirmed'));
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(syncMocks.apiRequest).toHaveBeenCalledTimes(1);
+    expect(getOfflineSyncStatus()).toMatchObject({failed:1,pending:0});
   });
 
   it('backs off after transient server errors instead of retrying on every online event', async () => {
@@ -139,10 +152,14 @@ describe('offline clinical action synchronization', () => {
 
   it('isolates cached clinical records by verified user', () => {
     const firstUserKey = 'aarogya_patients_db_v2:patient-user-1';
-    localStorage.setItem(firstUserKey, JSON.stringify([{ id: 'first-user-record' }]));
+    cachePatientRecordFromServer({ id: 'first-user-record' });
+    expect(localStorage.getItem(firstUserKey)).toBeNull();
     expect(getAllPatients()).toEqual([{ id: 'first-user-record' }]);
 
     syncMocks.session.userId = 'patient-user-2';
+    expect(getAllPatients()).toEqual([]);
+    window.dispatchEvent(new Event('aarogya_clear_patient_cache'));
+    syncMocks.session.userId = 'patient-user-1';
     expect(getAllPatients()).toEqual([]);
     expect(localStorage.getItem('aarogya_patients_db')).toBeNull();
   });

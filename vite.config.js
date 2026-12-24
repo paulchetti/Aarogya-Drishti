@@ -4,6 +4,10 @@ import { offlineAssets } from './offlineAssets.js';
 
 // https://vitejs.dev/config/
 export default defineConfig((env) => ({
+  // Branch previews cannot share the live clinical API by default.
+  ...(process.env.VERCEL_ENV === 'preview' && {
+    define: { 'import.meta.env.VITE_API_URL': JSON.stringify(process.env.PREVIEW_API_URL || '') },
+  }),
   plugins: [react(), !process.env.VITEST && offlineAssets(env)],
   server: {
     port: 5173,

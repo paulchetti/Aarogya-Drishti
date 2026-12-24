@@ -1,7 +1,7 @@
-const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const base = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 const hosted = /^https:\/\/[\w-]+\.onrender\.com$/i.test(base);
 let lastResponse = -Infinity;
-let pending = false;
+let pending;
 let lastProbe = -Infinity;
 
 function mayBeAsleep() {
@@ -17,25 +17,34 @@ export function requestBudget(ms) {
   return ms > 0 && mayBeAsleep() ? ms + 120_000 : ms;
 }
 
-export function watchServerWake() {
-  async function wake() {
-    if (!mayBeAsleep() || pending || document.hidden || !navigator.onLine || Date.now() - lastProbe < 60_000) return;
-    lastProbe = Date.now();
-    pending = true;
+export function prepareHostedServer() {
+  if (pending) return pending;
+  if (!mayBeAsleep() || !navigator.onLine || Date.now() - lastProbe < 60_000) return;
+  lastProbe = Date.now();
+  pending = (async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 120_000);
     try {
-      const response = await fetch(base + '/api/health', {
-        cache: 'no-store', credentials: 'omit', signal: controller.signal,
-      });
-      if (response.ok && (await response.json()).ok) noteServerResponse();
+      for (const delay of [0, 5000, 15000, 30000]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (!navigator.onLine || controller.signal.aborted) break;
+        const response = await fetch(base + '/api/health', {
+          cache: 'no-store', credentials: 'omit', signal: controller.signal,
+        });
+        if (response.ok && (await response.json()).ok) noteServerResponse();
+        if (response.status !== 429 || response.headers.get('retry-after')) break;
+      }
     } catch {
       // A failed probe must never block normal requests or change the session.
     } finally {
       clearTimeout(timer);
-      pending = false;
     }
-  }
+  })().finally(() => { pending = null; });
+  return pending;
+}
+
+export function watchServerWake() {
+  const wake = () => { if (!document.hidden) prepareHostedServer(); };
   if (!hosted) return;
   wake();
   document.addEventListener('visibilitychange', wake);

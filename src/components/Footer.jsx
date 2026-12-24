@@ -11,7 +11,7 @@ export default function Footer({ onHelpClick, demoMode = false, onToggleDemoMode
         <i></i> {language === 'te' ? 'మీ సమాచారం భద్రంగా రక్షించబడింది' : 'Your information is protected'}
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {onToggleDemoMode && (
+        {(import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1') && onToggleDemoMode && (
           <button
             type="button"
             onClick={onToggleDemoMode}
