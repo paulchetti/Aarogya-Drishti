@@ -863,9 +863,15 @@ export async function authenticateEmployeeAsync(designation, username, password,
     body: { designation, username, password, rememberMe },
   });
 
-  if (res.networkOffline && productionAuth) return {success:false, message:'Connection unavailable. Please reconnect to the server.'};
-  if (res.networkOffline) {
+  if (res.networkOffline && !productionAuth) {
     return authenticateEmployee(designation, username, password);
+  }
+
+  if (res.status === 429) {
+    return { success: false, message: 'Sign-in is temporarily limited. Wait a minute and try again.' };
+  }
+  if (res.networkOffline || res.status >= 500 || (res.ok && !res.data)) {
+    return { success: false, message: 'The staff server could not verify your login. Check your connection and try again.' };
   }
 
   if (!res.ok || !res.data?.success) {

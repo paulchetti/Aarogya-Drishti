@@ -33,6 +33,7 @@ export default function LoginForm({
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
   const demoEnabled = import.meta.env.DEV || import.meta.env.VITE_SYNTHETIC_TRIAL === '1';
+  const [signingIn, setSigningIn] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
   // Forced password change state (first login or admin reset)
@@ -73,15 +74,25 @@ export default function LoginForm({
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    if (signingIn) return;
     setAuthError('');
     setAuthSuccess('');
 
-    const authResult = await authenticateEmployeeAsync(
-      formData.designation,
-      formData.username,
-      formData.password,
-      formData.rememberMe
-    );
+    setSigningIn(true);
+    let authResult;
+    try {
+      authResult = await authenticateEmployeeAsync(
+        formData.designation,
+        formData.username,
+        formData.password,
+        formData.rememberMe
+      );
+    } catch {
+      setAuthError('The staff server could not verify your login. Check your connection and try again.');
+      return;
+    } finally {
+      setSigningIn(false);
+    }
 
     if (!authResult.success) {
       setAuthError(authResult.message);
@@ -89,6 +100,7 @@ export default function LoginForm({
     }
 
     if (authResult.requirePasswordChange) {
+      setShowPassword(false);
       setPendingUser(authResult.user);
       setNewPersonalPassword('');
       setConfirmPersonalPassword('');
@@ -222,8 +234,7 @@ export default function LoginForm({
             marginBottom: '12px',
           }}
         >
-          <strong>🔑 Temporary Credential Verified:</strong> Please choose a private password (min 16 chars) before entering{' '}
-          <strong>{pendingUser.facility}</strong>.
+          <strong>Temporary password verified.</strong> Choose a private password of at least 16 characters to continue.
         </div>
 
         {authError && (
@@ -249,6 +260,7 @@ export default function LoginForm({
             <span className="field-icon">🔒</span>
             <input
               id="newPersonalPwd"
+              autoComplete="new-password"
               type={showPassword ? 'text' : 'password'}
               placeholder="Minimum 16 characters"
               value={newPersonalPassword}
@@ -274,6 +286,7 @@ export default function LoginForm({
             <span className="field-icon">✓</span>
             <input
               id="confirmPersonalPwd"
+              autoComplete="new-password"
               type={showPassword ? 'text' : 'password'}
               placeholder="Re-enter your new password"
               value={confirmPersonalPassword}
@@ -365,7 +378,7 @@ export default function LoginForm({
                 <input
                   id="recoveryIdentifier"
                   type="text"
-                  placeholder="e.g. phc.mo.paderu.sandeep or dr.sandeep.phc@gmail.com"
+                  placeholder="Enter your assigned username or work email"
                   value={recoveryIdentifier}
                   onChange={(e) => {
                     setRecoveryIdentifier(e.target.value);
@@ -579,7 +592,12 @@ export default function LoginForm({
         >
           <span style={{ fontSize: '1rem', lineHeight: 1 }}>⚠️</span>
           <div>
-            <strong>Authentication Failed:</strong> {authError}
+            {authError}
+            {!demoEnabled && (
+              <div style={{ marginTop: '4px' }}>
+                <a href="/latest.html">Open the latest staff sign-in page</a>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -590,6 +608,7 @@ export default function LoginForm({
           <span className="field-icon">✉</span>
           <select
             id="loginDesignation"
+            disabled={signingIn}
             name="designation"
             value={formData.designation}
             onChange={handleChange}
@@ -632,12 +651,13 @@ export default function LoginForm({
         <div className="input-wrap">
           <input
             id="loginUsername"
+            disabled={signingIn}
             name="username"
             type="text"
             placeholder={
-              selectedDeptConfig
+              demoEnabled && selectedDeptConfig
                 ? `e.g. ${selectedDeptConfig.example}`
-                : 'Enter your unique departmental username'
+                : 'Enter your assigned staff username'
             }
             autoComplete="username"
             value={formData.username}
@@ -654,7 +674,9 @@ export default function LoginForm({
               lineHeight: 1.3,
             }}
           >
-            ℹ Format: <code style={{ color: '#0f172a', fontWeight: 600 }}>{selectedDeptConfig.example}</code>
+            {demoEnabled
+              ? <>ℹ Format: <code style={{ color: '#0f172a', fontWeight: 600 }}>{selectedDeptConfig.example}</code></>
+              : 'Use your full assigned username. Demo accounts are disabled.'}
           </p>
         )}
       </div>
@@ -664,6 +686,7 @@ export default function LoginForm({
           <label htmlFor="loginPassword">Password</label>
           <button
             type="button"
+            disabled={signingIn}
             onClick={() => {
               setAuthError('');
               setAuthSuccess('');
@@ -687,6 +710,7 @@ export default function LoginForm({
           <span className="field-icon">⌑</span>
           <input
             id="loginPassword"
+            disabled={signingIn}
             name="password"
             type={showPassword ? 'text' : 'password'}
             placeholder="Enter your password"
@@ -711,6 +735,7 @@ export default function LoginForm({
           <input
             type="checkbox"
             id="rememberMe"
+            disabled={signingIn}
             name="rememberMe"
             checked={formData.rememberMe}
             onChange={handleChange}
@@ -843,8 +868,8 @@ export default function LoginForm({
         </div>
       )}
 
-      <button className="primary-btn" type="submit">
-        Log in securely →
+      <button className="primary-btn" type="submit" disabled={signingIn} aria-busy={signingIn}>
+        {signingIn ? 'Connecting to the staff server…' : 'Log in securely →'}
       </button>
     </form>
   );
