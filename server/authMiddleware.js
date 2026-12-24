@@ -52,6 +52,7 @@ function normalizedLocation(value = '') {
 
 function normalizedMandal(value) {
   const name = normalizedLocation(value);
+  if (name === 'gudemkothaveedhi') return 'gkveedhi';
   return name === 'chintapalle' ? 'chintapalli' : name;
 }
 

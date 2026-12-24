@@ -1,4 +1,4 @@
-import { bootstrapAdministrator, reservedEmployee } from './identityPolicy.js';
+import { bootstrapAdministrator, reservedEmployee, provisionPhcRoster } from './identityPolicy.js';
 import { production, synthetic } from './runtimeMode.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -238,6 +238,7 @@ if (isDirectExecution) {
     ).all().some(row => !reservedEmployee(row))) {
       throw Error('No active non-demo administrator. Configure the one-time administrator before cutover.');
     }
+    if (production && !synthetic) provisionPhcRoster(db);
     mirrorCitizenAvatarsToPatientRecords();
     await flushSupabasePersistence(sqlite);
     const app = createApp();

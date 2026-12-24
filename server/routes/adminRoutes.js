@@ -65,8 +65,13 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
     return res.status(400).json({ success: false, message: validation.message });
   }
 
-  const existing = db.prepare('SELECT id, name, role FROM employees WHERE LOWER(username) = ?').get(cleanUsername);
-  if (existing) {
+  const existing = db.prepare('SELECT * FROM employees WHERE LOWER(username) = ?').get(cleanUsername);
+  if (existing?.status === 'Pending') {
+    if (existing.designation !== designation || existing.facility !== facility || existing.mandal !== mandal ||
+        name.trim() === existing.name || existing.password_hash !== '!') {
+      return res.status(409).json({success:false, message:'Enter the assigned staff name and retain the original PHC, mandal and role.'});
+    }
+  } else if (existing) {
     return res.status(409).json({
       success: false,
       message: `Username "${cleanUsername}" is already assigned to ${existing.name} (${existing.role}).`,
@@ -74,7 +79,7 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
   }
 
   const deptCfg = DEPARTMENT_CONFIGS[designation];
-  const newId = 'EMP-' + crypto.randomUUID();
+  const newId = existing?.id ?? ('EMP-' + crypto.randomUUID());
   const cleanPwd = password.trim();
   const passwordHash = hashPassword(cleanPwd);
   const finalFacility = facility?.trim() || `${mandal} ${deptCfg.defaultFacilitySuffix}`;
@@ -94,7 +99,12 @@ router.post('/admin/employees', requireRole('system_admin'), (req, res) => {
 
   const nowIso = new Date().toISOString();
 
-  db.prepare(`
+  if (existing) {
+    const updated = db.prepare(`UPDATE employees SET name=?, role=?, password_hash=?, must_change_password=1,
+      reg_id=?, phone=?, email=?, status='Active' WHERE id=? AND status='Pending'`)
+      .run(name.trim(), deptCfg.label, passwordHash, finalRegId, finalPhone, finalEmail, newId);
+    if (!updated.changes) return res.status(409).json({success:false,message:'Assignment already changed.'});
+  } else db.prepare(`
     INSERT INTO employees (
       id, designation, role, specialty, name, username, password_hash,
       must_change_password, mandal, facility, reg_id, phone, email, status, avatar, created_at, last_login
@@ -141,6 +151,7 @@ router.post('/admin/employees/:id/toggle-status', requireRole('system_admin'), (
   const row = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.params.id);
   if (!row || reservedEmployee(row)) return res.status(404).json({ success: false, message: 'Employee not found' });
 
+  if (row.status === 'Pending') return res.status(409).json({success:false,message:'Assign a staff member first.'});
   const nextStatus = row.status === 'Active' ? 'Suspended' : 'Active';
   db.prepare('UPDATE employees SET status = ? WHERE id = ?').run(nextStatus, row.id);
   if (nextStatus !== 'Active') {
@@ -165,6 +176,7 @@ router.post('/admin/employees/:id/reset-password', requireRole('system_admin'), 
   const row = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.params.id);
   if (!row || reservedEmployee(row)) return res.status(404).json({ success: false, message: 'Employee not found' });
 
+  if (row.status === 'Pending') return res.status(409).json({success:false,message:'Assign a staff member first.'});
   const tempPwd = req.body?.customPassword?.trim() || generateStrongPassword();
   if (tempPwd.length < 16) {
     return res.status(400).json({ success: false, message: 'Temporary password must be at least 16 characters.' });

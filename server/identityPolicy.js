@@ -3,6 +3,36 @@ import { verifyPassword as verifyLegacy } from '../src/services/cryptoHash.js';
 import { getSeedCitizens, getSeedEmployees } from './seedData.js';
 import { getPhcAnmDemoEmployees } from './phcAnmDemoAccounts.js';
 import { synthetic } from './runtimeMode.js';
+import { getPendingPhcRoster } from './phcRoster.js';
+
+// A reservation has no usable password. Never reset a previously assigned employee.
+export function provisionPhcRoster(db) {
+  if (synthetic) return 0;
+  const rows = getPendingPhcRoster();
+  const find = db.prepare('SELECT * FROM employees WHERE lower(username)=?');
+  const missing = rows.filter(row => {
+    const existing = find.get(row.username);
+    if (reservedEmployee(row) || (existing && ['designation','facility','mandal'].some(k => existing[k] !== row[k]))) {
+      throw Error('PHC roster conflict. Review existing staff assignments before cutover.');
+    }
+    return !existing;
+  });
+  const insert = db.prepare(`INSERT INTO employees
+    (id,designation,role,name,username,password_hash,must_change_password,mandal,facility,status,created_at)
+    VALUES (?,?,?,'Awaiting assignment',?,'!',1,?,?,'Pending',?)`);
+  db.exec('SAVEPOINT phc_roster');
+  try {
+    for (const row of missing) {
+      insert.run('EMP-' + randomUUID(), row.designation, row.designation === 'anm' ? 'ANM' : 'PHC Medical Officer',
+        row.username, row.mandal, row.facility, new Date().toISOString());
+    }
+    db.exec('RELEASE phc_roster');
+  } catch (error) {
+    db.exec('ROLLBACK TO phc_roster; RELEASE phc_roster');
+    throw error;
+  }
+  return missing.length;
+}
 
 const employees = [...getSeedEmployees(), ...getPhcAnmDemoEmployees()];
 const employeeIds = new Set([...employees.map(e => e.id), 'EMP-PATH-001']);

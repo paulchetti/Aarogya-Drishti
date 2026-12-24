@@ -57,6 +57,26 @@ test('production identity, bootstrap and email delivery', async t => {
   const newPassword=randomUUID();
   const admin=await api('/auth/complete-first-login',200,{username,currentPassword:password,newPassword});
   await api('/auth/session',200,undefined,admin.token);
+  const {provisionPhcRoster}=await import('./identityPolicy.js');
+  assert.equal(provisionPhcRoster(db),70);
+  assert.equal(provisionPhcRoster(db),0);
+  const pending=(await api('/admin/employees',200,undefined,admin.token)).employees.filter(e=>e.status==='Pending');
+  assert.equal(pending.length,70);
+  for(const designation of ['anm','phc_officer']){
+    const slot=pending.find(e=>e.designation===designation && e.facility.includes('Tajangi'));
+    assert.ok(slot);
+    for (const action of ['toggle-status','reset-password']) {
+      await api('/admin/employees/'+slot.id+'/'+action,409,{},admin.token);
+    }
+    const assignment={designation,username:slot.username,name:'Test Staff',mandal:slot.mandal,facility:slot.facility,password:randomUUID(),mustChangePassword:false};
+    await api('/admin/employees',409,{...assignment,facility:'Other'},admin.token);
+    const created=await api('/admin/employees',201,assignment,admin.token);
+    assert.equal(created.employee.id,slot.id);
+    assert.equal(created.employee.status,'Active');
+    assert.equal(created.employee.mustChangePassword,true);
+    await api('/admin/employees',409,assignment,admin.token);
+    assert.equal(provisionPhcRoster(db),0);
+  }
   await api('/auth/complete-first-login',401,{username,currentPassword:newPassword,newPassword:password});
   await api('/auth/login',401,{username,password});
   await api('/auth/login',200,{username,password:newPassword});

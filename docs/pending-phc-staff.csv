@@ -1,0 +1,71 @@
+designation,name,username,mandal,facility,regId,phone,email,subSpecialty,mustChangePassword
+phc_officer,,phc.mo.ananthagiri.ananthagiri.01,Ananthagiri,Ananthagiri Primary Health Centre,,,,,true
+anm,,anm.ananthagiri.ananthagiri.01,Ananthagiri,Ananthagiri Sub-Centre,,,,,true
+phc_officer,,phc.mo.ananthagiri.bheemavaram.01,Ananthagiri,Bheemavaram Primary Health Centre,,,,,true
+anm,,anm.ananthagiri.bheemavaram.01,Ananthagiri,Bheemavaram Sub-Centre,,,,,true
+phc_officer,,phc.mo.ananthagiri.lungaparthi.01,Ananthagiri,Lungaparthi Primary Health Centre,,,,,true
+anm,,anm.ananthagiri.lungaparthi.01,Ananthagiri,Lungaparthi Sub-Centre,,,,,true
+phc_officer,,phc.mo.ananthagiri.pinakota.01,Ananthagiri,Pinakota Primary Health Centre,,,,,true
+anm,,anm.ananthagiri.pinakota.01,Ananthagiri,Pinakota Sub-Centre,,,,,true
+phc_officer,,phc.mo.arakuvalley.gannela.01,Araku Valley,Gannela Primary Health Centre,,,,,true
+anm,,anm.arakuvalley.gannela.01,Araku Valley,Gannela Sub-Centre,,,,,true
+phc_officer,,phc.mo.arakuvalley.madagada.01,Araku Valley,Madagada Primary Health Centre,,,,,true
+anm,,anm.arakuvalley.madagada.01,Araku Valley,Madagada Sub-Centre,,,,,true
+phc_officer,,phc.mo.arakuvalley.sunkarametta.01,Araku Valley,Sunkarametta Primary Health Centre,,,,,true
+anm,,anm.arakuvalley.sunkarametta.01,Araku Valley,Sunkarametta Sub-Centre,,,,,true
+phc_officer,,phc.mo.chintapalle.korukonda.01,Chintapalle,Korukonda Primary Health Centre,,,,,true
+anm,,anm.chintapalle.korukonda.01,Chintapalle,Korukonda Sub-Centre,,,,,true
+phc_officer,,phc.mo.chintapalle.lambasingi.01,Chintapalle,Lambasingi Primary Health Centre,,,,,true
+anm,,anm.chintapalle.lambasingi.01,Chintapalle,Lambasingi Sub-Centre,,,,,true
+phc_officer,,phc.mo.chintapalle.lothugedda.01,Chintapalle,Lothugedda Primary Health Centre,,,,,true
+anm,,anm.chintapalle.lothugedda.01,Chintapalle,Lothugedda Sub-Centre,,,,,true
+phc_officer,,phc.mo.chintapalle.tajangi.01,Chintapalle,Tajangi Primary Health Centre,,,,,true
+anm,,anm.chintapalle.tajangi.01,Chintapalle,Tajangi Sub-Centre,,,,,true
+phc_officer,,phc.mo.dumbriguda.dumbriguda.01,Dumbriguda,Dumbriguda Primary Health Centre,,,,,true
+anm,,anm.dumbriguda.dumbriguda.01,Dumbriguda,Dumbriguda Sub-Centre,,,,,true
+phc_officer,,phc.mo.dumbriguda.killoguda.01,Dumbriguda,Killoguda Primary Health Centre,,,,,true
+anm,,anm.dumbriguda.killoguda.01,Dumbriguda,Killoguda Sub-Centre,,,,,true
+phc_officer,,phc.mo.gmadugula.gemmili.01,G. Madugula,Gemmili Primary Health Centre,,,,,true
+anm,,anm.gmadugula.gemmili.01,G. Madugula,Gemmili Sub-Centre,,,,,true
+phc_officer,,phc.mo.gmadugula.gmadugula.01,G. Madugula,G. Madugula Primary Health Centre,,,,,true
+anm,,anm.gmadugula.gmadugula.01,G. Madugula,G. Madugula Sub-Centre,,,,,true
+phc_officer,,phc.mo.hukumpeta.hukumpeta.01,Hukumpeta,Hukumpeta Primary Health Centre,,,,,true
+anm,,anm.hukumpeta.hukumpeta.01,Hukumpeta,Hukumpeta Sub-Centre,,,,,true
+phc_officer,,phc.mo.hukumpeta.uppa.01,Hukumpeta,Uppa Primary Health Centre,,,,,true
+anm,,anm.hukumpeta.uppa.01,Hukumpeta,Uppa Sub-Centre,,,,,true
+phc_officer,,phc.mo.koyyuru.downooru.01,Koyyuru,Downooru Primary Health Centre,,,,,true
+anm,,anm.koyyuru.downooru.01,Koyyuru,Downooru Sub-Centre,,,,,true
+phc_officer,,phc.mo.koyyuru.kantaram.01,Koyyuru,Kantaram Primary Health Centre,,,,,true
+anm,,anm.koyyuru.kantaram.01,Koyyuru,Kantaram Sub-Centre,,,,,true
+phc_officer,,phc.mo.koyyuru.rajendrapalem.01,Koyyuru,Rajendrapalem Primary Health Centre,,,,,true
+anm,,anm.koyyuru.rajendrapalem.01,Koyyuru,Rajendrapalem Sub-Centre,,,,,true
+phc_officer,,phc.mo.koyyuru.ucheedipalem.01,Koyyuru,U. Cheedipalem Primary Health Centre,,,,,true
+anm,,anm.koyyuru.ucheedipalem.01,Koyyuru,U. Cheedipalem Sub-Centre,,,,,true
+phc_officer,,phc.mo.munchingiputtu.kilagada.01,Munchingiputtu,Kilagada Primary Health Centre,,,,,true
+anm,,anm.munchingiputtu.kilagada.01,Munchingiputtu,Kilagada Sub-Centre,,,,,true
+phc_officer,,phc.mo.munchingiputtu.labburu.01,Munchingiputtu,Labburu Primary Health Centre,,,,,true
+anm,,anm.munchingiputtu.labburu.01,Munchingiputtu,Labburu Sub-Centre,,,,,true
+phc_officer,,phc.mo.paderu.edulapalem.01,Paderu,Edulapalem Primary Health Centre,,,,,true
+anm,,anm.paderu.edulapalem.01,Paderu,Edulapalem Sub-Centre,,,,,true
+phc_officer,,phc.mo.paderu.minumuluru.01,Paderu,Minumuluru Primary Health Centre,,,,,true
+anm,,anm.paderu.minumuluru.01,Paderu,Minumuluru Sub-Centre,,,,,true
+phc_officer,,phc.mo.pedabayalu.gomangi.01,PedaBayalu,Gomangi Primary Health Centre,,,,,true
+anm,,anm.pedabayalu.gomangi.01,PedaBayalu,Gomangi Sub-Centre,,,,,true
+phc_officer,,phc.mo.pedabayalu.pedabayalu.01,PedaBayalu,Pedabayalu Primary Health Centre,,,,,true
+anm,,anm.pedabayalu.pedabayalu.01,PedaBayalu,Pedabayalu Sub-Centre,,,,,true
+phc_officer,,phc.mo.pedabayalu.rudakota.01,PedaBayalu,Rudakota Primary Health Centre,,,,,true
+anm,,anm.pedabayalu.rudakota.01,PedaBayalu,Rudakota Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.darakonda.01,Gudem Kotha Veedhi,Darakonda Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.darakonda.01,Gudem Kotha Veedhi,Darakonda Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.gudemkothaveedhi.01,Gudem Kotha Veedhi,Gudem Kotha Veedhi Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.gudemkothaveedhi.01,Gudem Kotha Veedhi,Gudem Kotha Veedhi Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.jerrila.01,Gudem Kotha Veedhi,Jerrila Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.jerrila.01,Gudem Kotha Veedhi,Jerrila Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.pedavalasa.01,Gudem Kotha Veedhi,Pedavalasa Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.pedavalasa.01,Gudem Kotha Veedhi,Pedavalasa Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.raghavendranagar.01,Gudem Kotha Veedhi,Raghavendra Nagar Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.raghavendranagar.01,Gudem Kotha Veedhi,Raghavendra Nagar Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.sapparla.01,Gudem Kotha Veedhi,Sapparla Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.sapparla.01,Gudem Kotha Veedhi,Sapparla Sub-Centre,,,,,true
+phc_officer,,phc.mo.gudemkothaveedhi.sileru.01,Gudem Kotha Veedhi,Sileru Primary Health Centre,,,,,true
+anm,,anm.gudemkothaveedhi.sileru.01,Gudem Kotha Veedhi,Sileru Sub-Centre,,,,,true

@@ -19,6 +19,10 @@ Before switching traffic, validate the deployment against an isolated staging da
 
 ## Staff onboarding
 
+At production startup the server reserves one medical officer and one ANM username per PHC in the [facility roster](pending-phc-staff.csv). Pending rows have no working password. Startup preserves assigned staff and rejects conflicting facility mappings. Removing a reserved row makes its username available for reservation again at startup. Suspend an assigned employee to retain the account history.
+
+In the system administrator employee list choose **Assign** for the matching PHC and role. Confirm the individual and posting against the facility's records before entering their name, work details and a unique temporary password. Deliver that password privately to that individual. A password change is required on first login. Never share a login among staff or reuse a former employee's account for a replacement. Create additional named accounts for additional staff.
+
 Use [the blank roster](staff-onboarding-template.csv) as a checklist for the System Administrator form. There is no bulk import. Keep completed copies outside the repository. The server requires a designation, name, unique username and a temporary password of at least 16 characters. Generate the password separately during provisioning. Never enter passwords in the roster. Set `mustChangePassword` to `true` and verify the exact mandal and facility for each PHC and ANM. Enter a verified work email only. Use `subSpecialty` for specialists.
 
 | Designation | Username prefix |

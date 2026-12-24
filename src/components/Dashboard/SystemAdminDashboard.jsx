@@ -166,6 +166,11 @@ export default function SystemAdminDashboard({
   const [empFormError, setEmpFormError] = useState('');
   const [empFormSuccess, setEmpFormSuccess] = useState('');
   const [recentlyCreated, setRecentlyCreated] = useState(null);
+  const [assignment, setAssignment] = useState(null);
+  const employeeNameInput = React.useRef(null);
+  useEffect(() => {
+    if (assignment && isIAMModalOpen) employeeNameInput.current?.focus();
+  }, [assignment, isIAMModalOpen]);
 
   // Employee Table Filtering & Credentials Display State
   const [empSearchQuery, setEmpSearchQuery] = useState('');
@@ -343,6 +348,38 @@ export default function SystemAdminDashboard({
   };
 
   // 1. Employee IAM Provisioning Handlers
+  const prepareAssignment = (employee = null) => {
+    setAssignment(employee);
+    setEmpDepartment(employee?.designation || 'phc_officer');
+    setEmpMandal(employee?.mandal || 'G. Madugula');
+    setEmpFacility(employee?.facility || 'G. Madugula Primary Health Centre');
+    setEmpSpecialty(employee?.specialty || 'oral');
+    setEmpUsername(employee?.username || '');
+    setEmpName('');
+    setEmpRegId('');
+    setEmpPhone('');
+    setEmpEmail('');
+    setEmpPassword('');
+    setShowEmpPassword(false);
+    setEmpMustChangePassword(true);
+    setEmpFormError('');
+    setEmpFormSuccess('');
+    setRecentlyCreated(null);
+    if (employee) setIsIAMModalOpen(true);
+  };
+
+  const closeProvisioning = () => {
+    if (assignment) prepareAssignment();
+    setIsIAMModalOpen(false);
+  };
+
+  const assignButton = emp => (
+    <button type="button" onClick={() => prepareAssignment(emp)}
+      style={{background:'#0f766e',color:'#fff',border:0,borderRadius:6,padding:'6px 12px',cursor:'pointer',fontWeight:700}}>
+      Assign
+    </button>
+  );
+
   const handleDepartmentChange = (newDept) => {
     setEmpDepartment(newDept);
     setEmpFormError('');
@@ -389,7 +426,7 @@ export default function SystemAdminDashboard({
 
   const handleNameChange = (newName) => {
     setEmpName(newName);
-    if (newName.trim()) {
+    if (!assignment && newName.trim()) {
       const genUsername = generateDepartmentUsername(empDepartment, {
         name: newName,
         mandal: empMandal,
@@ -538,6 +575,7 @@ export default function SystemAdminDashboard({
       return;
     }
 
+    if (assignment) prepareAssignment();
     setRecentlyCreated({
       ...res.employee,
       temporaryPassword: res.issuedTempPassword,
@@ -551,6 +589,7 @@ export default function SystemAdminDashboard({
     }
 
     // Reset name and generate next fresh suggestions
+    if (assignment) return;
     setEmpName('');
     setEmpRegId('');
     const nextUser = generateDepartmentUsername(empDepartment, {
@@ -836,16 +875,16 @@ export default function SystemAdminDashboard({
               {/* Department Count Badges */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '0 0 14px 0' }}>
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>
-                  ANM: {employees.filter((e) => e.designation === 'anm').length} Active
+                  ANM: {employees.filter((e) => e.status === 'Active' && e.designation === 'anm').length} Active
                 </span>
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#ccfbf1', color: '#115e59', border: '1px solid #99f6e4' }}>
-                  PHC MO: {employees.filter((e) => e.designation === 'phc_officer').length} Active
+                  PHC MO: {employees.filter((e) => e.status === 'Active' && e.designation === 'phc_officer').length} Active
                 </span>
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#e0f2fe', color: '#075985', border: '1px solid #bae6fd' }}>
-                  Specialist: {employees.filter((e) => e.designation === 'specialist').length} Active
+                  Specialist: {employees.filter((e) => e.status === 'Active' && e.designation === 'specialist').length} Active
                 </span>
                 <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 9px', borderRadius: '12px', background: '#ffedd5', color: '#9a3412', border: '1px solid #fed7aa' }}>
-                  District Admin (DMHO): {employees.filter((e) => e.designation === 'district_admin').length} Active
+                  District Admin (DMHO): {employees.filter((e) => e.status === 'Active' && e.designation === 'district_admin').length} Active
                 </span>
               </div>
 
@@ -923,9 +962,9 @@ export default function SystemAdminDashboard({
                                 }}
                               >
                                 <Lock size={11} />
-                                <span>Password hashed</span>
+                                <span>{emp.status === 'Pending' ? 'Unassigned' : 'Password hashed'}</span>
                               </span>
-                              <button
+                              {emp.status !== 'Pending' && <button
                                 type="button"
                                 onClick={async () => {
                                   const resetRes = await resetEmployeePasswordAsync(emp.id);
@@ -946,7 +985,7 @@ export default function SystemAdminDashboard({
                                 title="Issue temporary password reset"
                               >
                                 Reset Pass
-                              </button>
+                              </button>}
                             </div>
                           </td>
                           <td>
@@ -954,7 +993,7 @@ export default function SystemAdminDashboard({
                             <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{emp.mandal}</div>
                           </td>
                           <td>
-                            <button
+                            {emp.status === 'Pending' ? <span className="status-pill suspicious">Pending</span> : <button
                               type="button"
                               onClick={() => handleToggleStatus(emp.id)}
                               style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
@@ -963,10 +1002,10 @@ export default function SystemAdminDashboard({
                               <span className={`status-pill ${emp.status === 'Active' ? 'normal' : 'suspicious'}`}>
                                 {emp.status}
                               </span>
-                            </button>
+                            </button>}
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            <button
+                            {emp.status === 'Pending' ? assignButton(emp) : <button
                               type="button"
                               onClick={() => handleCopyCredentials(emp)}
                               style={{
@@ -986,7 +1025,7 @@ export default function SystemAdminDashboard({
                             >
                               <Copy size={11} />
                               <span>{isFullCopied ? '✓' : 'Copy'}</span>
-                            </button>
+                            </button>}
                           </td>
                         </tr>
                       );
@@ -1196,7 +1235,7 @@ export default function SystemAdminDashboard({
           MODAL 1: IAM CLINICIAN & EMPLOYEE PROVISIONING CONSOLE
          ========================================================================= */}
       {isIAMModalOpen && (
-        <div className="dash-modal-backdrop" onClick={() => setIsIAMModalOpen(false)}>
+        <div className="dash-modal-backdrop" onClick={closeProvisioning}>
           <div
             className="dash-modal"
             style={{ width: 'min(1060px, 96vw)', maxWidth: '1060px', maxHeight: '92vh', padding: '24px' }}
@@ -1216,7 +1255,7 @@ export default function SystemAdminDashboard({
                   </p>
                 </div>
               </div>
-              <button type="button" className="close-modal-btn" onClick={() => setIsIAMModalOpen(false)}>
+              <button type="button" className="close-modal-btn" onClick={closeProvisioning}>
                 ✕
               </button>
             </div>
@@ -1224,16 +1263,16 @@ export default function SystemAdminDashboard({
             {/* Department Counts Summary Bar */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
               <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#fef3c7', color: '#92400e', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #fde68a' }}>
-                ANM Frontline: {employees.filter((e) => e.designation === 'anm').length} Active
+                ANM Frontline: {employees.filter((e) => e.status === 'Active' && e.designation === 'anm').length} Active
               </div>
               <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ccfbf1', color: '#115e59', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #99f6e4' }}>
-                PHC Medical Officers: {employees.filter((e) => e.designation === 'phc_officer').length} Active
+                PHC Medical Officers: {employees.filter((e) => e.status === 'Active' && e.designation === 'phc_officer').length} Active
               </div>
               <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#e0f2fe', color: '#075985', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #bae6fd' }}>
-                Specialists: {employees.filter((e) => e.designation === 'specialist').length} Active
+                Specialists: {employees.filter((e) => e.status === 'Active' && e.designation === 'specialist').length} Active
               </div>
               <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ffedd5', color: '#9a3412', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #fed7aa' }}>
-                District Admin (DMHO): {employees.filter((e) => e.designation === 'district_admin').length} Active
+                District Admin (DMHO): {employees.filter((e) => e.status === 'Active' && e.designation === 'district_admin').length} Active
               </div>
               <div style={{ padding: '6px 12px', borderRadius: '8px', background: '#ede9fe', color: '#5b21b6', fontSize: '0.78rem', fontWeight: 700, border: '1px solid #ddd6fe' }}>
                 Total Accounts: {employees.length}
@@ -1370,11 +1409,12 @@ export default function SystemAdminDashboard({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                   <div>
                     <h4 style={{ margin: 0, fontSize: '0.98rem', color: '#0f172a', fontWeight: 800 }}>
-                      + Provision Real Employee Login (ANM, PHC, Specialist, District Admin)
+                      {assignment ? `Assign ${assignment.username}` : 'Provision employee login'}
                     </h4>
                     <p style={{ margin: '2px 0 0 0', fontSize: '0.76rem', color: '#64748b' }}>
-                      Each department enforces distinct, structured username patterns and credentials.
+                      {assignment ? 'Enter the assigned employee’s full name and temporary credentials.' : 'Each department has a distinct username format.'}
                     </p>
+                    {assignment && <button type="button" onClick={() => prepareAssignment()}>Cancel assignment</button>}
                   </div>
                   <span style={{ background: DEPARTMENT_CONFIGS[empDepartment]?.bgColor || '#ede9fe', color: DEPARTMENT_CONFIGS[empDepartment]?.badgeColor || '#7c3aed', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 800, border: '1px solid currentColor' }}>
                     Active Department: {DEPARTMENT_CONFIGS[empDepartment]?.shortLabel}
@@ -1389,6 +1429,7 @@ export default function SystemAdminDashboard({
                     </label>
                     <select
                       value={empDepartment}
+                      disabled={Boolean(assignment)}
                       onChange={(e) => handleDepartmentChange(e.target.value)}
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #0d9488', fontSize: '0.82rem', fontWeight: 700, background: '#fff' }}
                       required
@@ -1410,6 +1451,7 @@ export default function SystemAdminDashboard({
                       </label>
                       <select
                         value={empSpecialty}
+                        disabled={Boolean(assignment)}
                         onChange={(e) => handleSpecialtyChange(e.target.value)}
                         style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1.5px solid #0284c7', fontSize: '0.82rem', fontWeight: 700, background: '#fff' }}
                       >
@@ -1429,6 +1471,7 @@ export default function SystemAdminDashboard({
                       type="text"
                       placeholder={empDepartment === 'anm' ? 'e.g. ANM Parvathi Devi' : 'e.g. Dr. K. Rajesh Varma, MBBS'}
                       value={empName}
+                      ref={employeeNameInput}
                       onChange={(e) => handleNameChange(e.target.value)}
                       required
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
@@ -1442,10 +1485,12 @@ export default function SystemAdminDashboard({
                     </label>
                     <select
                       value={empMandal}
+                      disabled={Boolean(assignment)}
                       onChange={(e) => handleMandalChange(e.target.value)}
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
                       required
                     >
+                      {assignment && !ITDA_PADERU_MANDALS.some(m => m.mandal === empMandal) && <option value={empMandal}>{empMandal}</option>}
                       {ITDA_PADERU_MANDALS.map((m) => (
                         <option key={m.mandal} value={m.mandal}>
                           {m.mandal} ({m.mandalTe})
@@ -1462,6 +1507,7 @@ export default function SystemAdminDashboard({
                     <input
                       type="text"
                       value={empFacility}
+                      readOnly={Boolean(assignment)}
                       onChange={(e) => setEmpFacility(e.target.value)}
                       required
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.82rem', background: '#fff' }}
@@ -1538,6 +1584,7 @@ export default function SystemAdminDashboard({
                         <input
                           type="text"
                           value={empUsername}
+                          readOnly={Boolean(assignment)}
                           onChange={(e) => {
                             setEmpUsername(e.target.value);
                           }}
@@ -1558,6 +1605,7 @@ export default function SystemAdminDashboard({
                         <button
                           type="button"
                           onClick={handleAutoGenerateUsername}
+                          disabled={Boolean(assignment)}
                           style={{
                             background: '#eff6ff',
                             border: '1px solid #93c5fd',
@@ -1676,6 +1724,7 @@ export default function SystemAdminDashboard({
                         <input
                           type="checkbox"
                           checked={empMustChangePassword}
+                          disabled={Boolean(assignment)}
                           onChange={(e) => setEmpMustChangePassword(e.target.checked)}
                         />
                         <span>Require employee to set a personal password on first login (Recommended)</span>
@@ -1702,7 +1751,7 @@ export default function SystemAdminDashboard({
                   }}
                 >
                   <UserPlus size={16} />
-                  <span>Provision Authentic Employee Login & Issue ABDM Security Token</span>
+                  <span>{assignment ? 'Assign and activate employee' : 'Provision employee login'}</span>
                 </button>
               </form>
 
@@ -1711,10 +1760,10 @@ export default function SystemAdminDashboard({
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>
-                      All Active Employee Logins & Credentials ({employees.length})
+                      Employee accounts ({employees.length})
                     </h3>
                     <p style={{ margin: '2px 0 0 0', fontSize: '0.75rem', color: '#64748b' }}>
-                      Persisted authenticated accounts. You can inspect passwords, copy credentials, or toggle active/suspended status.
+                      Assign pending positions or manage existing staff accounts.
                     </p>
                   </div>
 
@@ -1861,7 +1910,7 @@ export default function SystemAdminDashboard({
 
                               {/* Encrypted Credential & First-Login Policy Status */}
                               <td>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
+                                {emp.status === 'Pending' ? 'Unassigned' : <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'flex-start' }}>
                                   <span
                                     style={{
                                       display: 'inline-flex',
@@ -1889,7 +1938,7 @@ export default function SystemAdminDashboard({
                                   >
                                     {emp.mustChangePassword ? '⏳ Temp Change Required' : '✓ Personal Password Active'}
                                   </span>
-                                </div>
+                                </div>}
                               </td>
 
                               {/* Facility & Mandal */}
@@ -1900,7 +1949,7 @@ export default function SystemAdminDashboard({
 
                               {/* Account Status with Toggle */}
                               <td>
-                                <button
+                                {emp.status === 'Pending' ? <span className="status-pill suspicious">Pending</span> : <button
                                   type="button"
                                   onClick={() => handleToggleStatus(emp.id)}
                                   style={{
@@ -1914,12 +1963,12 @@ export default function SystemAdminDashboard({
                                   <span className={`status-pill ${emp.status === 'Active' ? 'normal' : 'suspicious'}`}>
                                     {emp.status}
                                   </span>
-                                </button>
+                                </button>}
                               </td>
 
                               {/* Actions */}
                               <td style={{ textAlign: 'right' }}>
-                                <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                                {emp.status === 'Pending' ? assignButton(emp) : <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                                   <button
                                     type="button"
                                     onClick={() => handleResetEmployeePassword(emp)}
@@ -2018,7 +2067,7 @@ export default function SystemAdminDashboard({
                                       <Trash2 size={12} />
                                     </button>
                                   )}
-                                </div>
+                                </div>}
                               </td>
                             </tr>
                           );
